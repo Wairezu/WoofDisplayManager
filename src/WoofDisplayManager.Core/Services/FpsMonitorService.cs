@@ -25,11 +25,22 @@ public sealed class FpsMonitorService : IDisposable
     {
         "dwm", "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost",
         "ApplicationFrameHost", "Taskmgr", "SystemSettings", "TextInputHost", "LockApp",
-        "WoofDisplayManager", "chrome", "msedge", "firefox", "brave", "opera", "vivaldi",
-        "Spotify", "Discord", "Teams", "Slack", "Code", "devenv", "WindowsTerminal",
+        "WoofDisplayManager", "WoofDisplayHub",
+        "chrome", "msedge", "msedgewebview2", "firefox", "brave", "opera", "opera_gx", "vivaldi", "waterfox", "librewolf",
+        "Spotify", "Discord", "Teams", "ms-teams", "Slack", "Code", "devenv", "WindowsTerminal",
         "cmd", "powershell", "pwsh", "notepad", "msiexec", "RTSS", "MSIAfterburner",
-        "OpenRGB", "obs64", "steamwebhelper", "EpicWebHelper"
+        "OpenRGB", "obs64", "steamwebhelper", "EpicWebHelper", "ArmouryCrate",
+        "wallpaper32", "wallpaper64", "Rainmeter", "ShareX", "SnippingTool", "NVIDIA Overlay", "nvcontainer"
     };
+
+    public static bool IsIgnoredProcess(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName))
+            return true;
+
+        string normalized = Path.GetFileNameWithoutExtension(processName.Trim());
+        return string.IsNullOrWhiteSpace(normalized) || IgnoredProcesses.Contains(normalized);
+    }
 
     private readonly ConfigService _configService;
     private readonly ConcurrentDictionary<int, Queue<long>> _etwFrameTimestamps = new();
@@ -42,6 +53,7 @@ public sealed class FpsMonitorService : IDisposable
     private volatile int _foregroundPid;
     private volatile string _foregroundProcessName = string.Empty;
     private DateTime _lastActiveUtc = DateTime.MinValue;
+    private string _lastActiveProcessName = string.Empty;
     private bool _disposed;
 
     public FpsSnapshot Current { get; private set; } = FpsSnapshot.Empty;
@@ -134,11 +146,12 @@ public sealed class FpsMonitorService : IDisposable
 
                 int etwFps = ComputeEtwFps(_foregroundPid, tickFreq);
                 string procName = _foregroundProcessName;
-                bool isIgnored = string.IsNullOrEmpty(procName) || IgnoredProcesses.Contains(procName);
+                bool isIgnored = IsIgnoredProcess(procName);
 
                 if (!isIgnored && etwFps >= 5)
                 {
                     _lastActiveUtc = DateTime.UtcNow;
+                    _lastActiveProcessName = procName;
                     Current = new FpsSnapshot(true, etwFps, procName, "ETW", _lastActiveUtc);
                 }
                 else if (_configService.Current.Display.EnableRtssFpsFallback
@@ -146,11 +159,12 @@ public sealed class FpsMonitorService : IDisposable
                     && rtssFps >= 5)
                 {
                     _lastActiveUtc = DateTime.UtcNow;
+                    _lastActiveProcessName = rtssApp;
                     Current = new FpsSnapshot(true, rtssFps, rtssApp, "RTSS", _lastActiveUtc);
                 }
                 else
                 {
-                    Current = new FpsSnapshot(false, 0, string.Empty, "None", _lastActiveUtc);
+                    Current = new FpsSnapshot(false, 0, _lastActiveProcessName, "None", _lastActiveUtc);
                 }
             }
             catch

@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WoofDisplayManager.Core.Argb;
 using WoofDisplayManager.Core.Models;
 using WoofDisplayManager.Core.Services;
@@ -20,15 +23,17 @@ public sealed partial class ArgbViewModel : ObservableObject
     public FanSensorSource[] AvailableTempSources { get; } = Enum.GetValues<FanSensorSource>();
     public string[] ColorPresets { get; } =
     [
-        "#00D4FF", "#7C3AED", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#3B82F6", "#FFFFFF"
+        "#F4F738", "#9D4EDD", "#00D4FF", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#FFFFFF"
     ];
 
     [ObservableProperty] private bool _enabled;
     [ObservableProperty] private string _host = "127.0.0.1";
     [ObservableProperty] private int _port = 6742;
+    [ObservableProperty] private bool _autoLaunchOpenRgb;
+    [ObservableProperty] private string _openRgbExecutablePath = string.Empty;
     [ObservableProperty] private bool _globalSync = true;
     [ObservableProperty] private ArgbEffectMode _globalEffect = ArgbEffectMode.Static;
-    [ObservableProperty] private string _staticColorHex = "#00D4FF";
+    [ObservableProperty] private string _staticColorHex = "#F4F738";
     [ObservableProperty] private int _brightnessPercent = 100;
     [ObservableProperty] private int _effectSpeed = 50;
     [ObservableProperty] private FanSensorSource _tempReactiveSource = FanSensorSource.Cpu;
@@ -36,13 +41,20 @@ public sealed partial class ArgbViewModel : ObservableObject
     [ObservableProperty] private float _tempWarmC = 60f;
     [ObservableProperty] private float _tempHotC = 80f;
     [ObservableProperty] private string _statusText = "OpenRGB SDK disattivato";
-    [ObservableProperty] private string _livePreviewColorHex = "#00D4FF";
+    [ObservableProperty] private string _livePreviewColorHex = "#F4F738";
+
+    // Diagnostics & LED Test
+    [ObservableProperty] private bool _isDynamicLightingWarningVisible;
+    [ObservableProperty] private bool _hasConflictingProcesses;
+    [ObservableProperty] private string _conflictingProcessesText = string.Empty;
+    [ObservableProperty] private bool _isTestingLeds;
+    [ObservableProperty] private string _testLedStatusText = string.Empty;
 
     // Selected device override (active when GlobalSync is false)
     [ObservableProperty] private OpenRgbDeviceInfo? _selectedDevice;
     [ObservableProperty] private bool _selectedDeviceEnabled = true;
     [ObservableProperty] private ArgbEffectMode _selectedDeviceEffect = ArgbEffectMode.Static;
-    [ObservableProperty] private string _selectedDeviceColorHex = "#00D4FF";
+    [ObservableProperty] private string _selectedDeviceColorHex = "#F4F738";
 
     public ArgbViewModel(ConfigService configService, OpenRgbService openRgbService, Dispatcher dispatcher)
     {
@@ -60,6 +72,8 @@ public sealed partial class ArgbViewModel : ObservableObject
 
         StatusText = _openRgbService.StatusText;
         LivePreviewColorHex = _openRgbService.CurrentPreviewColorHex;
+
+        _ = RefreshDiagnosticsAsync();
     }
 
     private void LoadFromConfig(ArgbConfig cfg)
@@ -70,6 +84,8 @@ public sealed partial class ArgbViewModel : ObservableObject
             Enabled = cfg.Enabled;
             Host = cfg.Host;
             Port = cfg.Port;
+            AutoLaunchOpenRgb = cfg.AutoLaunchOpenRgb;
+            OpenRgbExecutablePath = cfg.OpenRgbExecutablePath;
             GlobalSync = cfg.GlobalSync;
             GlobalEffect = cfg.GlobalEffect;
             StaticColorHex = cfg.StaticColorHex;
@@ -110,6 +126,8 @@ public sealed partial class ArgbViewModel : ObservableObject
     partial void OnEnabledChanged(bool value) => UpdateConfig(c => c.Enabled = value);
     partial void OnHostChanged(string value) => UpdateConfig(c => c.Host = string.IsNullOrWhiteSpace(value) ? "127.0.0.1" : value.Trim());
     partial void OnPortChanged(int value) => UpdateConfig(c => c.Port = value);
+    partial void OnAutoLaunchOpenRgbChanged(bool value) => UpdateConfig(c => c.AutoLaunchOpenRgb = value);
+    partial void OnOpenRgbExecutablePathChanged(string value) => UpdateConfig(c => c.OpenRgbExecutablePath = value?.Trim() ?? string.Empty);
     partial void OnGlobalSyncChanged(bool value) => UpdateConfig(c => c.GlobalSync = value);
     partial void OnGlobalEffectChanged(ArgbEffectMode value) => UpdateConfig(c => c.GlobalEffect = value);
     partial void OnStaticColorHexChanged(string value)
@@ -165,7 +183,7 @@ public sealed partial class ArgbViewModel : ObservableObject
             {
                 Enabled = SelectedDeviceEnabled,
                 Effect = SelectedDeviceEffect,
-                StaticColorHex = string.IsNullOrWhiteSpace(SelectedDeviceColorHex) ? "#00D4FF" : SelectedDeviceColorHex.Trim()
+                StaticColorHex = string.IsNullOrWhiteSpace(SelectedDeviceColorHex) ? "#F4F738" : SelectedDeviceColorHex.Trim()
             };
         });
     }
@@ -184,5 +202,97 @@ public sealed partial class ArgbViewModel : ObservableObject
     {
         Enabled = true;
         _openRgbService.RequestReconnect();
+        _ = RefreshDiagnosticsAsync();
+    }
+
+    [RelayCommand]
+    private async Task RefreshDiagnosticsAsync()
+    {
+        var report = await Task.Run(OpenRgbDiagnosticsService.Collect);
+        await _dispatcher.InvokeAsync(() =>
+        {
+            IsDynamicLightingWarningVisible = report.IsWindowsDynamicLightingEnabled;
+            HasConflictingProcesses = report.ConflictingProcesses.Count > 0;
+            ConflictingProcessesText = string.Join(", ", report.ConflictingProcesses);
+        });
+    }
+
+    [RelayCommand]
+    private void OpenWindowsDynamicLightingSettings()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "ms-settings:personalization-lighting",
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore shell launch failures
+        }
+    }
+
+    [RelayCommand]
+    private void BrowseOpenRgbExecutable()
+    {
+        string? initialDir = !string.IsNullOrWhiteSpace(OpenRgbExecutablePath) && File.Exists(OpenRgbExecutablePath)
+            ? Path.GetDirectoryName(OpenRgbExecutablePath)
+            : Path.GetDirectoryName(OpenRgbDiagnosticsService.DetectDefaultOpenRgbExecutable() ?? string.Empty);
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "WoofDisplayHub — OpenRGB.exe",
+            Filter = "OpenRGB Executable (OpenRGB.exe;*.exe)|OpenRGB.exe;*.exe|All files (*.*)|*.*",
+            InitialDirectory = !string.IsNullOrWhiteSpace(initialDir) && Directory.Exists(initialDir) ? initialDir : string.Empty
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            OpenRgbExecutablePath = dialog.FileName;
+        }
+    }
+
+    [RelayCommand]
+    private void LaunchOpenRgbNow()
+    {
+        string path = OpenRgbExecutablePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            string? detected = OpenRgbDiagnosticsService.DetectDefaultOpenRgbExecutable();
+            if (!string.IsNullOrWhiteSpace(detected))
+            {
+                OpenRgbExecutablePath = detected;
+                path = detected;
+            }
+        }
+
+        if (OpenRgbService.TryLaunchOpenRgbServer(path))
+        {
+            Enabled = true;
+            _openRgbService.RequestReconnect();
+        }
+    }
+
+    [RelayCommand]
+    private async Task TestDeviceLedsAsync(OpenRgbDeviceInfo? device)
+    {
+        if (device is null || IsTestingLeds)
+            return;
+
+        IsTestingLeds = true;
+        TestLedStatusText = $"RGB Test ({device.Name}): Rosso → Verde → Blu...";
+        try
+        {
+            bool ok = await _openRgbService.TestDeviceLedsAsync(device.DeviceIndex);
+            TestLedStatusText = ok
+                ? $"RGB Test OK: {device.Name} ({device.LedCount} LED)"
+                : $"RGB Test fallito su {device.Name}";
+        }
+        finally
+        {
+            IsTestingLeds = false;
+        }
     }
 }

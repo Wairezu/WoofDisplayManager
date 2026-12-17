@@ -106,10 +106,32 @@ public sealed class HardwareMonitorService : IDisposable
         if (!OperatingSystem.IsWindows())
             return HardwareSnapshot.Empty;
 
+        // Primary RAM source: Win32 GlobalMemoryStatusEx (zero overhead, exact Task Manager values)
+        bool hasWin32Ram = SystemMemoryReader.TryReadPhysicalMemory(
+            out float win32RamUsedGb,
+            out float win32RamTotalGb,
+            out float win32RamLoad);
+
         lock (_computerLock)
         {
             if (_computer is null)
-                return HardwareSnapshot.Empty;
+            {
+                if (!hasWin32Ram)
+                    return HardwareSnapshot.Empty;
+
+                return new HardwareSnapshot(
+                    CpuTempC: 0f,
+                    CpuLoadPercent: 0f,
+                    GpuTempC: 0f,
+                    GpuLoadPercent: 0f,
+                    RamUsedGb: win32RamUsedGb,
+                    RamTotalGb: win32RamTotalGb,
+                    RamLoadPercent: win32RamLoad,
+                    CpuName: "CPU",
+                    GpuName: "GPU",
+                    HasHardwareData: true,
+                    TimestampUtc: DateTime.UtcNow);
+            }
 
             _computer.Accept(_visitor);
 
@@ -153,14 +175,25 @@ public sealed class HardwareMonitorService : IDisposable
                         break;
 
                     case HardwareType.Memory:
-                        ExtractMemoryMetrics(hw, out ramUsedGb, out ramAvailableGb, out ramLoad);
+                        if (!hasWin32Ram)
+                            ExtractMemoryMetrics(hw, out ramUsedGb, out ramAvailableGb, out ramLoad);
                         break;
                 }
             }
 
-            float ramTotalGb = ramUsedGb + ramAvailableGb;
-            if (ramLoad <= 0f && ramTotalGb > 0f)
-                ramLoad = (ramUsedGb / ramTotalGb) * 100f;
+            float ramTotalGb;
+            if (hasWin32Ram)
+            {
+                ramUsedGb = win32RamUsedGb;
+                ramTotalGb = win32RamTotalGb;
+                ramLoad = win32RamLoad;
+            }
+            else
+            {
+                ramTotalGb = ramUsedGb + ramAvailableGb;
+                if (ramLoad <= 0f && ramTotalGb > 0f)
+                    ramLoad = (ramUsedGb / ramTotalGb) * 100f;
+            }
 
             return new HardwareSnapshot(
                 CpuTempC: cpuTemp,

@@ -25,12 +25,15 @@ public sealed class OpenRgbService : IDisposable
     private volatile bool _forceReconnect;
     private volatile bool _forceUpdate;
     private volatile bool _isSuspended;
+    private volatile int _testingDeviceIndex = -1;
+    private bool _autoLaunchAttempted;
     private bool _disposed;
 
     public bool IsConnected => _client.IsConnected;
+    public uint NegotiatedProtocolVersion => _client.NegotiatedProtocolVersion;
     public string StatusText { get; private set; } = "OpenRGB non connesso (127.0.0.1:6742)";
     public IReadOnlyList<OpenRgbDeviceInfo> Devices { get; private set; } = Array.Empty<OpenRgbDeviceInfo>();
-    public string CurrentPreviewColorHex { get; private set; } = "#00D4FF";
+    public string CurrentPreviewColorHex { get; private set; } = "#F4F738";
 
     public event EventHandler<string>? StatusChanged;
     public event EventHandler<IReadOnlyList<OpenRgbDeviceInfo>>? DevicesChanged;
@@ -58,12 +61,96 @@ public sealed class OpenRgbService : IDisposable
         _loopTask = Task.Run(() => RunLoopAsync(_cts.Token), _cts.Token);
     }
 
-    public void RequestReconnect() => _forceReconnect = true;
+    public void RequestReconnect()
+    {
+        _autoLaunchAttempted = false;
+        _forceReconnect = true;
+    }
+
     public void HandleSystemSuspend() => _isSuspended = true;
     public void HandleSystemResume()
     {
         _isSuspended = false;
         _forceReconnect = true;
+    }
+
+    /// <summary>
+    /// Flashes a single OpenRGB device Red -> Green -> Blue (650 ms each) to verify Direct mode &amp; LED addressing.
+    /// </summary>
+    public async Task<bool> TestDeviceLedsAsync(int deviceIndex, CancellationToken ct = default)
+    {
+        if (!_client.IsConnected)
+            return false;
+
+        var dev = Devices.FirstOrDefault(d => d.DeviceIndex == deviceIndex);
+        if (dev is null || dev.LedCount <= 0)
+            return false;
+
+        _testingDeviceIndex = deviceIndex;
+        try
+        {
+            if (!dev.IsDirectModeActive)
+            {
+                var updated = await _client.EnsureDirectModeAsync(dev, ct).ConfigureAwait(false);
+                ReplaceDeviceInfo(updated);
+            }
+
+            var buf = new Rgb24[dev.LedCount];
+            Rgb24[] sequence = [new(255, 0, 0), new(0, 255, 0), new(0, 0, 255)];
+
+            foreach (var color in sequence)
+            {
+                Array.Fill(buf, color);
+                if (!await _client.UpdateDeviceLedsAsync(deviceIndex, buf, ct).ConfigureAwait(false))
+                    return false;
+                await Task.Delay(650, ct).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            _testingDeviceIndex = -1;
+            _forceUpdate = true;
+        }
+    }
+
+    public static bool TryLaunchOpenRgbServer(string? executablePath)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(executablePath))
+            return false;
+
+        string exe = executablePath.Trim().Trim('"');
+        if (!File.Exists(exe))
+            return false;
+
+        try
+        {
+            // Avoid spawning duplicate OpenRGB processes if already running
+            var existing = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe));
+            bool alreadyRunning = existing.Length > 0;
+            foreach (var p in existing) p.Dispose();
+            if (alreadyRunning)
+                return false;
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = "--startminimized --server",
+                WorkingDirectory = Path.GetDirectoryName(exe) ?? string.Empty,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private async Task RunLoopAsync(CancellationToken ct)
@@ -141,7 +228,7 @@ public sealed class OpenRgbService : IDisposable
 
                     foreach (var dev in Devices)
                     {
-                        if (dev.LedCount <= 0)
+                        if (dev.LedCount <= 0 || dev.DeviceIndex == _testingDeviceIndex)
                             continue;
 
                         ArgbEffectMode devEffect = cfg.GlobalEffect;
@@ -156,6 +243,12 @@ public sealed class OpenRgbService : IDisposable
                                 devEffect = ov.Effect;
                                 devHex = ov.StaticColorHex;
                             }
+                        }
+
+                        if (!dev.IsDirectModeActive && dev.DirectModeIndex >= 0)
+                        {
+                            var switched = await _client.EnsureDirectModeAsync(dev, ct).ConfigureAwait(false);
+                            ReplaceDeviceInfo(switched);
                         }
 
                         if (!_deviceLedBuffers.TryGetValue(dev.DeviceIndex, out var buf) || buf.Length != dev.LedCount)
@@ -207,12 +300,46 @@ public sealed class OpenRgbService : IDisposable
             UpdateStatus($"Connessione a OpenRGB SDK ({cfg.Host}:{cfg.Port})...");
             var devices = await _client.ConnectAsync(cfg.Host, cfg.Port, ct).ConfigureAwait(false);
             UpdateDevices(devices);
-            UpdateStatus($"Connesso a OpenRGB ({devices.Count} dispositivi rilevati)");
+            UpdateStatus($"Connesso a OpenRGB SDK v{_client.NegotiatedProtocolVersion} ({devices.Count} dispositivi)");
+            return;
         }
         catch
         {
+            // If configured and not yet attempted, launch OpenRGB.exe --startminimized --server in background
+            if (cfg.AutoLaunchOpenRgb && !_autoLaunchAttempted && !string.IsNullOrWhiteSpace(cfg.OpenRgbExecutablePath))
+            {
+                _autoLaunchAttempted = true;
+                if (TryLaunchOpenRgbServer(cfg.OpenRgbExecutablePath))
+                {
+                    UpdateStatus("Avvio OpenRGB SDK in background...");
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                        var devices = await _client.ConnectAsync(cfg.Host, cfg.Port, ct).ConfigureAwait(false);
+                        UpdateDevices(devices);
+                        UpdateStatus($"Connesso a OpenRGB SDK v{_client.NegotiatedProtocolVersion} ({devices.Count} dispositivi)");
+                        return;
+                    }
+                    catch
+                    {
+                        // Server may still be initializing; next 5s retry will pick it up
+                    }
+                }
+            }
+
             UpdateDevices(Array.Empty<OpenRgbDeviceInfo>());
             UpdateStatus($"OpenRGB SDK non raggiungibile su {cfg.Host}:{cfg.Port} — nuovo tentativo ogni 5s");
+        }
+    }
+
+    private void ReplaceDeviceInfo(OpenRgbDeviceInfo updated)
+    {
+        var list = Devices.ToList();
+        int idx = list.FindIndex(d => d.DeviceIndex == updated.DeviceIndex);
+        if (idx >= 0)
+        {
+            list[idx] = updated;
+            UpdateDevices(list);
         }
     }
 

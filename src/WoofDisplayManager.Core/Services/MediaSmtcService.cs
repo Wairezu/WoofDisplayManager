@@ -130,6 +130,8 @@ public sealed class MediaSmtcService : IDisposable
                 }
             }
 
+            string sourceApp = FormatSourceAppName(session.SourceAppUserModelId);
+
             Current = new MediaSnapshot(
                 HasActiveSession: true,
                 IsPlaying: isPlaying,
@@ -138,7 +140,8 @@ public sealed class MediaSmtcService : IDisposable
                 AlbumTitle: album,
                 ThumbnailBytes: _cachedThumbnail,
                 DominantColorHex: _cachedDominantHex,
-                TrackKey: trackKey);
+                TrackKey: trackKey,
+                SourceAppName: sourceApp);
 
             MediaChanged?.Invoke(this, Current);
         }
@@ -150,6 +153,35 @@ public sealed class MediaSmtcService : IDisposable
         {
             _updateLock.Release();
         }
+    }
+
+    public static string FormatSourceAppName(string? appUserModelId)
+    {
+        if (string.IsNullOrWhiteSpace(appUserModelId))
+            return "Media";
+
+        string s = appUserModelId.Trim();
+        if (s.Contains("Spotify", StringComparison.OrdinalIgnoreCase)) return "Spotify";
+        if (s.Contains("AppleMusic", StringComparison.OrdinalIgnoreCase) || s.Contains("iTunes", StringComparison.OrdinalIgnoreCase)) return "Apple Music";
+        if (s.Contains("Tidal", StringComparison.OrdinalIgnoreCase)) return "TIDAL";
+        if (s.Contains("YouTube", StringComparison.OrdinalIgnoreCase)) return "YouTube Music";
+        if (s.Contains("chrome", StringComparison.OrdinalIgnoreCase)) return "Chrome";
+        if (s.Contains("msedge", StringComparison.OrdinalIgnoreCase)) return "Edge";
+        if (s.Contains("firefox", StringComparison.OrdinalIgnoreCase)) return "Firefox";
+        if (s.Contains("brave", StringComparison.OrdinalIgnoreCase)) return "Brave";
+        if (s.Contains("opera", StringComparison.OrdinalIgnoreCase)) return "Opera";
+        if (s.Contains("vlc", StringComparison.OrdinalIgnoreCase)) return "VLC";
+
+        int bang = s.LastIndexOf('!');
+        if (bang >= 0 && bang + 1 < s.Length)
+            s = s[(bang + 1)..];
+        if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            s = s[..^4];
+        int underscore = s.IndexOf('_');
+        if (underscore > 0)
+            s = s[..underscore];
+
+        return string.IsNullOrWhiteSpace(s) ? "Media" : s;
     }
 
     private static async Task<byte[]?> ReadThumbnailBytesAsync(GlobalSystemMediaTransportControlsSessionMediaProperties props)

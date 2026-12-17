@@ -4,9 +4,10 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Argb}">
         <StackPanel Margin="0,0,8,16">
-            <DockPanel Margin="0,0,0,14">
+            <DockPanel Margin="0,0,0,12">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <CheckBox Content="{DynamicResource Str_EnableOpenRgb}" IsChecked="{Binding Enabled}" Margin="0,0,12,0" />
+                    <CheckBox Content="{DynamicResource Str_EnableOpenRgb}" IsChecked="{Binding Enabled}" Margin="0,0,10,0" />
+                    <ui:Button Content="{DynamicResource Str_ArgbRefreshDiag}" Icon="{ui:SymbolIcon Shield24}" Command="{Binding RefreshDiagnosticsCommand}" Margin="0,0,8,0" />
                     <ui:Button Content="{DynamicResource Str_Reconnect}" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding ReconnectCommand}" />
                 </StackPanel>
                 <StackPanel>
@@ -21,6 +22,74 @@
                 </StackPanel>
             </DockPanel>
 
+            <!-- Diagnostic Banner 1: Windows 11 Dynamic Lighting Active -->
+            <Border Background="#3B1A1F"
+                    BorderBrush="#EF4444"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="12,9"
+                    Margin="0,0,0,10">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDynamicLightingWarningVisible}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <ui:Button DockPanel.Dock="Right"
+                               Content="{DynamicResource Str_ArgbOpenLightingSettings}"
+                               Icon="{ui:SymbolIcon Settings24}"
+                               Appearance="Primary"
+                               Background="{DynamicResource AppAccentBrush}"
+                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                               Foreground="{DynamicResource AppAccentForegroundBrush}"
+                               FontWeight="SemiBold"
+                               Command="{Binding OpenWindowsDynamicLightingSettingsCommand}"
+                               Margin="12,0,0,0" />
+                    <TextBlock Text="{DynamicResource Str_ArgbWinDynamicLightingWarn}"
+                               Foreground="#FEE2E2"
+                               FontWeight="SemiBold"
+                               FontSize="12.5"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <!-- Diagnostic Banner 2: Conflicting RGB Controllers Running -->
+            <Border Background="#332611"
+                    BorderBrush="#F59E0B"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="12,9"
+                    Margin="0,0,0,10">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasConflictingProcesses}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Str_ArgbConflictsWarn}"
+                               Foreground="#FEF3C7"
+                               FontWeight="SemiBold"
+                               FontSize="12" />
+                    <TextBlock Text="{Binding ConflictingProcessesText}"
+                               Foreground="#FCD34D"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+            </Border>
+
             <!-- Live Color Preview Strip -->
             <Border Height="14" CornerRadius="7" Margin="0,0,0,14" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">
                 <Border.Background>
@@ -32,7 +101,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="18" />
-                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="355" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Left: Effects & Reactive Settings -->
@@ -145,7 +214,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Right: Server & Discovered Devices -->
+                <!-- Right: Server, Auto-Launch & Discovered Devices -->
                 <StackPanel Grid.Column="2">
                     <Border Background="{DynamicResource AppCardBrush}"
                             BorderBrush="{DynamicResource AppBorderBrush}"
@@ -155,15 +224,36 @@
                             Margin="0,0,0,14">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource Str_OpenRgbServer}" FontWeight="SemiBold" Foreground="{DynamicResource AppTextBrush}" Margin="0,0,0,8" />
-                            <Grid>
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="84" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox Grid.Column="0" Text="{Binding Host}" />
                                 <TextBox Grid.Column="2" Text="{Binding Port}" />
                             </Grid>
+
+                            <CheckBox Content="{DynamicResource Str_ArgbAutoLaunch}"
+                                      IsChecked="{Binding AutoLaunchOpenRgb}"
+                                      Margin="0,0,0,8" />
+
+                            <TextBlock Text="{DynamicResource Str_ArgbExePath}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       Margin="0,0,0,4" />
+                            <DockPanel Margin="0,0,0,8">
+                                <ui:Button DockPanel.Dock="Right"
+                                           Content="{DynamicResource Str_Browse}"
+                                           Command="{Binding BrowseOpenRgbExecutableCommand}"
+                                           Margin="6,0,0,0" />
+                                <TextBox Text="{Binding OpenRgbExecutablePath, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+
+                            <ui:Button Content="{DynamicResource Str_ArgbLaunchNow}"
+                                       Icon="{ui:SymbolIcon Play24}"
+                                       HorizontalAlignment="Stretch"
+                                       Command="{Binding LaunchOpenRgbNowCommand}" />
                         </StackPanel>
                     </Border>
 
@@ -176,27 +266,41 @@
                             <TextBlock Text="{DynamicResource Str_DetectedArgbDevices}" FontWeight="SemiBold" Foreground="{DynamicResource AppTextBrush}" Margin="0,0,0,8" />
                             <ListBox ItemsSource="{Binding Devices}"
                                      SelectedItem="{Binding SelectedDevice}"
-                                     MinHeight="140"
-                                     MaxHeight="220"
+                                     MinHeight="150"
+                                     MaxHeight="250"
                                      Background="Transparent"
                                      BorderThickness="0"
-                                     Margin="0,0,0,10">
+                                     Margin="0,0,0,8">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource AppInnerCardBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,6">
+                                        <Border Background="{DynamicResource AppInnerCardBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock FontSize="11" Foreground="{DynamicResource AppMutedTextBrush}">
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource AppMutedTextBrush}" Margin="0,2,0,0">
                                                     <Run Text="{Binding DeviceType, Mode=OneWay}" />
                                                     <Run Text=" • " />
                                                     <Run Text="{Binding LedCount, Mode=OneWay}" />
-                                                    <Run Text=" LED" />
+                                                    <Run Text=" LED • " />
+                                                    <Run Text="{Binding ActiveModeName, Mode=OneWay}" Foreground="{DynamicResource AppAccentBrush}" FontWeight="SemiBold" />
                                                 </TextBlock>
+                                                <ui:Button Content="{DynamicResource Str_ArgbTestLeds}"
+                                                           Icon="{ui:SymbolIcon Color24}"
+                                                           Padding="8,4"
+                                                           Margin="0,6,0,0"
+                                                           HorizontalAlignment="Left"
+                                                           Command="{Binding DataContext.TestDeviceLedsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           CommandParameter="{Binding}" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
+
+                            <TextBlock Text="{Binding TestLedStatusText}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppAccentBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8" />
 
                             <Separator Margin="0,0,0,10" />
                             <TextBlock Text="{DynamicResource Str_DeviceOverrideHint}"

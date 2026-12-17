@@ -38,9 +38,17 @@
     <sys:String x:Key="Str_WeatherCity">Weather City (Open-Meteo)</sys:String>
     <sys:String x:Key="Str_Search">Search</sys:String>
     <sys:String x:Key="Str_ControlAndStyle">Control, Auto-Switch &amp; Style</sys:String>
-    <sys:String x:Key="Str_AutoSwitch">Smart Auto-Switch</sys:String>
+    <sys:String x:Key="Str_AutoSwitch">Smart Auto-Switch (3 Priorities)</sys:String>
     <sys:String x:Key="Str_AutoSwitchPrio1">Priority 1: Active game → Gaming &amp; Resources</sys:String>
     <sys:String x:Key="Str_AutoSwitchPrio2">Priority 2: Playing music (SMTC) → Now Playing</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleGaming">Running game → Gaming &amp; Resources</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleMusic">Playing music (SMTC) → Now Playing</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleIdle">Idle / Fallback →</sys:String>
+    <sys:String x:Key="Str_AutoSwitchDebounce">Game exit / Alt+Tab debounce</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveGame">Active: Priority {0} — Game ({1})</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveMusic">Active: Priority {0} — Music ({1})</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveIdle">Active: Priority {0} — Idle ({1})</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveManual">Manual mode — {0}</sys:String>
     <sys:String x:Key="Str_FallbackMode">Fallback mode (when idle)</sys:String>
     <sys:String x:Key="Str_ManualMode">Manual mode (used when Auto-Switch is off)</sys:String>
     <sys:String x:Key="Str_VisualPreset">Visual preset</sys:String>
@@ -84,10 +92,19 @@
     <sys:String x:Key="Str_Warm">Warm</sys:String>
     <sys:String x:Key="Str_Hot">Hot</sys:String>
     <sys:String x:Key="Str_MusicSyncTip">Tip: select 'MusicSync' to automatically synchronize PC LEDs with the dominant album art color from Spotify / SMTC.</sys:String>
-    <sys:String x:Key="Str_OpenRgbServer">OpenRGB SDK Server</sys:String>
+    <sys:String x:Key="Str_OpenRgbServer">OpenRGB SDK Server &amp; Auto-Launch</sys:String>
     <sys:String x:Key="Str_DetectedArgbDevices">Detected ARGB Devices</sys:String>
     <sys:String x:Key="Str_DeviceOverrideHint">Per-Device Override (active when Global Sync is off)</sys:String>
     <sys:String x:Key="Str_EnableThisDevice">Enable this device</sys:String>
+    <sys:String x:Key="Str_ArgbWinDynamicLightingWarn">Windows 11 Dynamic Lighting is enabled — blocks ARGB LEDs</sys:String>
+    <sys:String x:Key="Str_ArgbOpenLightingSettings">Open Windows Settings</sys:String>
+    <sys:String x:Key="Str_ArgbConflictsWarn">Competing RGB software detected (may lock LEDs):</sys:String>
+    <sys:String x:Key="Str_ArgbRefreshDiag">Re-check diagnostics</sys:String>
+    <sys:String x:Key="Str_ArgbTestLeds">Test LED (R/G/B)</sys:String>
+    <sys:String x:Key="Str_ArgbAutoLaunch">Auto-launch OpenRGB in background (--startminimized --server)</sys:String>
+    <sys:String x:Key="Str_ArgbExePath">OpenRGB.exe path</sys:String>
+    <sys:String x:Key="Str_ArgbLaunchNow">Launch OpenRGB</sys:String>
+    <sys:String x:Key="Str_ArgbModePrefix">Mode:</sys:String>
 
     <!-- Settings Page -->
     <sys:String x:Key="Str_SettingsTitle">Settings</sys:String>

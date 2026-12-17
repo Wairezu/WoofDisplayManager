@@ -70,8 +70,8 @@ public sealed class DisplayConfig
     public bool EnableRtssFpsFallback { get; set; } = true;
     public string? GamingBackgroundPath { get; set; }
     public string? AmbientBackgroundPath { get; set; }
-    public string GamingBackgroundColorHex { get; set; } = "#0D1117";
-    public string AmbientBackgroundColorHex { get; set; } = "#0A0E17";
+    public string GamingBackgroundColorHex { get; set; } = "#120E1B";
+    public string AmbientBackgroundColorHex { get; set; } = "#120E1B";
     public int BackgroundOverlayOpacity { get; set; } = 45;
 }
 
@@ -83,7 +83,8 @@ public sealed class AutoSwitchConfig
     public DisplayMode FallbackMode { get; set; } = DisplayMode.AmbientWeather;
     public int PriorityGaming { get; set; } = 1;
     public int PriorityMusic { get; set; } = 2;
-    public int GameIdleGraceSeconds { get; set; } = 5;
+    public int PriorityIdle { get; set; } = 3;
+    public int GameIdleGraceSeconds { get; set; } = 4;
 }
 
 public sealed class WeatherConfig
@@ -139,9 +140,11 @@ public sealed class ArgbConfig
     public bool Enabled { get; set; } = false;
     public string Host { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 6742;
+    public bool AutoLaunchOpenRgb { get; set; } = false;
+    public string OpenRgbExecutablePath { get; set; } = string.Empty;
     public bool GlobalSync { get; set; } = true;
     public ArgbEffectMode GlobalEffect { get; set; } = ArgbEffectMode.Static;
-    public string StaticColorHex { get; set; } = "#00D4FF";
+    public string StaticColorHex { get; set; } = "#F4F738";
     public int EffectSpeed { get; set; } = 50;
     public int BrightnessPercent { get; set; } = 100;
     public FanSensorSource TempReactiveSource { get; set; } = FanSensorSource.Cpu;
@@ -155,7 +158,7 @@ public sealed class ArgbDeviceOverride
 {
     public bool Enabled { get; set; } = true;
     public ArgbEffectMode Effect { get; set; } = ArgbEffectMode.Static;
-    public string StaticColorHex { get; set; } = "#00D4FF";
+    public string StaticColorHex { get; set; } = "#F4F738";
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

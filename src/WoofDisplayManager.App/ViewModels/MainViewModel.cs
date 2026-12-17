@@ -20,6 +20,44 @@ public sealed record LanguageOption(string Code, string DisplayName);
 public sealed record ThemeOption(AppTheme Theme, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
 
+public sealed partial class AutoSwitchPriorityRuleItem : ObservableObject
+{
+    private readonly Action<AutoSwitchRuleKind, bool>? _onEnabledChanged;
+
+    public AutoSwitchRuleKind Rule { get; }
+    public bool IsToggleable => Rule != AutoSwitchRuleKind.Idle;
+
+    [ObservableProperty] private int _priorityNumber;
+    [ObservableProperty] private string _title = string.Empty;
+    [ObservableProperty] private bool _isEnabled;
+    [ObservableProperty] private bool _canMoveUp;
+    [ObservableProperty] private bool _canMoveDown;
+
+    public string PriorityBadge => $"P{PriorityNumber}";
+
+    partial void OnPriorityNumberChanged(int value) => OnPropertyChanged(nameof(PriorityBadge));
+
+    partial void OnIsEnabledChanged(bool value)
+    {
+        if (IsToggleable)
+            _onEnabledChanged?.Invoke(Rule, value);
+    }
+
+    public AutoSwitchPriorityRuleItem(
+        AutoSwitchRuleKind rule,
+        int priorityNumber,
+        string title,
+        bool isEnabled,
+        Action<AutoSwitchRuleKind, bool>? onEnabledChanged)
+    {
+        Rule = rule;
+        _priorityNumber = priorityNumber;
+        _title = title;
+        _isEnabled = isEnabled;
+        _onEnabledChanged = onEnabledChanged;
+    }
+}
+
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly ConfigService _configService;
@@ -58,7 +96,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.3.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.4.0";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -75,6 +113,8 @@ public sealed partial class MainViewModel : ObservableObject
         new(1000, "1000 ms (1 s)"),
         new(2000, "2000 ms (2 s)")
     ];
+
+    public ObservableCollection<AutoSwitchPriorityRuleItem> AutoSwitchRules { get; } = new();
 
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
@@ -101,11 +141,13 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _ambientBackgroundPath = string.Empty;
     [ObservableProperty] private int _backgroundOverlayOpacity = 45;
 
-    // Auto-Switch
+    // Auto-Switch (3 priorities + debounce + live status)
     [ObservableProperty] private bool _autoSwitchEnabled = true;
     [ObservableProperty] private bool _switchToGamingWhenGameActive = true;
     [ObservableProperty] private bool _switchToMusicWhenPlaying = true;
     [ObservableProperty] private DisplayMode _autoSwitchFallbackMode = DisplayMode.AmbientWeather;
+    [ObservableProperty] private int _gameIdleGraceSeconds = 4;
+    [ObservableProperty] private string _autoSwitchLiveStatusText = string.Empty;
 
     // Weather
     [ObservableProperty] private string _weatherCityQuery = string.Empty;
@@ -234,7 +276,137 @@ public sealed partial class MainViewModel : ObservableObject
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
+        RebuildAutoSwitchRules(_configService.Current.AutoSwitch);
         RefreshLocalizedDynamicStrings();
+    }
+
+    private void RebuildAutoSwitchRules(AutoSwitchConfig cfg)
+    {
+        var ordered = AutoSwitchService.GetOrderedRules(cfg);
+        AutoSwitchRules.Clear();
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var rule = ordered[i];
+            bool enabled = rule switch
+            {
+                AutoSwitchRuleKind.Gaming => cfg.SwitchToGamingWhenGameActive,
+                AutoSwitchRuleKind.Music => cfg.SwitchToMusicWhenPlaying,
+                _ => true
+            };
+
+            var item = new AutoSwitchPriorityRuleItem(
+                rule,
+                priorityNumber: i + 1,
+                title: GetLocalizedRuleTitle(rule, cfg.FallbackMode),
+                isEnabled: enabled,
+                onEnabledChanged: OnAutoSwitchRuleToggled)
+            {
+                CanMoveUp = i > 0,
+                CanMoveDown = i < ordered.Count - 1
+            };
+
+            AutoSwitchRules.Add(item);
+        }
+    }
+
+    private string GetLocalizedRuleTitle(AutoSwitchRuleKind rule, DisplayMode fallbackMode) => rule switch
+    {
+        AutoSwitchRuleKind.Gaming => _localizationService.GetString("Str_AutoSwitchRuleGaming", "Gioco in esecuzione → Gaming & Risorse"),
+        AutoSwitchRuleKind.Music => _localizationService.GetString("Str_AutoSwitchRuleMusic", "Musica in riproduzione (SMTC) → Now Playing"),
+        _ => $"{_localizationService.GetString("Str_AutoSwitchRuleIdle", "Idle / Fallback →")} {FormatDisplayModeName(fallbackMode)}"
+    };
+
+    private static string FormatDisplayModeName(DisplayMode mode) => mode switch
+    {
+        DisplayMode.GamingResources => "Gaming & Risorse",
+        DisplayMode.MusicNowPlaying => "Music Now Playing",
+        DisplayMode.AmbientWeather => "Ambient & Meteo",
+        _ => mode.ToString()
+    };
+
+    private void OnAutoSwitchRuleToggled(AutoSwitchRuleKind rule, bool isEnabled)
+    {
+        if (_isLoadingConfig)
+            return;
+
+        if (rule == AutoSwitchRuleKind.Gaming)
+            SwitchToGamingWhenGameActive = isEnabled;
+        else if (rule == AutoSwitchRuleKind.Music)
+            SwitchToMusicWhenPlaying = isEnabled;
+
+        RefreshAutoSwitchLiveStatus();
+        _displayService.RequestImmediateRefresh();
+    }
+
+    [RelayCommand]
+    private void MoveAutoSwitchRuleUp(AutoSwitchPriorityRuleItem? item)
+    {
+        if (item is null) return;
+        int idx = AutoSwitchRules.IndexOf(item);
+        if (idx <= 0) return;
+
+        AutoSwitchRules.Move(idx, idx - 1);
+        PersistAutoSwitchRuleOrder();
+    }
+
+    [RelayCommand]
+    private void MoveAutoSwitchRuleDown(AutoSwitchPriorityRuleItem? item)
+    {
+        if (item is null) return;
+        int idx = AutoSwitchRules.IndexOf(item);
+        if (idx < 0 || idx >= AutoSwitchRules.Count - 1) return;
+
+        AutoSwitchRules.Move(idx, idx + 1);
+        PersistAutoSwitchRuleOrder();
+    }
+
+    private void PersistAutoSwitchRuleOrder()
+    {
+        for (int i = 0; i < AutoSwitchRules.Count; i++)
+        {
+            AutoSwitchRules[i].PriorityNumber = i + 1;
+            AutoSwitchRules[i].CanMoveUp = i > 0;
+            AutoSwitchRules[i].CanMoveDown = i < AutoSwitchRules.Count - 1;
+        }
+
+        var ordered = AutoSwitchRules.Select(r => r.Rule).ToArray();
+        UpdateConfig(c => AutoSwitchService.ApplyOrderedRules(c.AutoSwitch, ordered));
+        RefreshAutoSwitchLiveStatus();
+        _displayService.RequestImmediateRefresh();
+    }
+
+    private string BuildAutoSwitchLiveStatusText()
+    {
+        var decision = AutoSwitchService.ResolveDecision(
+            _configService.Current,
+            _fpsService.Current,
+            _mediaService.Current,
+            DateTime.UtcNow);
+
+        return decision.TriggeredRule switch
+        {
+            AutoSwitchRuleKind.Gaming => string.Format(
+                _localizationService.GetString("Str_AutoSwitchLiveGame", "Attivo: Priorità {0} — Gioco ({1})"),
+                decision.ActivePrioritySlot,
+                decision.Detail),
+            AutoSwitchRuleKind.Music => string.Format(
+                _localizationService.GetString("Str_AutoSwitchLiveMusic", "Attivo: Priorità {0} — Musica ({1})"),
+                decision.ActivePrioritySlot,
+                decision.Detail),
+            AutoSwitchRuleKind.Idle => string.Format(
+                _localizationService.GetString("Str_AutoSwitchLiveIdle", "Attivo: Priorità {0} — Idle ({1})"),
+                decision.ActivePrioritySlot,
+                decision.Detail),
+            _ => string.Format(
+                _localizationService.GetString("Str_AutoSwitchLiveManual", "Modalità manuale — {0}"),
+                decision.Detail)
+        };
+    }
+
+    private void RefreshAutoSwitchLiveStatus()
+    {
+        AutoSwitchLiveStatusText = BuildAutoSwitchLiveStatusText();
     }
 
     private void RefreshLocalizedDynamicStrings()
@@ -251,6 +423,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (string.IsNullOrEmpty(ConnectionStatusText))
             ConnectionStatusText = _localizationService.GetString("Str_UsbSearching", "Ricerca dispositivo 0402:3922...");
+
+        RefreshAutoSwitchLiveStatus();
     }
 
     private void LoadFromConfig(AppConfig cfg)
@@ -279,6 +453,8 @@ public sealed partial class MainViewModel : ObservableObject
             SwitchToGamingWhenGameActive = cfg.AutoSwitch.SwitchToGamingWhenGameActive;
             SwitchToMusicWhenPlaying = cfg.AutoSwitch.SwitchToMusicWhenPlaying;
             AutoSwitchFallbackMode = cfg.AutoSwitch.FallbackMode;
+            GameIdleGraceSeconds = cfg.AutoSwitch.GameIdleGraceSeconds;
+            RebuildAutoSwitchRules(cfg.AutoSwitch);
 
             WeatherCityQuery = cfg.Weather.CityName;
 
@@ -302,6 +478,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         RefreshHardwareProtocolBar();
+        RefreshAutoSwitchLiveStatus();
     }
 
     private void RefreshHardwareProtocolBar()
@@ -322,18 +499,20 @@ public sealed partial class MainViewModel : ObservableObject
 
         var fps = _fpsService.Current;
         string fpsStr = fps.IsGameActive ? $"{fps.CurrentFps} ({fps.Source})" : "--";
-        string text = $"CPU {hw.CpuTempC:0}°C ({hw.CpuLoadPercent:0}%)  •  GPU {hw.GpuTempC:0}°C ({hw.GpuLoadPercent:0}%)  •  RAM {hw.RamUsedGb:0.0}/{hw.RamTotalGb:0} GB  •  FPS {fpsStr}";
+        string text = $"CPU {hw.CpuTempC:0}°C ({hw.CpuLoadPercent:0}%)  •  GPU {hw.GpuTempC:0}°C ({hw.GpuLoadPercent:0}%)  •  RAM {hw.RamUsedGb:0.0}/{hw.RamTotalGb:0} GB ({hw.RamLoadPercent:0}%)  •  FPS {fpsStr}";
         double workingSetMb = Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0);
         string diag = $"RAM: {workingSetMb:0.0} MB  •  LCD: {_displayService.CurrentFps:0.0} FPS  •  Poll: {_configService.Current.General.SensorPollIntervalMs} ms";
         string btnText = _displayService.IsTestPatternActive
             ? _localizationService.GetString("Str_StopTestPattern", "Ferma Test Pattern")
             : _localizationService.GetString("Str_SendTestPattern", "Invia Test Pattern");
+        string autoSwitchLive = BuildAutoSwitchLiveStatusText();
 
         _dispatcher.BeginInvoke(() =>
         {
             LiveTelemetrySummary = text;
             DiagnosticsSummary = diag;
             TestPatternButtonText = btnText;
+            AutoSwitchLiveStatusText = autoSwitchLive;
         }, DispatcherPriority.Background);
     }
 
@@ -358,7 +537,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void OnActiveModeChanged(object? sender, DisplayMode mode)
     {
-        _dispatcher.BeginInvoke(() => ActiveDisplayMode = mode, DispatcherPriority.Background);
+        string autoSwitchLive = BuildAutoSwitchLiveStatusText();
+        _dispatcher.BeginInvoke(() =>
+        {
+            ActiveDisplayMode = mode;
+            AutoSwitchLiveStatusText = autoSwitchLive;
+        }, DispatcherPriority.Background);
     }
 
     private void OnPreviewFrameReady(byte[] bgraBuffer, int width, int height)
@@ -427,7 +611,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     partial void OnIsMockModeChanged(bool value) => UpdateConfig(c => c.Display.UseMockDisplay = value);
-    partial void OnSelectedManualModeChanged(DisplayMode value) => UpdateConfig(c => c.Display.ManualMode = value);
+    partial void OnSelectedManualModeChanged(DisplayMode value)
+    {
+        UpdateConfig(c => c.Display.ManualMode = value);
+        RefreshAutoSwitchLiveStatus();
+    }
     partial void OnSelectedVisualStyleChanged(VisualStyle value) => UpdateConfig(c => c.Display.Style = value);
     partial void OnAccentColorHexChanged(string value)
     {
@@ -455,10 +643,27 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnEnableRtssFpsFallbackChanged(bool value) => UpdateConfig(c => c.Display.EnableRtssFpsFallback = value);
     partial void OnBackgroundOverlayOpacityChanged(int value) => UpdateConfig(c => c.Display.BackgroundOverlayOpacity = value);
 
-    partial void OnAutoSwitchEnabledChanged(bool value) => UpdateConfig(c => c.AutoSwitch.Enabled = value);
+    partial void OnAutoSwitchEnabledChanged(bool value)
+    {
+        UpdateConfig(c => c.AutoSwitch.Enabled = value);
+        RefreshAutoSwitchLiveStatus();
+        _displayService.RequestImmediateRefresh();
+    }
     partial void OnSwitchToGamingWhenGameActiveChanged(bool value) => UpdateConfig(c => c.AutoSwitch.SwitchToGamingWhenGameActive = value);
     partial void OnSwitchToMusicWhenPlayingChanged(bool value) => UpdateConfig(c => c.AutoSwitch.SwitchToMusicWhenPlaying = value);
-    partial void OnAutoSwitchFallbackModeChanged(DisplayMode value) => UpdateConfig(c => c.AutoSwitch.FallbackMode = value);
+    partial void OnGameIdleGraceSecondsChanged(int value) => UpdateConfig(c => c.AutoSwitch.GameIdleGraceSeconds = Math.Clamp(value, 0, 15));
+    partial void OnAutoSwitchFallbackModeChanged(DisplayMode value)
+    {
+        UpdateConfig(c => c.AutoSwitch.FallbackMode = value);
+        if (!_isLoadingConfig)
+        {
+            var idleRule = AutoSwitchRules.FirstOrDefault(r => r.Rule == AutoSwitchRuleKind.Idle);
+            if (idleRule is not null)
+                idleRule.Title = GetLocalizedRuleTitle(AutoSwitchRuleKind.Idle, value);
+            RefreshAutoSwitchLiveStatus();
+            _displayService.RequestImmediateRefresh();
+        }
+    }
 
     partial void OnMinimizeToTrayOnCloseChanged(bool value) => UpdateConfig(c => c.General.MinimizeToTrayOnClose = value);
     partial void OnClearDisplayOnExitChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnExit = value);

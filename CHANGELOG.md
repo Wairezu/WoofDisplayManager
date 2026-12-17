@@ -8,6 +8,24 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.4.0] — 2026-12-17 *(Modifica principale — Nuovo System HUD 320×240, Fix RAM, Auto-Switch 3 Priorità & OpenRGB Pro)*
+### Nuove Funzionalità & Correzioni
+- **Nuovo System HUD edge-to-edge 320×240 (Modalità 1 — Gaming & Risorse)**:
+  - Rimossa la barra superiore per sfruttare tutti i 320×240 pixel (`padding 4px`, `gap 4px`) con palette **Lemon & Violet** (`#120E1B` / `#1C152B` / `#F4F738` / `#B56BFF`) e supporto completo a **Clean & Modern** (archi lisci con cap tondi) e **Cyberpunk** (angoli smussati con tacche neon, archi e barra RAM segmentati con glow).
+  - **Riga superiore (`140px`)**: due grandi card 50/50 **GPU** (sinistra) e **CPU** (destra) con grandi archi a semicerchio (`165°–375°`, `r=52px`, spessore `11px`), `%` utilizzo in alto a destra e temperatura `°C` + `CELSIUS` grande al centro.
+  - **Riga inferiore (`88px`)**: card **FPS** (`82px`), card **RAM** (`134px`, GB usati/totali + barra spessa + `%` grande) e card **Orario / Meteo / Data** (`88px`, `HH:mm`, icona meteo vettoriale + `°C` Open-Meteo e data in formato `DD/MM/YY`).
+- **Fix definitivo RAM bloccata a 0% (`SystemMemoryReader`)**: sostituito il rilevamento primario con l'API nativa Win32 **`GlobalMemoryStatusEx`** (`kernel32.dll`) a overhead quasi nullo, garantendo valori sempre esatti e identici al Task Manager di Windows.
+- **Auto-Switch & Stile a 3 Priorità configurabili**:
+  - Ordine di default `P1: Gioco → Gaming & Risorse`, `P2: Musica (SMTC) → Now Playing`, `P3: Idle → Ambient & Meteo`, completamente riordinabile in UI tramite frecce Su/Giù con toggle per regola e persistenza in `config.json`.
+  - Rilevamento gioco rafforzato (esclusi `explorer.exe`, `dwm.exe`, browser, `WoofDisplayHub` e overlay) con **debounce configurabile** (default `4s`) per evitare sfarfallii su Alt+Tab, e **stato live** in UI (*"Attivo: Priorità 1 — Gioco (nome.exe)"* / *"Priorità 2 — Musica (Spotify)"* / *"Priorità 3 — Idle"*).
+- **Fix, Auto-Avvio & Diagnostica LED ARGB (OpenRGB SDK)**:
+  - Attivazione automatica della modalità **`Direct`** via `PacketUpdateMode (1100)` alla connessione e prima di `UpdateLeds` (con fallback `SetCustomMode`), fondamentale per schede madri ASUS X670E e RAM DDR5.
+  - Banner di diagnostica automatica per **Illuminazione dinamica di Windows 11** (`HKCU\Software\Microsoft\Lighting\AmbientLightingEnabled == 1`) con pulsante rapido per aprire `ms-settings:personalization-lighting`, più rilevamento di software RGB concorrenti (`LightingService`, `ArmouryCrate`, `iCUE`, `SignalRGB`, `LGHUB`, `RazerSynapse`).
+  - Visualizzazione della modalità attiva per ogni dispositivo + pulsante **"Test LED (R/G/B)"** per ciascun controller.
+  - Opzione **Auto-avvio OpenRGB in background** (`--startminimized --server`) con selettore percorso `OpenRGB.exe` e pulsante di avvio manuale.
+
+---
+
 ## [0.3.0] — 2026-12-17 *(Modifica principale — Rebranding WoofDisplayHub, Nuova Icona, Temi & Lingua Live)*
 ### Nuove Funzionalità & Restyling
 - **Rebranding completo in `WoofDisplayHub`**: aggiornati titolo finestra, header della sidebar, System Tray, scheda *Informazioni*, metadati dell'eseguibile (`Product` / `AssemblyTitle`) e attività di avvio automatico (`WoofDisplayHub_AutoStart` con pulizia della vecchia voce).

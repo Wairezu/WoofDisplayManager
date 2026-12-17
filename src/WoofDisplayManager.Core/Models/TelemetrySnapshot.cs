@@ -37,11 +37,12 @@ public sealed record MediaSnapshot(
     string AlbumTitle,
     byte[]? ThumbnailBytes,
     string DominantColorHex,
-    string TrackKey
+    string TrackKey,
+    string SourceAppName = ""
 )
 {
     public static MediaSnapshot Empty { get; } = new(
-        false, false, "Nessuna riproduzione", "Avvia Spotify o un media player", string.Empty, null, "#00D4FF", string.Empty);
+        false, false, "Nessuna riproduzione", "Avvia Spotify o un media player", string.Empty, null, "#F4F738", string.Empty, string.Empty);
 }
 
 public sealed record WeatherSnapshot(

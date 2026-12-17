@@ -38,9 +38,17 @@
     <sys:String x:Key="Str_WeatherCity">Città Meteo (Open-Meteo)</sys:String>
     <sys:String x:Key="Str_Search">Cerca</sys:String>
     <sys:String x:Key="Str_ControlAndStyle">Controllo, Auto-Switch &amp; Stile</sys:String>
-    <sys:String x:Key="Str_AutoSwitch">Auto-Switch intelligente</sys:String>
+    <sys:String x:Key="Str_AutoSwitch">Auto-Switch intelligente (3 Priorità)</sys:String>
     <sys:String x:Key="Str_AutoSwitchPrio1">Priorità 1: Gioco attivo → Gaming &amp; Risorse</sys:String>
     <sys:String x:Key="Str_AutoSwitchPrio2">Priorità 2: Musica in riproduzione (SMTC) → Now Playing</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleGaming">Gioco in esecuzione → Gaming &amp; Risorse</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleMusic">Musica in riproduzione (SMTC) → Now Playing</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleIdle">Idle / Fallback →</sys:String>
+    <sys:String x:Key="Str_AutoSwitchDebounce">Debounce uscita gioco / Alt+Tab</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveGame">Attivo: Priorità {0} — Gioco ({1})</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveMusic">Attivo: Priorità {0} — Musica ({1})</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveIdle">Attivo: Priorità {0} — Idle ({1})</sys:String>
+    <sys:String x:Key="Str_AutoSwitchLiveManual">Modalità manuale — {0}</sys:String>
     <sys:String x:Key="Str_FallbackMode">Modalità fallback (quando idle)</sys:String>
     <sys:String x:Key="Str_ManualMode">Modalità manuale (usata se Auto-Switch è disattivo)</sys:String>
     <sys:String x:Key="Str_VisualPreset">Preset visivo</sys:String>
@@ -84,10 +92,19 @@
     <sys:String x:Key="Str_Warm">Medio</sys:String>
     <sys:String x:Key="Str_Hot">Caldo</sys:String>
     <sys:String x:Key="Str_MusicSyncTip">Suggerimento: scegli 'MusicSync' per sincronizzare automaticamente i LED con il colore dominante della copertina Spotify / SMTC.</sys:String>
-    <sys:String x:Key="Str_OpenRgbServer">Server OpenRGB SDK</sys:String>
+    <sys:String x:Key="Str_OpenRgbServer">Server OpenRGB SDK &amp; Auto-Avvio</sys:String>
     <sys:String x:Key="Str_DetectedArgbDevices">Dispositivi ARGB Rilevati</sys:String>
     <sys:String x:Key="Str_DeviceOverrideHint">Override Dispositivo (attivo se Sync Globale è disattivo)</sys:String>
     <sys:String x:Key="Str_EnableThisDevice">Abilita questo dispositivo</sys:String>
+    <sys:String x:Key="Str_ArgbWinDynamicLightingWarn">Illuminazione dinamica di Windows 11 attiva — blocca i LED ARGB</sys:String>
+    <sys:String x:Key="Str_ArgbOpenLightingSettings">Apri Impostazioni Windows</sys:String>
+    <sys:String x:Key="Str_ArgbConflictsWarn">Software RGB concorrenti rilevati (possono bloccare i LED):</sys:String>
+    <sys:String x:Key="Str_ArgbRefreshDiag">Verifica diagnostica</sys:String>
+    <sys:String x:Key="Str_ArgbTestLeds">Test LED (R/G/B)</sys:String>
+    <sys:String x:Key="Str_ArgbAutoLaunch">Avvia automaticamente OpenRGB in background (--startminimized --server)</sys:String>
+    <sys:String x:Key="Str_ArgbExePath">Percorso OpenRGB.exe</sys:String>
+    <sys:String x:Key="Str_ArgbLaunchNow">Avvia OpenRGB</sys:String>
+    <sys:String x:Key="Str_ArgbModePrefix">Modalità:</sys:String>
 
     <!-- Settings Page -->
     <sys:String x:Key="Str_SettingsTitle">Impostazioni</sys:String>
