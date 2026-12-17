@@ -159,4 +159,120 @@ public sealed class ScsiProtocolTests
         Assert.Equal(expectedSize, (int)Marshal.OffsetOf<NativeScsiInterop.ScsiPassThroughDirectWithSense>(
             nameof(NativeScsiInterop.ScsiPassThroughDirectWithSense.SenseBuf)));
     }
+
+    [Fact]
+    public void AppConfig_DefaultsToRotate90AndSwapWireAxesTrue()
+    {
+        var cfg = new WoofDisplayManager.Core.Models.AppConfig();
+        Assert.Equal(WoofDisplayManager.Core.Models.DisplayRotation.Rotate90, cfg.Display.Rotation);
+        Assert.True(cfg.Display.SwapWireAxes);
+    }
+
+    [Theory]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate0, true, 320, 240, 240, 320, 90)]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate90, true, 240, 320, 240, 320, 0)]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate180, true, 320, 240, 240, 320, 270)]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate270, true, 240, 320, 240, 320, 180)]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate0, false, 320, 240, 320, 240, 0)]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate90, false, 240, 320, 320, 240, 270)]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate180, false, 320, 240, 320, 240, 180)]
+    [InlineData(WoofDisplayManager.Core.Models.DisplayRotation.Rotate270, false, 240, 320, 320, 240, 90)]
+    public void ComputeFrameGeometry_MatchesPortraitAndLandscapeWireGram(
+        WoofDisplayManager.Core.Models.DisplayRotation rotation,
+        bool swapWireAxes,
+        int expComposeW, int expComposeH,
+        int expWireW, int expWireH,
+        int expWireRotateCw)
+    {
+        var g = ScsiProtocol.ComputeFrameGeometry(rotation, swapWireAxes);
+
+        Assert.Equal(expComposeW, g.ComposeWidth);
+        Assert.Equal(expComposeH, g.ComposeHeight);
+        Assert.Equal(expWireW, g.WireWidth);
+        Assert.Equal(expWireH, g.WireHeight);
+        Assert.Equal(expWireRotateCw, g.WireRotateClockwiseDegrees);
+        Assert.Equal(ScsiProtocol.PixelCount, g.WireWidth * g.WireHeight);
+    }
+
+    [Fact]
+    public void BlitRotatedToWire_MapsAllFourCornersWithoutClippingAt90And270()
+    {
+        using var src = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(320, 240, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Opaque));
+        using (var c = new SkiaSharp.SKCanvas(src))
+        {
+            c.Clear(SkiaSharp.SKColors.Black);
+            using var p = new SkiaSharp.SKPaint();
+            // Distinct corner blocks (10x10)
+            p.Color = SkiaSharp.SKColors.Red; c.DrawRect(0, 0, 10, 10, p);           // TL
+            p.Color = SkiaSharp.SKColors.Lime; c.DrawRect(310, 0, 10, 10, p);        // TR
+            p.Color = SkiaSharp.SKColors.Blue; c.DrawRect(0, 230, 10, 10, p);        // BL
+            p.Color = SkiaSharp.SKColors.Yellow; c.DrawRect(310, 230, 10, 10, p);    // BR
+        }
+
+        using var wire240x320 = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(240, 320, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Opaque));
+        using var wireCanvas = new SkiaSharp.SKCanvas(wire240x320);
+
+        // 90° CW: TL(0,0)->(239,0), TR(319,0)->(239,319), BL(0,239)->(0,0), BR(319,239)->(0,319)
+        ScsiProtocol.BlitRotatedToWire(src, wireCanvas, 240, 320, 90);
+        Assert.Equal(SkiaSharp.SKColors.Red, wire240x320.GetPixel(235, 5));
+        Assert.Equal(SkiaSharp.SKColors.Lime, wire240x320.GetPixel(235, 315));
+        Assert.Equal(SkiaSharp.SKColors.Blue, wire240x320.GetPixel(5, 5));
+        Assert.Equal(SkiaSharp.SKColors.Yellow, wire240x320.GetPixel(5, 315));
+
+        // 270° CW: TL(0,0)->(0,319), TR(319,0)->(0,0), BL(0,239)->(239,319), BR(319,239)->(239,0)
+        ScsiProtocol.BlitRotatedToWire(src, wireCanvas, 240, 320, 270);
+        Assert.Equal(SkiaSharp.SKColors.Red, wire240x320.GetPixel(5, 315));
+        Assert.Equal(SkiaSharp.SKColors.Lime, wire240x320.GetPixel(5, 5));
+        Assert.Equal(SkiaSharp.SKColors.Blue, wire240x320.GetPixel(235, 315));
+        Assert.Equal(SkiaSharp.SKColors.Yellow, wire240x320.GetPixel(235, 5));
+    }
+
+    [Theory]
+    [InlineData(SkiaSharp.SKColorType.Bgra8888)]
+    [InlineData(SkiaSharp.SKColorType.Rgba8888)]
+    public void ConvertBitmapToRgb565_Encodes240x320PortraitStrideAccurately(SkiaSharp.SKColorType colorType)
+    {
+        using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(240, 320, colorType, SkiaSharp.SKAlphaType.Opaque));
+        using (var c = new SkiaSharp.SKCanvas(bmp))
+        {
+            c.Clear(SkiaSharp.SKColors.Blue); // 0x001F
+            using var red = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.Red }; // 0xF800
+            c.DrawRect(0, 0, 240, 1, red); // Row 0 pure red
+        }
+
+        byte[] outBuf = new byte[ScsiProtocol.FrameByteSize];
+        ScsiProtocol.ConvertBitmapToRgb565(bmp, outBuf, bigEndian: false, brightness: 1.0f);
+
+        // First pixel of row 0 (0,0) = Red -> LE [0x00, 0xF8]
+        Assert.Equal(0x00, outBuf[0]);
+        Assert.Equal(0xF8, outBuf[1]);
+        // Last pixel of row 0 (239,0) = Red -> byte offset 239*2 = 478
+        Assert.Equal(0x00, outBuf[478]);
+        Assert.Equal(0xF8, outBuf[479]);
+        // First pixel of row 1 (0,1) = Blue -> byte offset 240*2 = 480 -> LE [0x1F, 0x00]
+        Assert.Equal(0x1F, outBuf[480]);
+        Assert.Equal(0x00, outBuf[481]);
+    }
+
+    [Fact]
+    public void RenderTestPattern_DrawsCrispWhiteBorderAndFourQuadrants()
+    {
+        using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(240, 320, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Opaque));
+        using var c = new SkiaSharp.SKCanvas(bmp);
+
+        ScsiProtocol.RenderTestPattern(c, 240, 320, WoofDisplayManager.Core.Models.DisplayRotation.Rotate90, true, 0x32, false);
+
+        // Top-left border pixel is white
+        Assert.Equal(SkiaSharp.SKColors.White, bmp.GetPixel(1, 1));
+        // Quadrants: TL red-dominant, TR green-dominant, BL blue-dominant, BR yellow (R+G)
+        var tl = bmp.GetPixel(20, 20);
+        var tr = bmp.GetPixel(220, 20);
+        var bl = bmp.GetPixel(20, 300);
+        var br = bmp.GetPixel(220, 300);
+
+        Assert.True(tl.Red > 180 && tl.Green < 60 && tl.Blue < 60);
+        Assert.True(tr.Green > 140 && tr.Red < 60);
+        Assert.True(bl.Blue > 180 && bl.Red < 60);
+        Assert.True(br.Red > 180 && br.Green > 150 && br.Blue < 60);
+    }
 }

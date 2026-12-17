@@ -11,7 +11,11 @@
             <TextBlock Text="{Binding LiveTelemetrySummary}"
                        FontSize="12"
                        Foreground="{StaticResource AppAccentBrush}"
-                       Margin="0,4,0,16" />
+                       Margin="0,4,0,4" />
+            <TextBlock Text="{Binding HardwareProtocolBarText}"
+                       FontSize="11.5"
+                       Foreground="{StaticResource AppMutedTextBrush}"
+                       Margin="0,0,0,14" />
 
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -30,7 +34,7 @@
                             Margin="0,0,0,14">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,10">
-                                <TextBlock Text="Anteprima Live (320×240)"
+                                <TextBlock Text="Anteprima Live"
                                            FontWeight="SemiBold"
                                            FontSize="14"
                                            Foreground="White" />
@@ -46,11 +50,13 @@
                                     BorderThickness="2"
                                     CornerRadius="8"
                                     Padding="4"
+                                    Width="332"
+                                    Height="252"
                                     HorizontalAlignment="Center">
                                 <Image Source="{Binding PreviewImage}"
-                                       Width="320"
-                                       Height="240"
-                                       Stretch="Fill"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
                                        RenderOptions.BitmapScalingMode="HighQuality" />
                             </Border>
 
@@ -58,11 +64,15 @@
                                 <ui:Button Content="Ruota 90°"
                                            Icon="{ui:SymbolIcon ArrowRotateClockwise24}"
                                            Command="{Binding RotateDisplayNextCommand}"
-                                           Margin="0,0,10,0" />
+                                           Margin="0,0,8,0" />
+                                <ui:Button Content="{Binding TestPatternButtonText}"
+                                           Icon="{ui:SymbolIcon Grid24}"
+                                           Command="{Binding ToggleTestPatternCommand}"
+                                           Margin="0,0,8,0" />
                                 <TextBlock Text="{Binding SelectedRotation}"
                                            VerticalAlignment="Center"
                                            Foreground="{StaticResource AppMutedTextBrush}"
-                                           FontSize="12" />
+                                           FontSize="11.5" />
                             </StackPanel>
                         </StackPanel>
                     </Border>

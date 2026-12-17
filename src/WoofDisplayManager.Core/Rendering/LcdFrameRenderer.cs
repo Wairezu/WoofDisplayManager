@@ -87,6 +87,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
     public bool RenderFrame(SKCanvas canvas, int w, int h, AppConfig config, DisplayMode effectiveMode, TimeSpan elapsed)
     {
+        canvas.ResetMatrix();
+        _fillPaint.BlendMode = SKBlendMode.Src;
+        _fillPaint.Color = SKColors.Black;
+        canvas.DrawRect(0, 0, w, h, _fillPaint);
+        _fillPaint.BlendMode = SKBlendMode.SrcOver;
+
         var accent = ParseColor(config.Display.AccentColorHex, new SKColor(0x00, 0xD4, 0xFF));
         bool cyberpunk = config.Display.Style == VisualStyle.GamingCyberpunk;
 

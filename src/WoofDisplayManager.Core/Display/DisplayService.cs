@@ -8,9 +8,9 @@ using WoofDisplayManager.Core.Services;
 namespace WoofDisplayManager.Core.Display;
 
 /// <summary>
-/// Manages the LCD rendering loop, adaptive frame rate (1 FPS static / configurable 15-20 FPS GIF),
-/// automatic USB 0402:3922 reconnection, Sleep/Resume handling, and zero-allocation buffer reuse.
-/// Preview callbacks are skipped entirely when the main window is hidden in the System Tray.
+/// Manages the LCD rendering loop, two-stage upright-compose -> hardware-wire rotation pipeline
+/// (supporting 240x320 portrait GRAM on 0402:3922 FBL 0x32/0x33 and 320x240 landscape GRAM),
+/// atomic 3-chunk SCSI serialization, adaptive frame rate, auto-reconnection, and tray preview pause.
 /// </summary>
 public sealed class DisplayService : IDisposable
 {
@@ -19,11 +19,22 @@ public sealed class DisplayService : IDisposable
     private readonly ConfigService _configService;
     private readonly Func<DisplayMode> _effectiveModeResolver;
     private readonly IFrameRenderer _renderer;
-    private readonly SKBitmap _frameBitmap;
-    private readonly SKCanvas _frameCanvas;
+
+    // Reusable Opaque BGRA8888 surfaces (zero per-frame heap allocations, no premultiplied alpha artifacts)
+    private readonly SKBitmap _composeLandscape;
+    private readonly SKCanvas _composeLandscapeCanvas;
+    private readonly SKBitmap _composePortrait;
+    private readonly SKCanvas _composePortraitCanvas;
+    private readonly SKBitmap _wirePortrait;
+    private readonly SKCanvas _wirePortraitCanvas;
+    private readonly SKBitmap _wireLandscape;
+    private readonly SKCanvas _wireLandscapeCanvas;
+
+    private readonly SKPaint _srcClearPaint = new() { Color = SKColors.Black, BlendMode = SKBlendMode.Src, Style = SKPaintStyle.Fill };
     private readonly byte[] _rgb565Buffer = new byte[ScsiProtocol.FrameByteSize];
     private readonly byte[] _previewBgraBuffer = new byte[ScsiProtocol.DisplayWidth * ScsiProtocol.DisplayHeight * 4];
     private readonly object _transportLock = new();
+    private readonly SemaphoreSlim _frameIoGate = new(1, 1);
 
     private IDisplayTransport? _transport;
     private bool _transportIsMock;
@@ -32,14 +43,16 @@ public sealed class DisplayService : IDisposable
     private volatile bool _isPreviewActive;
     private volatile bool _isSuspended;
     private volatile bool _forceRefresh;
+    private long _testPatternUntilUtcTicks;
     private bool _disposed;
 
     public DisplayDeviceInfo DeviceInfo { get; private set; } = DisplayDeviceInfo.Disconnected();
     public DisplayMode ActiveDisplayMode { get; private set; } = DisplayMode.GamingResources;
     public double CurrentFps { get; private set; }
+    public bool IsTestPatternActive => DateTime.UtcNow.Ticks < Interlocked.Read(ref _testPatternUntilUtcTicks);
 
     /// <summary>
-    /// Controls whether the BGRA preview buffer is copied and dispatched to the UI.
+    /// Controls whether the upright BGRA preview buffer is copied and dispatched to the UI.
     /// Set to false when the main window is minimized to the System Tray to save CPU/RAM.
     /// </summary>
     public bool IsPreviewActive
@@ -54,8 +67,8 @@ public sealed class DisplayService : IDisposable
     }
 
     /// <summary>
-    /// Raised ONLY when <see cref="IsPreviewActive"/> is true. Passes a reusable 320x240 BGRA8888 buffer.
-    /// Subscribers must consume/copy the buffer synchronously inside the handler.
+    /// Raised ONLY when <see cref="IsPreviewActive"/> is true. Passes a reusable upright BGRA8888 buffer
+    /// along with its compose dimensions (320x240 for 0°/180°, 240x320 for 90°/270°).
     /// </summary>
     public event Action<byte[], int, int>? PreviewFrameReady;
     public event EventHandler<DisplayDeviceInfo>? DeviceInfoChanged;
@@ -70,14 +83,21 @@ public sealed class DisplayService : IDisposable
         _renderer = renderer;
         _effectiveModeResolver = effectiveModeResolver ?? (() => _configService.Current.Display.ManualMode);
 
-        var imageInfo = new SKImageInfo(
-            ScsiProtocol.DisplayWidth,
-            ScsiProtocol.DisplayHeight,
-            SKColorType.Bgra8888,
-            SKAlphaType.Premul);
+        var landscapeInfo = new SKImageInfo(ScsiProtocol.DisplayWidth, ScsiProtocol.DisplayHeight, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        var portraitInfo = new SKImageInfo(ScsiProtocol.DisplayHeight, ScsiProtocol.DisplayWidth, SKColorType.Bgra8888, SKAlphaType.Opaque);
 
-        _frameBitmap = new SKBitmap(imageInfo);
-        _frameCanvas = new SKCanvas(_frameBitmap);
+        _composeLandscape = new SKBitmap(landscapeInfo);
+        _composeLandscapeCanvas = new SKCanvas(_composeLandscape);
+
+        _composePortrait = new SKBitmap(portraitInfo);
+        _composePortraitCanvas = new SKCanvas(_composePortrait);
+
+        _wirePortrait = new SKBitmap(portraitInfo);
+        _wirePortraitCanvas = new SKCanvas(_wirePortrait);
+
+        _wireLandscape = new SKBitmap(landscapeInfo);
+        _wireLandscapeCanvas = new SKCanvas(_wireLandscape);
+
         _configService.ConfigChanged += (_, _) => _forceRefresh = true;
     }
 
@@ -92,17 +112,43 @@ public sealed class DisplayService : IDisposable
 
     public void RequestImmediateRefresh() => _forceRefresh = true;
 
+    /// <summary>
+    /// Activates the hardware diagnostic test pattern for the specified duration (or cancels it if already active).
+    /// </summary>
+    public bool ToggleTestPattern(int durationSeconds = 8)
+    {
+        if (IsTestPatternActive)
+        {
+            Interlocked.Exchange(ref _testPatternUntilUtcTicks, 0);
+            _forceRefresh = true;
+            return false;
+        }
+
+        long until = DateTime.UtcNow.AddSeconds(Math.Clamp(durationSeconds, 2, 60)).Ticks;
+        Interlocked.Exchange(ref _testPatternUntilUtcTicks, until);
+        _forceRefresh = true;
+        return true;
+    }
+
     public void HandleSystemSuspend()
     {
         _isSuspended = true;
-        lock (_transportLock)
+        _frameIoGate.Wait();
+        try
         {
-            if (_configService.Current.General.ClearDisplayOnSleep && _transport is { IsConnected: true })
+            lock (_transportLock)
             {
-                try { _transport.Clear(); } catch { /* ignore on suspend */ }
-            }
+                if (_configService.Current.General.ClearDisplayOnSleep && _transport is { IsConnected: true })
+                {
+                    try { _transport.Clear(); } catch { /* ignore on suspend */ }
+                }
 
-            _transport?.Disconnect();
+                _transport?.Disconnect();
+            }
+        }
+        finally
+        {
+            _frameIoGate.Release();
         }
 
         UpdateDeviceInfo(new DisplayDeviceInfo(
@@ -131,15 +177,23 @@ public sealed class DisplayService : IDisposable
             try { await _loopTask.ConfigureAwait(false); } catch { /* expected */ }
         }
 
-        lock (_transportLock)
+        await _frameIoGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (_configService.Current.General.ClearDisplayOnExit && _transport is { IsConnected: true })
+            lock (_transportLock)
             {
-                try { _transport.Clear(); } catch { /* ignore */ }
-            }
+                if (_configService.Current.General.ClearDisplayOnExit && _transport is { IsConnected: true })
+                {
+                    try { _transport.Clear(); } catch { /* ignore */ }
+                }
 
-            _transport?.Dispose();
-            _transport = null;
+                _transport?.Dispose();
+                _transport = null;
+            }
+        }
+        finally
+        {
+            _frameIoGate.Release();
         }
 
         _cts.Dispose();
@@ -178,8 +232,16 @@ public sealed class DisplayService : IDisposable
                     if (DateTime.UtcNow - lastReconnectAttempt >= ReconnectInterval)
                     {
                         lastReconnectAttempt = DateTime.UtcNow;
-                        await transport.ConnectAsync(ct).ConfigureAwait(false);
-                        UpdateDeviceInfo(transport.DeviceInfo);
+                        await _frameIoGate.WaitAsync(ct).ConfigureAwait(false);
+                        try
+                        {
+                            await transport.ConnectAsync(ct).ConfigureAwait(false);
+                            UpdateDeviceInfo(transport.DeviceInfo);
+                        }
+                        finally
+                        {
+                            _frameIoGate.Release();
+                        }
                     }
                 }
 
@@ -196,28 +258,79 @@ public sealed class DisplayService : IDisposable
                         ActiveModeChanged?.Invoke(this, mode);
                     }
 
-                    animated = RenderWithRotation(config, mode, stopwatch.Elapsed);
+                    var geometry = ScsiProtocol.ComputeFrameGeometry(config.Display.Rotation, config.Display.SwapWireAxes);
+                    bool usePortraitCompose = geometry.ComposeHeight > geometry.ComposeWidth;
+                    SKBitmap composeBitmap = usePortraitCompose ? _composePortrait : _composeLandscape;
+                    SKCanvas composeCanvas = usePortraitCompose ? _composePortraitCanvas : _composeLandscapeCanvas;
 
-                    int bgraLength = _previewBgraBuffer.Length;
-                    IntPtr pixelsPtr = _frameBitmap.GetPixels();
+                    bool useBigEndian = (transport?.DeviceInfo.DetectedBigEndian ?? false) ^ config.Display.InvertRgb565ByteOrder;
+                    byte fblCode = transport?.DeviceInfo.FblCode ?? 0;
 
+                    // Stage 1: Clean reset + render upright UI (or diagnostic Test Pattern) on compose surface
+                    composeCanvas.ResetMatrix();
+                    composeCanvas.DrawRect(0, 0, geometry.ComposeWidth, geometry.ComposeHeight, _srcClearPaint);
+
+                    if (IsTestPatternActive)
+                    {
+                        ScsiProtocol.RenderTestPattern(
+                            composeCanvas,
+                            geometry.ComposeWidth,
+                            geometry.ComposeHeight,
+                            config.Display.Rotation,
+                            config.Display.SwapWireAxes,
+                            fblCode,
+                            useBigEndian);
+                        animated = false;
+                    }
+                    else
+                    {
+                        animated = _renderer.RenderFrame(
+                            composeCanvas,
+                            geometry.ComposeWidth,
+                            geometry.ComposeHeight,
+                            config,
+                            mode,
+                            stopwatch.Elapsed);
+                    }
+                    composeCanvas.ResetMatrix();
+
+                    // Stage 2: Rotate onto exact hardware wire bitmap (240x320 or 320x240) and send atomically
                     if (hasConnectedHardware && transport is not null)
                     {
-                        bool useBigEndian = transport.DeviceInfo.DetectedBigEndian ^ config.Display.InvertRgb565ByteOrder;
-                        float brightness = config.Display.BrightnessPercent / 100f;
-                        ConvertBitmapToRgb565(pixelsPtr, bgraLength, _rgb565Buffer, useBigEndian, brightness);
+                        bool wireIsPortrait = geometry.WireHeight > geometry.WireWidth;
+                        SKBitmap wireBitmap = wireIsPortrait ? _wirePortrait : _wireLandscape;
+                        SKCanvas wireCanvas = wireIsPortrait ? _wirePortraitCanvas : _wireLandscapeCanvas;
 
-                        if (!transport.SendFrameRgb565(_rgb565Buffer))
+                        ScsiProtocol.BlitRotatedToWire(
+                            composeBitmap,
+                            wireCanvas,
+                            geometry.WireWidth,
+                            geometry.WireHeight,
+                            geometry.WireRotateClockwiseDegrees);
+
+                        float brightness = config.Display.BrightnessPercent / 100f;
+                        ScsiProtocol.ConvertBitmapToRgb565(wireBitmap, _rgb565Buffer, useBigEndian, brightness);
+
+                        await _frameIoGate.WaitAsync(ct).ConfigureAwait(false);
+                        try
                         {
-                            UpdateDeviceInfo(transport.DeviceInfo);
+                            if (!transport.SendFrameRgb565(_rgb565Buffer))
+                            {
+                                UpdateDeviceInfo(transport.DeviceInfo);
+                            }
+                        }
+                        finally
+                        {
+                            _frameIoGate.Release();
                         }
                     }
 
+                    // Stage 3: Upright WPF UI preview (skipped completely when window is hidden in tray)
                     if (_isPreviewActive && PreviewFrameReady is not null)
                     {
-                        Marshal.Copy(pixelsPtr, _previewBgraBuffer, 0, bgraLength);
+                        CopyBitmapTightBgra(composeBitmap, _previewBgraBuffer);
                         ApplyBrightnessPreviewInPlace(_previewBgraBuffer, config.Display.BrightnessPercent);
-                        PreviewFrameReady.Invoke(_previewBgraBuffer, ScsiProtocol.DisplayWidth, ScsiProtocol.DisplayHeight);
+                        PreviewFrameReady.Invoke(_previewBgraBuffer, geometry.ComposeWidth, geometry.ComposeHeight);
                     }
 
                     frameCounter++;
@@ -236,7 +349,7 @@ public sealed class DisplayService : IDisposable
                     ? Math.Clamp(1000 / Math.Clamp(config.Display.GifFps, 1, 25), 40, 1000)
                     : 1000;
 
-                // Wake up early if settings changed or preview was re-enabled
+                // Wake up early if settings changed, test pattern triggered, or preview re-enabled
                 int waited = 0;
                 const int sliceMs = 50;
                 while (waited < targetDelayMs && !_forceRefresh && !ct.IsCancellationRequested)
@@ -257,53 +370,22 @@ public sealed class DisplayService : IDisposable
         }
     }
 
-    private bool RenderWithRotation(AppConfig config, DisplayMode mode, TimeSpan elapsed)
+    private static void CopyBitmapTightBgra(SKBitmap bitmap, byte[] destination)
     {
-        _frameCanvas.Save();
-        try
+        int widthBytes = bitmap.Width * 4;
+        int rowBytes = bitmap.RowBytes;
+        IntPtr srcBase = bitmap.GetPixels();
+
+        if (rowBytes == widthBytes)
         {
-            _frameCanvas.Clear(SKColors.Black);
-
-            int logicalW = ScsiProtocol.DisplayWidth;
-            int logicalH = ScsiProtocol.DisplayHeight;
-
-            switch (config.Display.Rotation)
-            {
-                case DisplayRotation.Rotate90:
-                    _frameCanvas.Translate(ScsiProtocol.DisplayWidth, 0);
-                    _frameCanvas.RotateDegrees(90);
-                    logicalW = ScsiProtocol.DisplayHeight;
-                    logicalH = ScsiProtocol.DisplayWidth;
-                    break;
-                case DisplayRotation.Rotate180:
-                    _frameCanvas.Translate(ScsiProtocol.DisplayWidth, ScsiProtocol.DisplayHeight);
-                    _frameCanvas.RotateDegrees(180);
-                    break;
-                case DisplayRotation.Rotate270:
-                    _frameCanvas.Translate(0, ScsiProtocol.DisplayHeight);
-                    _frameCanvas.RotateDegrees(270);
-                    logicalW = ScsiProtocol.DisplayHeight;
-                    logicalH = ScsiProtocol.DisplayWidth;
-                    break;
-            }
-
-            return _renderer.RenderFrame(_frameCanvas, logicalW, logicalH, config, mode, elapsed);
+            Marshal.Copy(srcBase, destination, 0, widthBytes * bitmap.Height);
+            return;
         }
-        finally
+
+        for (int y = 0; y < bitmap.Height; y++)
         {
-            _frameCanvas.Restore();
+            Marshal.Copy(srcBase + y * rowBytes, destination, y * widthBytes, widthBytes);
         }
-    }
-
-    private static unsafe void ConvertBitmapToRgb565(
-        IntPtr pixelsPtr,
-        int bgraLength,
-        byte[] rgb565Buffer,
-        bool useBigEndian,
-        float brightness)
-    {
-        var bgraSpan = new ReadOnlySpan<byte>((void*)pixelsPtr, bgraLength);
-        ScsiProtocol.ConvertBgra8888ToRgb565(bgraSpan, rgb565Buffer, useBigEndian, brightness);
     }
 
     private static void ApplyBrightnessPreviewInPlace(byte[] bgra, int brightnessPercent)
@@ -371,7 +453,16 @@ public sealed class DisplayService : IDisposable
 
         _disposed = true;
         try { StopAsync().GetAwaiter().GetResult(); } catch { /* ignore */ }
-        _frameCanvas.Dispose();
-        _frameBitmap.Dispose();
+
+        _composeLandscapeCanvas.Dispose();
+        _composeLandscape.Dispose();
+        _composePortraitCanvas.Dispose();
+        _composePortrait.Dispose();
+        _wirePortraitCanvas.Dispose();
+        _wirePortrait.Dispose();
+        _wireLandscapeCanvas.Dispose();
+        _wireLandscape.Dispose();
+        _srcClearPaint.Dispose();
+        _frameIoGate.Dispose();
     }
 }

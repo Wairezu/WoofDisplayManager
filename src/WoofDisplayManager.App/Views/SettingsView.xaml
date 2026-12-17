@@ -130,6 +130,9 @@
                               Margin="0,0,0,10" />
                     <CheckBox Content="Pulisci il display LCD alla sospensione (Sleep) del PC"
                               IsChecked="{Binding ClearDisplayOnSleep}"
+                              Margin="0,0,0,10" />
+                    <CheckBox Content="Swap Assi Wire (240×320 / 320×240) — attivo di default per pannelli 0402:3922 a GRAM verticale"
+                              IsChecked="{Binding SwapWireAxes}"
                               Margin="0,0,0,14" />
 
                     <TextBlock Text="Percorso file configurazione JSON:"

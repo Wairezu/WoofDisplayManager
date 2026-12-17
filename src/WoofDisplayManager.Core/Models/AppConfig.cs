@@ -61,7 +61,8 @@ public sealed class DisplayConfig
     public VisualStyle Style { get; set; } = VisualStyle.CleanModern;
     public string AccentColorHex { get; set; } = "#00D4FF";
     public int BrightnessPercent { get; set; } = 100;
-    public DisplayRotation Rotation { get; set; } = DisplayRotation.Rotate0;
+    public DisplayRotation Rotation { get; set; } = DisplayRotation.Rotate90;
+    public bool SwapWireAxes { get; set; } = true;
     public bool InvertRgb565ByteOrder { get; set; } = false;
     public bool UseMockDisplay { get; set; } = false;
     public int GifFps { get; set; } = 15;

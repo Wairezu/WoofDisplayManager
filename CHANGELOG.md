@@ -8,6 +8,16 @@ Tutte le modifiche rilevanti di **WoofDisplayManager** sono tracciate in questo 
 
 ---
 
+## [0.2.1] — 2026-12-17 *(Patch — Fix critici display fisico 0402:3922)*
+### Correzioni Critiche
+- **Fix immagine corrotta / sdoppiata (stride GRAM `240×320`)**: separata la superficie di composizione dritta (`320×240` o `240×320`) dal buffer wire inviato via SCSI, applicando di default la geometria `240×320` (`SwapWireAxes = true`, stride 480 byte/riga) richiesta dalla GRAM verticale dei pannelli Thermalright `0402:3922` (FBL `0x32` / `0x33`) con rotazione zero-clipping.
+- **Fix rotazione di default all'avvio**: impostata rotazione `90°` (`Rotate90`) come valore predefinito in `AppConfig` per le nuove configurazioni.
+- **Anti-ghosting & integrità chunk SCSI**: aggiunti `ResetMatrix()` e pulizia `SKBlendMode.Src` ad ogni frame su superfici `SKAlphaType.Opaque`, conversione RGB565 consapevole di `SKBitmap.RowBytes` e `ColorType` (`Bgra8888`/`Rgba8888`), e `SemaphoreSlim(1, 1)` atomico sull'invio dei 3 chunk SCSI.
+- **Anteprima UI sempre dritta**: l'anteprima WPF ora mostra il frame nell'orientamento leggibile (`Stretch=Uniform` 320×240 / 240×320) mentre invia al cavo SCSI il buffer ruotato per il pannello fisico.
+- **Diagnostica hardware rapida**: aggiunta barra FBL/Endianness/Wire Stride nella tab *Display*, pulsante **Invia Test Pattern** (bordo bianco 2px, 4 quadranti colore, freccia `▲ TOP`) e toggle **Swap Assi Wire (240×320 / 320×240)** in *Impostazioni*.
+
+---
+
 ## [0.2.0] — 2026-12-17 *(Modifica principale — Auto-Updater & GitHub Releases)*
 ### Nuove Funzionalità
 - **Auto-Updater integrato (`UpdateService`)**: controlla le release ufficiali su GitHub (`releases/latest`) all'avvio (disattivabile) o manualmente da *Impostazioni*, scarica automaticamente `WoofDisplayManager-win-x64.zip` con barra di avanzamento, chiude l'app in modo pulito (ripristinando il BIOS ventole e pulendo il display LCD), sostituisce i file e riavvia l'applicazione preservando `config.json`.

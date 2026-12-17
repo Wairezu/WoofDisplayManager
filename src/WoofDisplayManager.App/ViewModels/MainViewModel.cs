@@ -24,15 +24,18 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Dispatcher _dispatcher;
 
     private readonly Func<Task> _exitAppAsync;
-    private readonly WriteableBitmap _previewBitmap;
-    private readonly Int32Rect _fullRect = new(0, 0, ScsiProtocol.DisplayWidth, ScsiProtocol.DisplayHeight);
+    private readonly WriteableBitmap _previewLandscapeBitmap;
+    private readonly WriteableBitmap _previewPortraitBitmap;
     private readonly byte[] _uiStagingBuffer = new byte[ScsiProtocol.DisplayWidth * ScsiProtocol.DisplayHeight * 4];
     private readonly object _previewCopyLock = new();
+    private int _stagingWidth = ScsiProtocol.DisplayWidth;
+    private int _stagingHeight = ScsiProtocol.DisplayHeight;
     private volatile bool _previewUpdatePending;
     private bool _isLoadingConfig;
     private string? _pendingUpdateDownloadUrl;
+    private DisplayDeviceInfo _lastDeviceInfo = DisplayDeviceInfo.Disconnected();
 
-    public WriteableBitmap PreviewImage => _previewBitmap;
+    [ObservableProperty] private WriteableBitmap _previewImage;
     public FansViewModel Fans { get; }
     public ArgbViewModel Argb { get; }
     public string AppVersionRaw { get; } = GetAppVersionRaw();
@@ -41,11 +44,13 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.1";
     }
 
     [ObservableProperty] private int _selectedSectionIndex;
     [ObservableProperty] private string _connectionStatusText = "Ricerca dispositivo 0402:3922...";
+    [ObservableProperty] private string _hardwareProtocolBarText = "FBL: --  •  RGB565: LE  •  Wire: 240×320";
+    [ObservableProperty] private string _testPatternButtonText = "Invia Test Pattern";
     [ObservableProperty] private bool _isDisplayConnected;
     [ObservableProperty] private bool _isMockMode;
     [ObservableProperty] private DisplayMode _selectedManualMode;
@@ -53,7 +58,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private VisualStyle _selectedVisualStyle;
     [ObservableProperty] private string _accentColorHex = "#00D4FF";
     [ObservableProperty] private int _brightnessPercent = 100;
-    [ObservableProperty] private DisplayRotation _selectedRotation = DisplayRotation.Rotate0;
+    [ObservableProperty] private DisplayRotation _selectedRotation = DisplayRotation.Rotate90;
+    [ObservableProperty] private bool _swapWireAxes = true;
     [ObservableProperty] private bool _invertRgb565ByteOrder;
     [ObservableProperty] private int _gifFps = 15;
     [ObservableProperty] private bool _showRamInGb = true;
@@ -132,13 +138,23 @@ public sealed partial class MainViewModel : ObservableObject
         Fans = new FansViewModel(configService, fanControllerService, dispatcher);
         Argb = new ArgbViewModel(configService, openRgbService, dispatcher);
 
-        _previewBitmap = new WriteableBitmap(
+        _previewLandscapeBitmap = new WriteableBitmap(
             ScsiProtocol.DisplayWidth,
             ScsiProtocol.DisplayHeight,
             96,
             96,
             PixelFormats.Bgra32,
             null);
+
+        _previewPortraitBitmap = new WriteableBitmap(
+            ScsiProtocol.DisplayHeight,
+            ScsiProtocol.DisplayWidth,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            null);
+
+        _previewImage = _previewPortraitBitmap;
 
         LoadFromConfig(_configService.Current);
 
@@ -165,6 +181,7 @@ public sealed partial class MainViewModel : ObservableObject
             AccentColorHex = cfg.Display.AccentColorHex;
             BrightnessPercent = cfg.Display.BrightnessPercent;
             SelectedRotation = cfg.Display.Rotation;
+            SwapWireAxes = cfg.Display.SwapWireAxes;
             InvertRgb565ByteOrder = cfg.Display.InvertRgb565ByteOrder;
             GifFps = cfg.Display.GifFps;
             ShowRamInGb = cfg.Display.ShowRamInGb;
@@ -191,6 +208,19 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _isLoadingConfig = false;
         }
+
+        RefreshHardwareProtocolBar();
+    }
+
+    private void RefreshHardwareProtocolBar()
+    {
+        bool effectiveBe = _lastDeviceInfo.DetectedBigEndian ^ InvertRgb565ByteOrder;
+        string fblStr = _lastDeviceInfo.FblCode > 0
+            ? $"0x{_lastDeviceInfo.FblCode:X2} ({_lastDeviceInfo.FblCode})"
+            : "--";
+        string wireStr = SwapWireAxes ? "240×320 (Portrait GRAM)" : "320×240 (Landscape GRAM)";
+        string endStr = effectiveBe ? "BE" : "LE";
+        HardwareProtocolBarText = $"FBL: {fblStr}  •  RGB565: {endStr}  •  Wire: {wireStr}  •  Rot: {(int)SelectedRotation}°";
     }
 
     private void OnHardwareSnapshotUpdated(object? sender, HardwareSnapshot hw)
@@ -203,11 +233,13 @@ public sealed partial class MainViewModel : ObservableObject
         string text = $"CPU {hw.CpuTempC:0}°C ({hw.CpuLoadPercent:0}%)  •  GPU {hw.GpuTempC:0}°C ({hw.GpuLoadPercent:0}%)  •  RAM {hw.RamUsedGb:0.0}/{hw.RamTotalGb:0} GB  •  FPS {fpsStr}";
         double workingSetMb = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0);
         string diag = $"Memoria processo: {workingSetMb:0.0} MB  •  Aggiornamento LCD: {_displayService.CurrentFps:0.0} FPS";
+        string btnText = _displayService.IsTestPatternActive ? "Ferma Test Pattern" : "Invia Test Pattern";
 
         _dispatcher.BeginInvoke(() =>
         {
             LiveTelemetrySummary = text;
             DiagnosticsSummary = diag;
+            TestPatternButtonText = btnText;
         }, DispatcherPriority.Background);
     }
 
@@ -221,10 +253,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void OnDeviceInfoChanged(object? sender, DisplayDeviceInfo info)
     {
+        _lastDeviceInfo = info;
         _dispatcher.BeginInvoke(() =>
         {
             ConnectionStatusText = info.StatusMessage;
             IsDisplayConnected = info.State is DisplayConnectionState.Connected or DisplayConnectionState.MockConnected;
+            RefreshHardwareProtocolBar();
         }, DispatcherPriority.Background);
     }
 
@@ -235,9 +269,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void OnPreviewFrameReady(byte[] bgraBuffer, int width, int height)
     {
+        int byteCount = width * height * 4;
         lock (_previewCopyLock)
         {
-            Buffer.BlockCopy(bgraBuffer, 0, _uiStagingBuffer, 0, _uiStagingBuffer.Length);
+            Buffer.BlockCopy(bgraBuffer, 0, _uiStagingBuffer, 0, Math.Min(byteCount, _uiStagingBuffer.Length));
+            _stagingWidth = width;
+            _stagingHeight = height;
         }
 
         if (_previewUpdatePending)
@@ -248,9 +285,17 @@ public sealed partial class MainViewModel : ObservableObject
         {
             try
             {
+                int w, h;
                 lock (_previewCopyLock)
                 {
-                    _previewBitmap.WritePixels(_fullRect, _uiStagingBuffer, ScsiProtocol.DisplayWidth * 4, 0);
+                    w = _stagingWidth;
+                    h = _stagingHeight;
+                    var target = h > w ? _previewPortraitBitmap : _previewLandscapeBitmap;
+                    target.WritePixels(new Int32Rect(0, 0, w, h), _uiStagingBuffer, w * 4, 0);
+                    if (!ReferenceEquals(PreviewImage, target))
+                    {
+                        PreviewImage = target;
+                    }
                 }
             }
             finally
@@ -276,8 +321,21 @@ public sealed partial class MainViewModel : ObservableObject
             UpdateConfig(c => c.Display.AccentColorHex = value.Trim());
     }
     partial void OnBrightnessPercentChanged(int value) => UpdateConfig(c => c.Display.BrightnessPercent = value);
-    partial void OnSelectedRotationChanged(DisplayRotation value) => UpdateConfig(c => c.Display.Rotation = value);
-    partial void OnInvertRgb565ByteOrderChanged(bool value) => UpdateConfig(c => c.Display.InvertRgb565ByteOrder = value);
+    partial void OnSelectedRotationChanged(DisplayRotation value)
+    {
+        UpdateConfig(c => c.Display.Rotation = value);
+        RefreshHardwareProtocolBar();
+    }
+    partial void OnSwapWireAxesChanged(bool value)
+    {
+        UpdateConfig(c => c.Display.SwapWireAxes = value);
+        RefreshHardwareProtocolBar();
+    }
+    partial void OnInvertRgb565ByteOrderChanged(bool value)
+    {
+        UpdateConfig(c => c.Display.InvertRgb565ByteOrder = value);
+        RefreshHardwareProtocolBar();
+    }
     partial void OnGifFpsChanged(int value) => UpdateConfig(c => c.Display.GifFps = value);
     partial void OnShowRamInGbChanged(bool value) => UpdateConfig(c => c.Display.ShowRamInGb = value);
     partial void OnEnableRtssFpsFallbackChanged(bool value) => UpdateConfig(c => c.Display.EnableRtssFpsFallback = value);
@@ -428,6 +486,13 @@ public sealed partial class MainViewModel : ObservableObject
             DisplayRotation.Rotate180 => DisplayRotation.Rotate270,
             _ => DisplayRotation.Rotate0
         };
+    }
+
+    [RelayCommand]
+    private void ToggleTestPattern()
+    {
+        bool active = _displayService.ToggleTestPattern(durationSeconds: 10);
+        TestPatternButtonText = active ? "Ferma Test Pattern" : "Invia Test Pattern";
     }
 
     [RelayCommand]
