@@ -54,6 +54,16 @@
                                       DisplayMemberPath="DisplayName" />
                         </StackPanel>
                     </Grid>
+
+                    <TextBlock Text="{DynamicResource Str_MusicAmbientStyle}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,14,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableMusicAmbientStyles}"
+                              SelectedItem="{Binding SelectedMusicAmbientStyleOption}"
+                              DisplayMemberPath="DisplayName"
+                              Width="340"
+                              HorizontalAlignment="Left" />
                 </StackPanel>
             </Border>
 

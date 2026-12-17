@@ -52,11 +52,13 @@ public sealed record WeatherSnapshot(
     string Description,
     bool IsDay,
     bool HasData,
-    DateTime LastUpdatedUtc
+    DateTime LastUpdatedUtc,
+    int HumidityPercent = 0,
+    double WindSpeedKmh = 0
 )
 {
     public static WeatherSnapshot Empty(string city) => new(
-        city, 0, 0, "Caricamento...", true, false, DateTime.MinValue);
+        city, 0, 0, "Caricamento...", true, false, DateTime.MinValue, 0, 0);
 }
 
 public sealed record GeoCityResult(

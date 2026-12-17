@@ -107,6 +107,71 @@ public sealed class FanControllerService : IDisposable
         return created;
     }
 
+    /// <summary>
+    /// Applies a global 1-click preset (Silent, Balanced, Performance, FullSpeed, BiosAuto)
+    /// to all detected fan channels and immediately refreshes hardware state.
+    /// </summary>
+    public void ApplyGlobalPreset(FanGlobalPreset preset)
+    {
+        IReadOnlyList<FanChannelSnapshot> snapshot;
+        lock (_stateLock)
+        {
+            snapshot = Channels;
+        }
+
+        var targets = snapshot.Select(c => (c.ControlIdentifier, string.IsNullOrEmpty(c.OriginalName) ? c.DisplayName : c.OriginalName)).ToList();
+
+        _configService.Update(cfg =>
+        {
+            FanPresets.ApplyGlobalPreset(cfg.Fans, targets, preset);
+        });
+
+        // Reset evaluators so the new preset takes effect cleanly without stale smoothing state
+        foreach (var ev in _evaluators.Values)
+            ev.Reset();
+
+        if (preset == FanGlobalPreset.BiosAuto)
+        {
+            RestoreDefaultFanControl();
+        }
+
+        // Refresh snapshots immediately so UI reflects the change without waiting for the next poll tick
+        try { UpdateFansOnce(); } catch { /* ignore */ }
+    }
+
+    /// <summary>
+    /// Saves or clears (when null/empty) a custom user-defined display name for a fan channel.
+    /// </summary>
+    public void SetCustomFanName(string controlIdentifier, string? customName)
+    {
+        if (string.IsNullOrWhiteSpace(controlIdentifier))
+            return;
+
+        _configService.Update(cfg =>
+        {
+            FanPresets.SetCustomName(cfg.Fans, controlIdentifier, customName);
+        });
+
+        // Immediately update cached channel snapshots so UI shows the renamed fan right away
+        List<FanChannelSnapshot> updated;
+        lock (_stateLock)
+        {
+            updated = Channels.Select(ch =>
+            {
+                if (!string.Equals(ch.ControlIdentifier, controlIdentifier, StringComparison.OrdinalIgnoreCase))
+                    return ch;
+
+                string orig = string.IsNullOrWhiteSpace(ch.OriginalName) ? ch.DisplayName : ch.OriginalName;
+                string resolved = FanPresets.ResolveDisplayName(_configService.Current.Fans, ch.ControlIdentifier, orig);
+                return ch with { DisplayName = resolved, OriginalName = orig };
+            }).ToList();
+
+            Channels = updated;
+        }
+
+        ChannelsUpdated?.Invoke(this, updated);
+    }
+
     private async Task ControlLoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -194,16 +259,19 @@ public sealed class FanControllerService : IDisposable
                             GetEvaluator(entry.Id).Reset();
                         }
 
+                        string resolvedName = FanPresets.ResolveDisplayName(config.Fans, entry.Id, entry.DisplayName);
+
                         results.Add(new FanChannelSnapshot(
                             ControlIdentifier: entry.Id,
-                            DisplayName: entry.DisplayName,
+                            DisplayName: resolvedName,
                             CurrentPwmPercent: currentPwm,
                             CurrentRpm: currentRpm,
                             TargetPwmPercent: targetPwm,
                             SourceTempC: sourceTemp,
                             IsControlled: shouldControl,
                             IsEmergencyOverride: isEmergency,
-                            IsSimulated: false));
+                            IsSimulated: false,
+                            OriginalName: entry.DisplayName));
                     }
                 }
             }
@@ -254,16 +322,19 @@ public sealed class FanControllerService : IDisposable
                 pwm = GetEvaluator(id).EvaluateNext(curve, sourceTemp, config.Fans.EmergencyTemperatureC, out isEmergency);
             }
 
+            string resolvedName = FanPresets.ResolveDisplayName(config.Fans, id, name);
+
             list.Add(new FanChannelSnapshot(
                 ControlIdentifier: id,
-                DisplayName: name,
+                DisplayName: resolvedName,
                 CurrentPwmPercent: pwm,
                 CurrentRpm: (float)Math.Round(maxRpm * (pwm / 100f)),
                 TargetPwmPercent: pwm,
                 SourceTempC: sourceTemp,
                 IsControlled: shouldControl,
                 IsEmergencyOverride: isEmergency,
-                IsSimulated: true));
+                IsSimulated: true,
+                OriginalName: name));
         }
 
         return list;

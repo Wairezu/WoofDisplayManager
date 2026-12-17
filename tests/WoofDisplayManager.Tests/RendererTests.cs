@@ -152,4 +152,153 @@ public sealed class RendererTests
         Assert.NotEqual(beforeArtPixel, afterArtPixel);
         Assert.True(afterArtPixel.Red > 200 && afterArtPixel.Green < 30, $"Expected magenta album art pixel, got {afterArtPixel}");
     }
+
+    [Theory]
+    [InlineData(MusicAmbientStyle.CyberTerminal, DisplayMode.MusicNowPlaying, 320, 240)]
+    [InlineData(MusicAmbientStyle.OutrunSunset, DisplayMode.MusicNowPlaying, 320, 240)]
+    [InlineData(MusicAmbientStyle.VaporNeon, DisplayMode.MusicNowPlaying, 320, 240)]
+    [InlineData(MusicAmbientStyle.CyberTerminal, DisplayMode.AmbientWeather, 320, 240)]
+    [InlineData(MusicAmbientStyle.OutrunSunset, DisplayMode.AmbientWeather, 320, 240)]
+    [InlineData(MusicAmbientStyle.VaporNeon, DisplayMode.AmbientWeather, 320, 240)]
+    [InlineData(MusicAmbientStyle.CyberTerminal, DisplayMode.MusicNowPlaying, 240, 320)]
+    [InlineData(MusicAmbientStyle.OutrunSunset, DisplayMode.AmbientWeather, 240, 320)]
+    [InlineData(MusicAmbientStyle.VaporNeon, DisplayMode.MusicNowPlaying, 240, 320)]
+    public void LcdFrameRenderer_SynthwaveStyles_RenderMusicAndAmbientCleanly(
+        MusicAmbientStyle synthStyle, DisplayMode mode, int w, int h)
+    {
+        var cfg = new AppConfig();
+        cfg.Display.MusicAmbientStyle = synthStyle;
+
+        byte[] coverPng;
+        using (var coverBmp = new SKBitmap(64, 64))
+        {
+            using (var c = new SKCanvas(coverBmp))
+                c.Clear(new SKColor(0x3B, 0x82, 0xF6));
+            using var img = SKImage.FromBitmap(coverBmp);
+            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+            coverPng = data.ToArray();
+        }
+
+        var media = new MediaSnapshot(
+            true, true, "Resonance (Synthwave Edition)", "HOME", "Odyssey",
+            coverPng, "#FF2A85", "HOME|Resonance|Odyssey", SourceAppName: "Spotify");
+        var weather = new WeatherSnapshot(
+            "Milano", 19.4, 1, "Preval. sereno", true, true, DateTime.UtcNow, HumidityPercent: 58, WindSpeedKmh: 11.2);
+
+        using var renderer = new LcdFrameRenderer(
+            () => HardwareSnapshot.Empty,
+            () => FpsSnapshot.Empty,
+            () => media,
+            () => weather);
+
+        using var bitmap = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        using var canvas = new SKCanvas(bitmap);
+
+        bool animated = renderer.RenderFrame(canvas, w, h, cfg, mode, TimeSpan.FromSeconds(2.3));
+
+        int nonBlack = 0;
+        for (int y = 0; y < h; y += 4)
+        {
+            for (int x = 0; x < w; x += 4)
+            {
+                var px = bitmap.GetPixel(x, y);
+                if (px.Red > 10 || px.Green > 10 || px.Blue > 10)
+                    nonBlack++;
+            }
+        }
+
+        Assert.True(nonBlack > 150, $"Expected rich Synthwave render for {synthStyle}/{mode} ({w}x{h}), got {nonBlack} samples.");
+        if (mode == DisplayMode.MusicNowPlaying || synthStyle == MusicAmbientStyle.OutrunSunset)
+        {
+            Assert.True(animated, $"Expected animation flag true for {synthStyle}/{mode}.");
+        }
+    }
+
+    [Fact]
+    public void LcdFrameRenderer_SynthwaveStyles_ProduceDistinctVisualOutputs()
+    {
+        var media = new MediaSnapshot(true, true, "Nightcall", "Kavinsky", "OutRun", null, "#F4F738", "k1", "Spotify");
+        var weather = new WeatherSnapshot("Roma", 22.0, 0, "Sereno", true, true, DateTime.UtcNow, 50, 9.5);
+
+        static byte[] RenderStyle(MusicAmbientStyle style, DisplayMode mode, MediaSnapshot m, WeatherSnapshot w)
+        {
+            var cfg = new AppConfig();
+            cfg.Display.MusicAmbientStyle = style;
+            using var r = new LcdFrameRenderer(() => HardwareSnapshot.Empty, () => FpsSnapshot.Empty, () => m, () => w);
+            using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+            using var canvas = new SKCanvas(bmp);
+            r.RenderFrame(canvas, 320, 240, cfg, mode, TimeSpan.FromSeconds(1.2));
+            return bmp.Bytes;
+        }
+
+        foreach (var mode in new[] { DisplayMode.MusicNowPlaying, DisplayMode.AmbientWeather })
+        {
+            var cyber = RenderStyle(MusicAmbientStyle.CyberTerminal, mode, media, weather);
+            var outrun = RenderStyle(MusicAmbientStyle.OutrunSunset, mode, media, weather);
+            var vapor = RenderStyle(MusicAmbientStyle.VaporNeon, mode, media, weather);
+
+            Assert.NotEqual(cyber, outrun);
+            Assert.NotEqual(outrun, vapor);
+            Assert.NotEqual(cyber, vapor);
+        }
+    }
+
+    [Fact]
+    public void LcdFrameRenderer_OutrunSunset_PreservesCustomAmbientBackgroundWithoutCoveringWithSun()
+    {
+        string tempPng = Path.Combine(Path.GetTempPath(), $"woof_outrun_bg_{Guid.NewGuid():N}.png");
+        try
+        {
+            // Create a vivid green custom background image
+            using (var bg = new SKBitmap(320, 240))
+            {
+                using (var c = new SKCanvas(bg))
+                    c.Clear(new SKColor(0x00, 0xFF, 0x40));
+                using var img = SKImage.FromBitmap(bg);
+                using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+                File.WriteAllBytes(tempPng, data.ToArray());
+            }
+
+            var cfg = new AppConfig();
+            cfg.Display.MusicAmbientStyle = MusicAmbientStyle.OutrunSunset;
+            cfg.Display.AmbientBackgroundPath = tempPng;
+            cfg.Display.BackgroundOverlayOpacity = 0;
+
+            var weather = new WeatherSnapshot("Roma", 20, 0, "Sereno", true, true, DateTime.UtcNow, 50, 5);
+            using var renderer = new LcdFrameRenderer(() => HardwareSnapshot.Empty, () => FpsSnapshot.Empty, () => MediaSnapshot.Empty, () => weather);
+            using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+            using var canvas = new SKCanvas(bmp);
+
+            renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.AmbientWeather, TimeSpan.FromSeconds(1));
+
+            // Top-left sky area (20, 20) should show the user's green wallpaper, NOT the Outrun violet sky/sun
+            var skySample = bmp.GetPixel(20, 20);
+            Assert.True(skySample.Green > 200 && skySample.Red < 40, $"Expected green custom background to stay visible, got {skySample}");
+        }
+        finally
+        {
+            try { File.Delete(tempPng); } catch { /* ignore */ }
+        }
+    }
+
+    [Theory]
+    [InlineData("wallpaper.png", true, BackgroundMediaKind.StaticImage)]
+    [InlineData("PHOTO.JPG", true, BackgroundMediaKind.StaticImage)]
+    [InlineData("bg.jpeg", true, BackgroundMediaKind.StaticImage)]
+    [InlineData("art.bmp", true, BackgroundMediaKind.StaticImage)]
+    [InlineData("pic.webp", true, BackgroundMediaKind.StaticImage)]
+    [InlineData("loop.gif", true, BackgroundMediaKind.AnimatedGif)]
+    [InlineData("clip.mp4", true, BackgroundMediaKind.MiniVideo)]
+    [InlineData("loop.webm", true, BackgroundMediaKind.MiniVideo)]
+    [InlineData("intro.MOV", true, BackgroundMediaKind.MiniVideo)]
+    [InlineData("notes.txt", false, BackgroundMediaKind.Unsupported)]
+    [InlineData("setup.exe", false, BackgroundMediaKind.Unsupported)]
+    [InlineData("", false, BackgroundMediaKind.Unsupported)]
+    public void BackgroundMediaHelper_ValidatesSupportedAndUnsupportedFormats(
+        string path, bool expectedSupported, BackgroundMediaKind expectedKind)
+    {
+        var result = BackgroundMediaHelper.ValidateFile(path);
+        Assert.Equal(expectedSupported, result.IsSupported);
+        Assert.Equal(expectedKind, result.Kind);
+    }
 }

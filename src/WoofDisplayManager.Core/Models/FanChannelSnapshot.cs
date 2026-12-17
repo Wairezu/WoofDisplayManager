@@ -9,5 +9,6 @@ public sealed record FanChannelSnapshot(
     float SourceTempC,
     bool IsControlled,
     bool IsEmergencyOverride,
-    bool IsSimulated
+    bool IsSimulated,
+    string OriginalName = ""
 );

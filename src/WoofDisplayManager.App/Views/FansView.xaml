@@ -3,15 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:controls="clr-namespace:WoofDisplayManager.App.Controls">
-    <Grid DataContext="{Binding Fans}">
+    <Grid x:Name="FansRoot" DataContext="{Binding Fans}">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <CheckBox Content="{DynamicResource Str_EnablePwm}"
                           IsChecked="{Binding GlobalFanControlEnabled}"
@@ -34,8 +35,50 @@
             </StackPanel>
         </DockPanel>
 
-        <!-- Global Fail-Safe Bar -->
+        <!-- Global 1-Click Control Bar (All Fans Together) -->
         <Border Grid.Row="1"
+                Background="{DynamicResource AppCardBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="14,10"
+                Margin="0,0,0,10">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left"
+                           Text="{DynamicResource Str_FansGlobalControl}"
+                           FontWeight="SemiBold"
+                           FontSize="13"
+                           Foreground="{DynamicResource AppTextBrush}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,14,0" />
+                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <ui:Button Content="{DynamicResource Str_PresetSilent}"
+                               Command="{Binding ApplyGlobalSilentPresetCommand}"
+                               Margin="0,0,6,0" />
+                    <ui:Button Content="{DynamicResource Str_PresetBalanced}"
+                               Command="{Binding ApplyGlobalBalancedPresetCommand}"
+                               Margin="0,0,6,0" />
+                    <ui:Button Content="{DynamicResource Str_PresetPerformance}"
+                               Command="{Binding ApplyGlobalPerformancePresetCommand}"
+                               Margin="0,0,6,0" />
+                    <ui:Button Content="{DynamicResource Str_PresetFullSpeed}"
+                               Appearance="Primary"
+                               Background="{DynamicResource AppAccentBrush}"
+                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                               Foreground="{DynamicResource AppAccentForegroundBrush}"
+                               FontWeight="SemiBold"
+                               Command="{Binding ApplyGlobalFullSpeedPresetCommand}"
+                               Margin="0,0,6,0" />
+                    <ui:Button Content="{DynamicResource Str_PresetBiosAuto}"
+                               Icon="{ui:SymbolIcon Shield24}"
+                               Appearance="Caution"
+                               Command="{Binding ApplyGlobalBiosAutoPresetCommand}" />
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Global Fail-Safe Bar -->
+        <Border Grid.Row="2"
                 Background="{DynamicResource AppCardBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}"
                 BorderThickness="1"
@@ -57,12 +100,13 @@
                         Value="{Binding EmergencyTemperatureC}"
                         TickFrequency="1"
                         IsSnapToTickEnabled="True"
+                        IsMoveToPointEnabled="True"
                         VerticalAlignment="Center" />
             </DockPanel>
         </Border>
 
         <!-- Main Split: Channels List + Interactive Curve Editor -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="260" />
                 <ColumnDefinition Width="16" />
@@ -127,12 +171,111 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
+                    <!-- Selected Fan Name + Manual Rename Bar -->
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource AppInnerCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,7"
+                            Margin="0,0,0,10">
+                        <Grid>
+                            <!-- Normal display mode -->
+                            <DockPanel>
+                                <DockPanel.Style>
+                                    <Style TargetType="DockPanel">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRenamingChannel}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DockPanel.Style>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:Button Content="{DynamicResource Str_FanRename}"
+                                               Icon="{ui:SymbolIcon Edit24}"
+                                               Padding="8,4"
+                                               Command="{Binding BeginRenameChannelCommand}" />
+                                    <ui:Button Content="{DynamicResource Str_RestoreOriginalName}"
+                                               Padding="8,4"
+                                               Margin="6,0,0,0"
+                                               Command="{Binding ResetChannelNameCommand}">
+                                        <ui:Button.Style>
+                                            <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CanResetChannelName}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ui:Button.Style>
+                                    </ui:Button>
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SelectedChannel.DisplayName, FallbackValue=--}"
+                                               FontWeight="SemiBold"
+                                               FontSize="14"
+                                               Foreground="{DynamicResource AppTextBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding SelectedChannelOriginalName}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedChannelOriginalName}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <!-- Inline Rename Editor -->
+                            <DockPanel>
+                                <DockPanel.Style>
+                                    <Style TargetType="DockPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRenamingChannel}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DockPanel.Style>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                                    <ui:Button Content="{DynamicResource Str_Save}"
+                                               Appearance="Primary"
+                                               Background="{DynamicResource AppAccentBrush}"
+                                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                                               Foreground="{DynamicResource AppAccentForegroundBrush}"
+                                               FontWeight="SemiBold"
+                                               Padding="10,4"
+                                               Margin="0,0,6,0"
+                                               Command="{Binding ConfirmRenameChannelCommand}" />
+                                    <ui:Button Content="{DynamicResource Str_Cancel}"
+                                               Padding="8,4"
+                                               Command="{Binding CancelRenameChannelCommand}" />
+                                </StackPanel>
+                                <TextBox x:Name="FanRenameTextBox"
+                                         Text="{Binding RenameDraft, UpdateSourceTrigger=PropertyChanged}"
+                                         KeyDown="OnRenameTextBoxKeyDown" />
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+
                     <!-- Per-Fan Top Bar -->
-                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                    <DockPanel Grid.Row="1" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <ui:Button Content="{DynamicResource Str_PresetSilent}" Command="{Binding ApplySilentPresetCommand}" Margin="0,0,6,0" />
                             <ui:Button Content="{DynamicResource Str_PresetBalanced}" Command="{Binding ApplyBalancedPresetCommand}" Margin="0,0,6,0" />
@@ -145,8 +288,8 @@
 
                     <!-- Interactive Graph (theme-reactive via ThemeVersion) -->
                     <controls:FanCurveEditorControl x:Name="CurveEditor"
-                                                    Grid.Row="1"
-                                                    MinHeight="230"
+                                                    Grid.Row="2"
+                                                    MinHeight="210"
                                                     Points="{Binding SelectedCurvePoints}"
                                                     CurrentTemperature="{Binding LiveSourceTempC}"
                                                     CurrentPwm="{Binding LiveCurrentPwm}"
@@ -155,7 +298,7 @@
                                                     CurveModified="OnCurveModified" />
 
                     <!-- Bottom Controls: Sensor, Hysteresis, Smoothing -->
-                    <Grid Grid.Row="2" Margin="0,14,0,0">
+                    <Grid Grid.Row="3" Margin="0,14,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="16" />
@@ -180,7 +323,7 @@
                                            Text="{Binding SelectedHysteresisC, StringFormat={}{0:0.0}°C}"
                                            FontSize="11.5" Foreground="{DynamicResource AppTextBrush}" />
                             </DockPanel>
-                            <Slider Minimum="0" Maximum="8" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                            <Slider Minimum="0" Maximum="8" TickFrequency="0.5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
                                     Value="{Binding SelectedHysteresisC}" />
                         </StackPanel>
 
@@ -191,7 +334,7 @@
                                            Text="{Binding SelectedSmoothingFactor, StringFormat={}{0:0.00}}"
                                            FontSize="11.5" Foreground="{DynamicResource AppTextBrush}" />
                             </DockPanel>
-                            <Slider Minimum="0.1" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                            <Slider Minimum="0.1" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
                                     Value="{Binding SelectedSmoothingFactor}" />
                         </StackPanel>
                     </Grid>

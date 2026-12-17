@@ -12,12 +12,14 @@ using WoofDisplayManager.App.Helpers;
 using WoofDisplayManager.App.Services;
 using WoofDisplayManager.Core.Display;
 using WoofDisplayManager.Core.Models;
+using WoofDisplayManager.Core.Rendering;
 using WoofDisplayManager.Core.Services;
 
 namespace WoofDisplayManager.App.ViewModels;
 
 public sealed record LanguageOption(string Code, string DisplayName);
 public sealed record ThemeOption(AppTheme Theme, string DisplayName);
+public sealed record MusicAmbientStyleOption(MusicAmbientStyle Style, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
 
 public sealed partial class AutoSwitchPriorityRuleItem : ObservableObject
@@ -96,7 +98,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.4.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.5.0";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -106,6 +108,7 @@ public sealed partial class MainViewModel : ObservableObject
     ];
 
     public ObservableCollection<ThemeOption> AvailableThemes { get; } = new();
+    public ObservableCollection<MusicAmbientStyleOption> AvailableMusicAmbientStyles { get; } = new();
 
     public ObservableCollection<PollIntervalOption> AvailableSensorIntervals { get; } =
     [
@@ -118,6 +121,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
+    [ObservableProperty] private MusicAmbientStyleOption? _selectedMusicAmbientStyleOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
 
     [ObservableProperty] private int _selectedSectionIndex;
@@ -140,6 +144,10 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _gamingBackgroundPath = string.Empty;
     [ObservableProperty] private string _ambientBackgroundPath = string.Empty;
     [ObservableProperty] private int _backgroundOverlayOpacity = 45;
+    [ObservableProperty] private bool _isDropTargetGaming;
+    [ObservableProperty] private bool _isDropTargetAmbient = true;
+    [ObservableProperty] private string _backgroundFeedbackMessage = string.Empty;
+    [ObservableProperty] private bool _isBackgroundFeedbackError;
 
     // Auto-Switch (3 priorities + debounce + live status)
     [ObservableProperty] private bool _autoSwitchEnabled = true;
@@ -236,6 +244,7 @@ public sealed partial class MainViewModel : ObservableObject
         _previewImage = _previewPortraitBitmap;
 
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
+        RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
         LoadFromConfig(_configService.Current);
         RefreshLocalizedDynamicStrings();
 
@@ -273,9 +282,35 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void RebuildLocalizedMusicAmbientStyleOptions(MusicAmbientStyle selectedStyle)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableMusicAmbientStyles.Clear();
+            AvailableMusicAmbientStyles.Add(new MusicAmbientStyleOption(
+                MusicAmbientStyle.CyberTerminal,
+                _localizationService.GetString("Str_StyleCyberTerminal", "Cyber Terminal (Lemon & Violet)")));
+            AvailableMusicAmbientStyles.Add(new MusicAmbientStyleOption(
+                MusicAmbientStyle.OutrunSunset,
+                _localizationService.GetString("Str_StyleOutrunSunset", "Outrun Sunset (Synthwave '80)")));
+            AvailableMusicAmbientStyles.Add(new MusicAmbientStyleOption(
+                MusicAmbientStyle.VaporNeon,
+                _localizationService.GetString("Str_StyleVaporNeon", "Vapor Neon (Vinile & Neon)")));
+
+            SelectedMusicAmbientStyleOption = AvailableMusicAmbientStyles.FirstOrDefault(s => s.Style == selectedStyle)
+                ?? AvailableMusicAmbientStyles[0];
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
+        RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
         RebuildAutoSwitchRules(_configService.Current.AutoSwitch);
         RefreshLocalizedDynamicStrings();
     }
@@ -469,6 +504,8 @@ public sealed partial class MainViewModel : ObservableObject
                 l => l.Code.Equals(cfg.General.Language, StringComparison.OrdinalIgnoreCase)) ?? AvailableLanguages[0];
             SelectedThemeOption = AvailableThemes.FirstOrDefault(
                 t => t.Theme == cfg.General.Theme) ?? AvailableThemes[0];
+            SelectedMusicAmbientStyleOption = AvailableMusicAmbientStyles.FirstOrDefault(
+                s => s.Style == cfg.Display.MusicAmbientStyle) ?? AvailableMusicAmbientStyles[0];
             SelectedSensorIntervalOption = AvailableSensorIntervals.FirstOrDefault(
                 i => i.Milliseconds == cfg.General.SensorPollIntervalMs) ?? AvailableSensorIntervals[1];
         }
@@ -602,6 +639,13 @@ public sealed partial class MainViewModel : ObservableObject
         if (_isLoadingConfig || value is null) return;
         UpdateConfig(c => c.General.Theme = value.Theme);
         _themeService.ApplyTheme(value.Theme);
+    }
+
+    partial void OnSelectedMusicAmbientStyleOptionChanged(MusicAmbientStyleOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c => c.Display.MusicAmbientStyle = value.Style);
+        _displayService.RequestImmediateRefresh();
     }
 
     partial void OnSelectedSensorIntervalOptionChanged(PollIntervalOption? value)
@@ -838,23 +882,58 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var dialog = new OpenFileDialog
         {
-            Title = "WoofDisplayHub — Image / GIF",
-            Filter = "Images & GIF (*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp|All files (*.*)|*.*"
+            Title = "WoofDisplayHub — Image / GIF / Video",
+            Filter = "Images, GIF & Video (*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.gif;*.mp4;*.webm;*.mov)|*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.gif;*.mp4;*.webm;*.mov|All files (*.*)|*.*"
         };
 
         if (dialog.ShowDialog() != true)
             return;
 
-        if (target == "Gaming")
+        ApplyBackgroundFile(target, dialog.FileName);
+    }
+
+    public bool ApplyBackgroundFile(string target, string filePath)
+    {
+        var validation = BackgroundMediaHelper.ValidateFile(filePath);
+        if (!validation.IsSupported)
         {
-            GamingBackgroundPath = dialog.FileName;
-            UpdateConfig(c => c.Display.GamingBackgroundPath = dialog.FileName);
+            string extDisplay = string.IsNullOrEmpty(validation.Extension) ? "?" : validation.Extension;
+            string fmt = _localizationService.GetString(
+                "Str_BgUnsupportedFormat",
+                "Formato non supportato ({0}). Usa .png, .jpg, .bmp, .webp, .gif, .mp4, .webm o .mov.");
+            IsBackgroundFeedbackError = true;
+            BackgroundFeedbackMessage = string.Format(fmt, extDisplay);
+            return false;
+        }
+
+        if (validation.Kind == BackgroundMediaKind.MiniVideo && BackgroundMediaHelper.FindFfmpegExecutable() is null)
+        {
+            IsBackgroundFeedbackError = true;
+            BackgroundFeedbackMessage = _localizationService.GetString(
+                "Str_BgFfmpegMissing",
+                "Mini-video selezionato, ma FFmpeg non trovato sul PC. Installa FFmpeg (es. winget install Gyan.FFmpeg) oppure usa una GIF animata.");
+            return false;
+        }
+
+        if (string.Equals(target, "Gaming", StringComparison.OrdinalIgnoreCase))
+        {
+            GamingBackgroundPath = filePath;
+            UpdateConfig(c => c.Display.GamingBackgroundPath = filePath);
         }
         else
         {
-            AmbientBackgroundPath = dialog.FileName;
-            UpdateConfig(c => c.Display.AmbientBackgroundPath = dialog.FileName);
+            AmbientBackgroundPath = filePath;
+            UpdateConfig(c => c.Display.AmbientBackgroundPath = filePath);
         }
+
+        string targetLabel = string.Equals(target, "Gaming", StringComparison.OrdinalIgnoreCase)
+            ? _localizationService.GetString("Str_DropTargetGaming", "Gaming")
+            : _localizationService.GetString("Str_DropTargetAmbient", "Ambient");
+        string okFmt = _localizationService.GetString("Str_BgAppliedOk", "Sfondo {0} aggiornato: {1}");
+        IsBackgroundFeedbackError = false;
+        BackgroundFeedbackMessage = string.Format(okFmt, targetLabel, Path.GetFileName(filePath));
+        _displayService.RequestImmediateRefresh();
+        return true;
     }
 
     [RelayCommand]
@@ -870,6 +949,10 @@ public sealed partial class MainViewModel : ObservableObject
             AmbientBackgroundPath = string.Empty;
             UpdateConfig(c => c.Display.AmbientBackgroundPath = null);
         }
+
+        IsBackgroundFeedbackError = false;
+        BackgroundFeedbackMessage = string.Empty;
+        _displayService.RequestImmediateRefresh();
     }
 
     [RelayCommand]

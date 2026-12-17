@@ -1,14 +1,19 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using SkiaSharp;
 
 namespace WoofDisplayManager.Core.Rendering;
 
 /// <summary>
-/// Memory-efficient static image and animated GIF decoder/player.
-/// Pre-scales frames to 320x240 RGB565 (half the RAM of BGRA8888) and preserves original GIF frame timings.
+/// Memory-efficient static image, animated GIF, and short mini-video (.mp4/.webm/.mov) decoder/player.
+/// Pre-scales frames to 320x240 RGB565 (half the RAM of BGRA8888, capped at 90 frames ~13.8 MB max).
 /// </summary>
 public sealed class GifFramePlayer : IDisposable
 {
     private const int MaxFrames = 90;
+    private const int VideoTargetFps = 15;
+    private const int VideoMaxDurationSeconds = 6;
+    private const int VideoDecodeTimeoutMs = 10_000;
 
     private readonly object _lock = new();
     private readonly List<(SKBitmap Frame, int DurationMs)> _frames = new();
@@ -16,6 +21,7 @@ public sealed class GifFramePlayer : IDisposable
     private int _targetWidth;
     private int _targetHeight;
     private long _totalDurationMs;
+    private string? _lastErrorMessage;
     private bool _disposed;
 
     public bool IsAnimated
@@ -34,6 +40,14 @@ public sealed class GifFramePlayer : IDisposable
         }
     }
 
+    public string? LastErrorMessage
+    {
+        get
+        {
+            lock (_lock) return _lastErrorMessage;
+        }
+    }
+
     public void EnsureLoaded(string? filePath, int targetWidth, int targetHeight)
     {
         lock (_lock)
@@ -49,9 +63,16 @@ public sealed class GifFramePlayer : IDisposable
             _loadedPath = filePath;
             _targetWidth = targetWidth;
             _targetHeight = targetHeight;
+            _lastErrorMessage = null;
 
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
                 return;
+
+            if (BackgroundMediaHelper.IsVideoFile(filePath))
+            {
+                LoadMiniVideoUnlocked(filePath, targetWidth, targetHeight);
+                return;
+            }
 
             try
             {
@@ -119,6 +140,112 @@ public sealed class GifFramePlayer : IDisposable
             {
                 ClearFramesUnlocked();
             }
+        }
+    }
+
+    private void LoadMiniVideoUnlocked(string filePath, int targetWidth, int targetHeight)
+    {
+        string? ffmpegPath = BackgroundMediaHelper.FindFfmpegExecutable();
+        if (string.IsNullOrEmpty(ffmpegPath))
+        {
+            _lastErrorMessage = "FFMPEG_MISSING";
+            return;
+        }
+
+        try
+        {
+            int frameBytes = targetWidth * targetHeight * 2; // RGB565 = 2 bytes per pixel
+            int frameDurationMs = 1000 / VideoTargetFps;
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = ffmpegPath,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+
+            psi.ArgumentList.Add("-hide_banner");
+            psi.ArgumentList.Add("-loglevel");
+            psi.ArgumentList.Add("error");
+            psi.ArgumentList.Add("-t");
+            psi.ArgumentList.Add(VideoMaxDurationSeconds.ToString());
+            psi.ArgumentList.Add("-i");
+            psi.ArgumentList.Add(filePath);
+            psi.ArgumentList.Add("-vf");
+            psi.ArgumentList.Add($"fps={VideoTargetFps},scale={targetWidth}:{targetHeight}:force_original_aspect_ratio=increase,crop={targetWidth}:{targetHeight}");
+            psi.ArgumentList.Add("-vframes");
+            psi.ArgumentList.Add(MaxFrames.ToString());
+            psi.ArgumentList.Add("-f");
+            psi.ArgumentList.Add("rawvideo");
+            psi.ArgumentList.Add("-pix_fmt");
+            psi.ArgumentList.Add("rgb565le");
+            psi.ArgumentList.Add("-");
+
+            using var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                _lastErrorMessage = "VIDEO_DECODE_FAILED";
+                return;
+            }
+
+            // Drain stderr asynchronously so ffmpeg can never deadlock on a full pipe
+            _ = Task.Run(() =>
+            {
+                try { proc.StandardError.ReadToEnd(); } catch { /* ignore */ }
+            });
+
+            var rawBuffer = new byte[frameBytes];
+            var stdout = proc.StandardOutput.BaseStream;
+            long totalMs = 0;
+
+            using var timeoutCts = new CancellationTokenSource(VideoDecodeTimeoutMs);
+            using var reg = timeoutCts.Token.Register(() =>
+            {
+                try { if (!proc.HasExited) proc.Kill(true); } catch { /* ignore */ }
+            });
+
+            while (_frames.Count < MaxFrames)
+            {
+                int readTotal = 0;
+                while (readTotal < frameBytes)
+                {
+                    int n = stdout.Read(rawBuffer, readTotal, frameBytes - readTotal);
+                    if (n <= 0)
+                        break;
+                    readTotal += n;
+                }
+
+                if (readTotal < frameBytes)
+                    break;
+
+                var bmp = new SKBitmap(new SKImageInfo(targetWidth, targetHeight, SKColorType.Rgb565, SKAlphaType.Opaque));
+                Marshal.Copy(rawBuffer, 0, bmp.GetPixels(), frameBytes);
+                _frames.Add((bmp, frameDurationMs));
+                totalMs += frameDurationMs;
+            }
+
+            try
+            {
+                if (!proc.HasExited)
+                    proc.WaitForExit(1500);
+            }
+            catch { /* ignore */ }
+
+            if (_frames.Count == 0)
+            {
+                _lastErrorMessage = "VIDEO_DECODE_FAILED";
+                ClearFramesUnlocked();
+                return;
+            }
+
+            _totalDurationMs = Math.Max(1, totalMs);
+        }
+        catch
+        {
+            _lastErrorMessage = "VIDEO_DECODE_FAILED";
+            ClearFramesUnlocked();
         }
     }
 

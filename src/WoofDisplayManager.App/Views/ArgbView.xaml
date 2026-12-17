@@ -166,15 +166,15 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="{Binding ColorRed, StringFormat=R: {0}}" FontSize="11" Foreground="#EF4444" FontWeight="SemiBold" />
-                                <Slider Minimum="0" Maximum="255" Value="{Binding ColorRed}" />
+                                <Slider Minimum="0" Maximum="255" Value="{Binding ColorRed}" IsMoveToPointEnabled="True" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="{Binding ColorGreen, StringFormat=G: {0}}" FontSize="11" Foreground="#10B981" FontWeight="SemiBold" />
-                                <Slider Minimum="0" Maximum="255" Value="{Binding ColorGreen}" />
+                                <Slider Minimum="0" Maximum="255" Value="{Binding ColorGreen}" IsMoveToPointEnabled="True" />
                             </StackPanel>
                             <StackPanel Grid.Column="4">
                                 <TextBlock Text="{Binding ColorBlue, StringFormat=B: {0}}" FontSize="11" Foreground="#3B82F6" FontWeight="SemiBold" />
-                                <Slider Minimum="0" Maximum="255" Value="{Binding ColorBlue}" />
+                                <Slider Minimum="0" Maximum="255" Value="{Binding ColorBlue}" IsMoveToPointEnabled="True" />
                             </StackPanel>
                         </Grid>
 
@@ -182,13 +182,13 @@
                             <TextBlock Text="{DynamicResource Str_LedBrightness}" FontSize="12" Foreground="{DynamicResource AppMutedTextBrush}" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding BrightnessPercent, StringFormat={}{0}%}" FontSize="12" Foreground="{DynamicResource AppTextBrush}" />
                         </DockPanel>
-                        <Slider Minimum="0" Maximum="100" Value="{Binding BrightnessPercent}" TickFrequency="5" IsSnapToTickEnabled="True" Margin="0,0,0,10" />
+                        <Slider Minimum="0" Maximum="100" Value="{Binding BrightnessPercent}" TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,0,0,10" />
 
                         <DockPanel Margin="0,0,0,4">
                             <TextBlock Text="{DynamicResource Str_EffectSpeed}" FontSize="12" Foreground="{DynamicResource AppMutedTextBrush}" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding EffectSpeed}" FontSize="12" Foreground="{DynamicResource AppTextBrush}" />
                         </DockPanel>
-                        <Slider Minimum="5" Maximum="100" Value="{Binding EffectSpeed}" Margin="0,0,0,14" />
+                        <Slider Minimum="5" Maximum="100" Value="{Binding EffectSpeed}" IsMoveToPointEnabled="True" Margin="0,0,0,14" />
 
                         <Separator Margin="0,2,0,12" />
 
@@ -211,21 +211,21 @@
                                     <TextBlock Text="{DynamicResource Str_Cold}" FontSize="11" Foreground="#0284C7" />
                                     <TextBlock Text="{Binding TempColdC, StringFormat=: {0:0}°C}" FontSize="11" Foreground="#0284C7" />
                                 </StackPanel>
-                                <Slider Minimum="20" Maximum="55" Value="{Binding TempColdC}" />
+                                <Slider Minimum="20" Maximum="55" Value="{Binding TempColdC}" IsMoveToPointEnabled="True" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{DynamicResource Str_Warm}" FontSize="11" Foreground="#D97706" />
                                     <TextBlock Text="{Binding TempWarmC, StringFormat=: {0:0}°C}" FontSize="11" Foreground="#D97706" />
                                 </StackPanel>
-                                <Slider Minimum="45" Maximum="75" Value="{Binding TempWarmC}" />
+                                <Slider Minimum="45" Maximum="75" Value="{Binding TempWarmC}" IsMoveToPointEnabled="True" />
                             </StackPanel>
                             <StackPanel Grid.Column="4">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{DynamicResource Str_Hot}" FontSize="11" Foreground="#DC2626" />
                                     <TextBlock Text="{Binding TempHotC, StringFormat=: {0:0}°C}" FontSize="11" Foreground="#DC2626" />
                                 </StackPanel>
-                                <Slider Minimum="65" Maximum="95" Value="{Binding TempHotC}" />
+                                <Slider Minimum="65" Maximum="95" Value="{Binding TempHotC}" IsMoveToPointEnabled="True" />
                             </StackPanel>
                         </Grid>
 

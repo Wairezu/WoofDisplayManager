@@ -8,6 +8,24 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.5.0] — 2026-12-17 *(Modifica principale — Slider Click-to-Point, Drag & Drop Media/Video, 3 Stili Synthwave & Controllo Globale/Rinomina Ventole)*
+### Nuove Funzionalità & Miglioramenti
+- **Click diretto su tutti gli Slider (`IsMoveToPointEnabled="True"`)**:
+  - Abilitato globalmente in `App.xaml` ed esplicitamente su tutti gli slider di `DisplayView`, `FansView` e `ArgbView`: cliccando in qualsiasi punto della barra il cursore salta immediatamente al valore corrispondente.
+- **Drag & Drop per Immagini, GIF e Mini-Video nella tab Display (`DisplayView` & `GifFramePlayer`)**:
+  - Aggiunta una **Drop-Zone dedicata** con selettore destinazione (`Gaming` / `Ambient`), evidenziazione visiva in **Giallo Lemon `#F4F738`** al trascinamento e validazione pulita dei formati supportati (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.webp`, `.gif`, `.mp4`, `.webm`, `.mov`).
+  - Supporto leggero ai **mini-video brevi** (estrazione frame via pipe `ffmpeg` pre-scalati a `320×240` RGB565 a 15 FPS con limite di 6s / 90 frame per mantenere la RAM minima), con avviso chiaro all'utente se FFmpeg non è presente sul PC (zero crash).
+- **3 Nuovi Stili Cyberpunk Synthwave per Musica & Ambient Meteo (selezionabili in Impostazioni a runtime, senza modificare il System HUD Modalità 1)**:
+  - **`Cyber Terminal` (Default)**: palette Lemon & Violet, card chamfered, griglia prospettica viola, CRT scanlines leggerissime, header tech (`AUDIO_LINK // SPOTIFY` / `ENV_HUD // CITTÀ` + `DD/MM/YY`), corner brackets gialli sulla copertina, EQ viola→lemon e dettagli meteo Open-Meteo (**umidità % e vento km/h**).
+  - **`Outrun Sunset`**: cielo viola scuro, sole synthwave a righe sfumato (giallo → arancio → fucsia `#FF2A85`), linea orizzonte ciano `#00F0FF`, griglia prospettica animata fucsia (preservando sempre lo sfondo personalizzato dell'utente in Ambient se impostato), orario gigante con glow ciano e barra glass in basso.
+  - **`Vapor Neon`**: sfondo radiale viola/magenta scuro, **copertina album a disco vinile circolare rotante** con foro centrale e anello neon fucsia luminoso in Modalità Musica, EQ ciano→fucsia, e orario pulito con linea neon fucsia + pillola meteo arrotondata in Ambient.
+- **Tab Ventole — Controllo Globale 1-Clic & Rinomina Manuale (`FansView`, `FanPresets` & `FanControllerService`)**:
+  - Aggiunta la barra **"Controllo Globale (Tutte le ventole)"** con 5 preset istantanei per tutti i canali insieme: **Silenziosa**, **Bilanciata**, **Performance**, **Full Speed (100%)** e **BIOS Auto** (ripristino immediato controllo BIOS), mantenendo la personalizzazione indipendente per ogni singola ventola.
+  - Aggiunta la **rinomina manuale** di ogni canale ventola (pulsante ✏️ *Rinomina* con conferma Invio/Salva e pulsante *Nome originale*), persistita in `config.json` (`Fans.CustomNames`).
+- **Traduzioni & Test**: aggiornati `Strings.it.xaml` e `Strings.en.xaml` (parità 100%) e portati gli unit test a **110/110** verdi.
+
+---
+
 ## [0.4.2] — 2026-12-17 *(Patch — Fix cambio colore ARGB, copertine Spotify SMTC & gestione tasto Home)*
 ### Correzioni & Miglioramenti
 - **Fix cambio colore LED ARGB (`ArgbView.xaml` & `OpenRgbService`)**:

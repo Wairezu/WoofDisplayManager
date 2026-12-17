@@ -18,6 +18,14 @@ public enum VisualStyle
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
+public enum MusicAmbientStyle
+{
+    CyberTerminal = 0,
+    OutrunSunset = 1,
+    VaporNeon = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DisplayRotation
 {
     Rotate0 = 0,
@@ -59,6 +67,7 @@ public sealed class DisplayConfig
 {
     public DisplayMode ManualMode { get; set; } = DisplayMode.GamingResources;
     public VisualStyle Style { get; set; } = VisualStyle.CleanModern;
+    public MusicAmbientStyle MusicAmbientStyle { get; set; } = MusicAmbientStyle.CyberTerminal;
     public string AccentColorHex { get; set; } = "#F4F738";
     public int BrightnessPercent { get; set; } = 100;
     public DisplayRotation Rotation { get; set; } = DisplayRotation.Rotate90;
@@ -102,6 +111,7 @@ public sealed class FanConfig
     public float EmergencyTemperatureC { get; set; } = 85f;
     public int PollIntervalMs { get; set; } = 1500;
     public List<FanCurveConfig> Curves { get; set; } = new();
+    public Dictionary<string, string> CustomNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class FanCurveConfig

@@ -115,7 +115,7 @@ public sealed class WeatherService : IDisposable
         {
             string lat = cfg.Latitude.ToString("0.####", CultureInfo.InvariantCulture);
             string lon = cfg.Longitude.ToString("0.####", CultureInfo.InvariantCulture);
-            string url = $"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day";
+            string url = $"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,is_day";
 
             using var resp = await _httpClient.GetAsync(url, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
@@ -128,6 +128,8 @@ public sealed class WeatherService : IDisposable
                 return;
 
             double tempC = current.TryGetProperty("temperature_2m", out var t) ? t.GetDouble() : 0;
+            int humidity = current.TryGetProperty("relative_humidity_2m", out var h) ? h.GetInt32() : 0;
+            double windKmh = current.TryGetProperty("wind_speed_10m", out var ws) ? ws.GetDouble() : 0;
             int wmoCode = current.TryGetProperty("weather_code", out var w) ? w.GetInt32() : 0;
             bool isDay = !current.TryGetProperty("is_day", out var d) || d.GetInt32() == 1;
 
@@ -138,7 +140,9 @@ public sealed class WeatherService : IDisposable
                 Description: DescribeWmoCode(wmoCode),
                 IsDay: isDay,
                 HasData: true,
-                LastUpdatedUtc: DateTime.UtcNow);
+                LastUpdatedUtc: DateTime.UtcNow,
+                HumidityPercent: Math.Clamp(humidity, 0, 100),
+                WindSpeedKmh: Math.Max(0, windKmh));
 
             Current = snapshot;
             SaveCache(snapshot);

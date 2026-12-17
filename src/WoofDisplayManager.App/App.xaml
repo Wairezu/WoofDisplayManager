@@ -28,6 +28,11 @@
             <SolidColorBrush x:Key="AppGraphGridBrush" Color="#3D9D4EDD" />
             <SolidColorBrush x:Key="AppGraphAreaBrush" Color="#2E9D4EDD" />
             <SolidColorBrush x:Key="AppGraphTooltipBgBrush" Color="#EE1C152B" />
+
+            <!-- Direct click-to-point on all Sliders across the entire application -->
+            <Style TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+                <Setter Property="IsMoveToPointEnabled" Value="True" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
