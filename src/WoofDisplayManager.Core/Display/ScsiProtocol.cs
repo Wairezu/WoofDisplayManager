@@ -122,8 +122,18 @@ public static class ScsiProtocol
             return new PollResult(true, response[0], DisplayWidth, DisplayHeight, false);
 
         byte fbl = response[0];
-        bool isBigEndian = fbl == Fbl320x240BigEndian;
+        bool isBigEndian = fbl is Fbl320x240BigEndian or 0x31; // FBL 51 ('3') or 49 ('1') use RGB565 Big-Endian
         return new PollResult(false, fbl, DisplayWidth, DisplayHeight, isBigEndian);
+    }
+
+    public static bool HasAnyNonZeroByte(ReadOnlySpan<byte> buffer)
+    {
+        for (int i = 0; i < buffer.Length; i++)
+        {
+            if (buffer[i] != 0)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>

@@ -10,6 +10,9 @@ namespace WoofDisplayManager.Core.Display;
 public static unsafe class NativeScsiInterop
 {
     public const uint IOCTL_SCSI_PASS_THROUGH_DIRECT = 0x0004D014;
+    public const uint IOCTL_STORAGE_MCN_CONTROL = 0x002D0944;
+
+    public const int ERROR_SEM_TIMEOUT = 121;
 
     public const byte SCSI_IOCTL_DATA_OUT = 0;
     public const byte SCSI_IOCTL_DATA_IN = 1;
@@ -55,7 +58,6 @@ public static unsafe class NativeScsiInterop
     public struct ScsiPassThroughDirectWithSense
     {
         public ScsiPassThroughDirect Sptd;
-        public uint Filler;
         public fixed byte SenseBuf[32];
     }
 
@@ -95,6 +97,18 @@ public static unsafe class NativeScsiInterop
         ref ScsiPassThroughDirectWithSense lpInBuffer,
         uint nInBufferSize,
         ref ScsiPassThroughDirectWithSense lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeviceIoControl(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        ref byte lpInBuffer,
+        uint nInBufferSize,
+        IntPtr lpOutBuffer,
         uint nOutBufferSize,
         out uint lpBytesReturned,
         IntPtr lpOverlapped);

@@ -14,13 +14,17 @@ namespace WoofDisplayManager.Core.Display;
 [SupportedOSPlatform("windows")]
 public sealed class ThermalrightScsiDisplay : IDisplayTransport
 {
-    private const uint ScsiTimeoutSeconds = 5;
+    private const uint FrameTimeoutSeconds = 5;
+    private const uint HandshakeTimeoutSeconds = 10;
     private const int MaxBootRetries = 5;
     private static readonly TimeSpan BootRetryDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan PostPollSettleDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan PostInitSettleDelay = TimeSpan.FromMilliseconds(100);
 
     private readonly object _ioLock = new();
     private readonly byte[] _controlBuffer = new byte[ScsiProtocol.PollBufferSize]; // Reused for Poll/Init/Clear
     private SafeFileHandle? _handle;
+    private SafeFileHandle? _mcnHandle; // Keeps Windows classpnp TEST UNIT READY media polling paused while connected
     private bool _disposed;
 
     public bool IsConnected => _handle is { IsInvalid: false, IsClosed: false }
@@ -48,7 +52,7 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
                 NativeScsiInterop.FILE_SHARE_READ | NativeScsiInterop.FILE_SHARE_WRITE,
                 IntPtr.Zero,
                 NativeScsiInterop.OPEN_EXISTING,
-                NativeScsiInterop.FILE_ATTRIBUTE_NORMAL,
+                0,
                 IntPtr.Zero);
 
             if (handle.IsInvalid)
@@ -61,23 +65,26 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
                     0,
                     false,
                     false,
-                    $"Impossibile aprire il dispositivo SCSI (Win32 error {err}). Eseguire come Amministratore.");
+                    $"Impossibile aprire {devicePath} (Win32 error {err}). Chiudi TRCC/USBLCD e avvia come Amministratore.");
                 return false;
             }
 
             lock (_ioLock)
             {
                 _handle = handle;
+                TryDisableWindowsMediaPollingUnlocked(devicePath);
             }
 
             // Step 1: Poll / Handshake (retry if display is still booting)
             PollResult pollResult = default;
+            int lastWin32Err = 0;
+            byte lastScsiStatus = 0;
 
             for (int attempt = 0; attempt < MaxBootRetries; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!TryPollOnce(out pollResult))
+                if (!TryPollOnce(out pollResult, out lastWin32Err, out lastScsiStatus))
                 {
                     Disconnect();
                     DeviceInfo = new DisplayDeviceInfo(
@@ -86,7 +93,7 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
                         0,
                         false,
                         false,
-                        "Handshake SCSI fallito sul dispositivo 0402:3922.");
+                        $"Handshake SCSI fallito (Win32={lastWin32Err}, SCSI=0x{lastScsiStatus:X2}). Chiudi eventuali TRCC/USBLCD in background.");
                     return false;
                 }
 
@@ -117,8 +124,12 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
                 return false;
             }
 
+            // On Windows, ALi 0402:3922 answers the poll short (WinError 121) and USBSTOR resets the pipe ~70ms later.
+            // Waiting 1s before Init prevents Init from being swallowed by the USB port reset (which leaves the LCD black).
+            await Task.Delay(PostPollSettleDelay, cancellationToken).ConfigureAwait(false);
+
             // Step 2: Init (once per connection, 0xE100 bytes of zeros)
-            if (!TrySendInit())
+            if (!TrySendInit(out lastWin32Err, out lastScsiStatus))
             {
                 Disconnect();
                 DeviceInfo = new DisplayDeviceInfo(
@@ -127,9 +138,11 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
                     pollResult.FblCode,
                     pollResult.IsBigEndian,
                     false,
-                    "Comando Init SCSI fallito.");
+                    $"Comando Init SCSI fallito (Win32={lastWin32Err}, SCSI=0x{lastScsiStatus:X2}).");
                 return false;
             }
+
+            await Task.Delay(PostInitSettleDelay, cancellationToken).ConfigureAwait(false);
 
             DeviceInfo = new DisplayDeviceInfo(
                 DisplayConnectionState.Connected,
@@ -161,7 +174,7 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
         }
     }
 
-    private bool TryPollOnce(out PollResult pollResult)
+    private bool TryPollOnce(out PollResult pollResult, out int win32Error, out byte scsiStatus)
     {
         pollResult = default;
         lock (_ioLock)
@@ -170,7 +183,25 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
             ScsiProtocol.BuildPollCdb(cdb);
             Array.Clear(_controlBuffer, 0, _controlBuffer.Length);
 
-            if (!ExecuteScsiTransfer(cdb, NativeScsiInterop.SCSI_IOCTL_DATA_IN, _controlBuffer, ScsiProtocol.PollBufferSize))
+            bool ok = ExecuteScsiTransfer(
+                cdb,
+                NativeScsiInterop.SCSI_IOCTL_DATA_IN,
+                _controlBuffer,
+                ScsiProtocol.PollBufferSize,
+                HandshakeTimeoutSeconds,
+                out win32Error,
+                out scsiStatus);
+
+            // Real-world Windows 10/11 quirk on ALi 0402:3922:
+            // The firmware responds short on the 0xE100 poll, causing DeviceIoControl to return
+            // ERROR_SEM_TIMEOUT (121) with ScsiStatus == 0 even though the response data (FBL byte)
+            // has already been written into _controlBuffer.
+            bool shortPollDelivered = !ok
+                && win32Error == NativeScsiInterop.ERROR_SEM_TIMEOUT
+                && scsiStatus == 0
+                && ScsiProtocol.HasAnyNonZeroByte(_controlBuffer);
+
+            if (!ok && !shortPollDelivered)
                 return false;
 
             pollResult = ScsiProtocol.ParsePollResponse(_controlBuffer);
@@ -178,14 +209,21 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
         }
     }
 
-    private bool TrySendInit()
+    private bool TrySendInit(out int win32Error, out byte scsiStatus)
     {
         lock (_ioLock)
         {
             Span<byte> cdb = stackalloc byte[ScsiProtocol.CdbLength];
             ScsiProtocol.BuildInitCdb(cdb);
             Array.Clear(_controlBuffer, 0, _controlBuffer.Length);
-            return ExecuteScsiTransfer(cdb, NativeScsiInterop.SCSI_IOCTL_DATA_OUT, _controlBuffer, ScsiProtocol.InitBufferSize);
+            return ExecuteScsiTransfer(
+                cdb,
+                NativeScsiInterop.SCSI_IOCTL_DATA_OUT,
+                _controlBuffer,
+                ScsiProtocol.InitBufferSize,
+                HandshakeTimeoutSeconds,
+                out win32Error,
+                out scsiStatus);
         }
     }
 
@@ -209,10 +247,18 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
                     int offset = ScsiProtocol.GetChunkOffset(chunk);
                     int size = ScsiProtocol.GetChunkSize(chunk);
 
-                    if (!ExecuteScsiTransferPointer(cdb, NativeScsiInterop.SCSI_IOCTL_DATA_OUT, framePtr + offset, size))
+                    if (!ExecuteScsiTransferPointer(
+                            cdb,
+                            NativeScsiInterop.SCSI_IOCTL_DATA_OUT,
+                            framePtr + offset,
+                            size,
+                            FrameTimeoutSeconds,
+                            out int win32Err,
+                            out byte scsiStatus))
                     {
                         DisconnectUnlocked();
-                        DeviceInfo = DisplayDeviceInfo.Disconnected("Connessione persa durante invio frame. Riconnessione...");
+                        DeviceInfo = DisplayDeviceInfo.Disconnected(
+                            $"Connessione persa su chunk {chunk} (Win32={win32Err}, SCSI=0x{scsiStatus:X2}). Riconnessione...");
                         return false;
                     }
                 }
@@ -233,7 +279,14 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
             ScsiProtocol.BuildClearCdb(cdb);
             Array.Clear(_controlBuffer, 0, _controlBuffer.Length);
 
-            return ExecuteScsiTransfer(cdb, NativeScsiInterop.SCSI_IOCTL_DATA_OUT, _controlBuffer, ScsiProtocol.ClearBufferSize);
+            return ExecuteScsiTransfer(
+                cdb,
+                NativeScsiInterop.SCSI_IOCTL_DATA_OUT,
+                _controlBuffer,
+                ScsiProtocol.ClearBufferSize,
+                FrameTimeoutSeconds,
+                out _,
+                out _);
         }
     }
 
@@ -247,6 +300,12 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
 
     private void DisconnectUnlocked()
     {
+        if (_mcnHandle is not null)
+        {
+            try { _mcnHandle.Dispose(); } catch { /* ignore */ }
+            _mcnHandle = null;
+        }
+
         if (_handle is not null)
         {
             try
@@ -262,19 +321,83 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
         }
     }
 
-    private unsafe bool ExecuteScsiTransfer(ReadOnlySpan<byte> cdb, byte dataIn, byte[] buffer, int length)
+    /// <summary>
+    /// Temporarily pauses Windows classpnp periodic TEST UNIT READY media checks on the USB LCD drive
+    /// so random USB pipe stalls do not cause the screen to blink. Automatically undone when handle closes.
+    /// </summary>
+    private void TryDisableWindowsMediaPollingUnlocked(string devicePath)
+    {
+        try
+        {
+            var mcn = NativeScsiInterop.CreateFileW(
+                devicePath,
+                0,
+                NativeScsiInterop.FILE_SHARE_READ | NativeScsiInterop.FILE_SHARE_WRITE,
+                IntPtr.Zero,
+                NativeScsiInterop.OPEN_EXISTING,
+                0,
+                IntPtr.Zero);
+
+            if (mcn.IsInvalid)
+            {
+                mcn.Dispose();
+                return;
+            }
+
+            byte prevent = 1;
+            if (NativeScsiInterop.DeviceIoControl(
+                    mcn,
+                    NativeScsiInterop.IOCTL_STORAGE_MCN_CONTROL,
+                    ref prevent,
+                    1,
+                    IntPtr.Zero,
+                    0,
+                    out _,
+                    IntPtr.Zero))
+            {
+                _mcnHandle = mcn;
+            }
+            else
+            {
+                mcn.Dispose();
+            }
+        }
+        catch
+        {
+            // Non-fatal; device still works with Windows default polling
+        }
+    }
+
+    private unsafe bool ExecuteScsiTransfer(
+        ReadOnlySpan<byte> cdb,
+        byte dataIn,
+        byte[] buffer,
+        int length,
+        uint timeoutSeconds,
+        out int win32Error,
+        out byte scsiStatus)
     {
         lock (_ioLock)
         {
             fixed (byte* ptr = buffer)
             {
-                return ExecuteScsiTransferPointer(cdb, dataIn, ptr, length);
+                return ExecuteScsiTransferPointer(cdb, dataIn, ptr, length, timeoutSeconds, out win32Error, out scsiStatus);
             }
         }
     }
 
-    private unsafe bool ExecuteScsiTransferPointer(ReadOnlySpan<byte> cdb, byte dataIn, byte* dataPointer, int length)
+    private unsafe bool ExecuteScsiTransferPointer(
+        ReadOnlySpan<byte> cdb,
+        byte dataIn,
+        byte* dataPointer,
+        int length,
+        uint timeoutSeconds,
+        out int win32Error,
+        out byte scsiStatus)
     {
+        win32Error = 0;
+        scsiStatus = 0;
+
         if (_handle is null || _handle.IsInvalid || _handle.IsClosed)
             return false;
 
@@ -284,7 +407,7 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
         sptdwb.Sptd.SenseInfoLength = 32;
         sptdwb.Sptd.DataIn = dataIn;
         sptdwb.Sptd.DataTransferLength = (uint)length;
-        sptdwb.Sptd.TimeOutValue = ScsiTimeoutSeconds;
+        sptdwb.Sptd.TimeOutValue = timeoutSeconds;
         sptdwb.Sptd.DataBuffer = (IntPtr)dataPointer;
         sptdwb.Sptd.SenseInfoOffset = (uint)Marshal.OffsetOf<NativeScsiInterop.ScsiPassThroughDirectWithSense>(
             nameof(NativeScsiInterop.ScsiPassThroughDirectWithSense.SenseBuf));
@@ -305,7 +428,14 @@ public sealed class ThermalrightScsiDisplay : IDisplayTransport
             out _,
             IntPtr.Zero);
 
-        return ok && sptdwb.Sptd.ScsiStatus == 0;
+        scsiStatus = sptdwb.Sptd.ScsiStatus;
+        if (!ok)
+        {
+            win32Error = Marshal.GetLastWin32Error();
+            return false;
+        }
+
+        return scsiStatus == 0;
     }
 
     /// <summary>

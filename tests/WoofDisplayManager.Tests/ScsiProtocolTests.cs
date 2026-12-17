@@ -82,6 +82,7 @@ public sealed class ScsiProtocolTests
     }
 
     [Theory]
+    [InlineData(0x31, true)]
     [InlineData(0x32, false)]
     [InlineData(0x33, true)]
     public void ParsePollResponse_DetectsFblAndEndianness(byte fbl, bool expectedBigEndian)
@@ -95,6 +96,16 @@ public sealed class ScsiProtocolTests
         Assert.Equal(expectedBigEndian, result.IsBigEndian);
         Assert.Equal(320, result.Width);
         Assert.Equal(240, result.Height);
+    }
+
+    [Fact]
+    public void HasAnyNonZeroByte_DetectsShortPollPayload()
+    {
+        byte[] empty = new byte[64];
+        Assert.False(ScsiProtocol.HasAnyNonZeroByte(empty));
+
+        empty[0] = 0x32;
+        Assert.True(ScsiProtocol.HasAnyNonZeroByte(empty));
     }
 
     [Fact]
@@ -145,5 +156,7 @@ public sealed class ScsiProtocolTests
             nameof(NativeScsiInterop.ScsiPassThroughDirect.DataBuffer)));
         Assert.Equal(IntPtr.Size == 8 ? 36 : 28, (int)Marshal.OffsetOf<NativeScsiInterop.ScsiPassThroughDirect>(
             nameof(NativeScsiInterop.ScsiPassThroughDirect.Cdb)));
+        Assert.Equal(expectedSize, (int)Marshal.OffsetOf<NativeScsiInterop.ScsiPassThroughDirectWithSense>(
+            nameof(NativeScsiInterop.ScsiPassThroughDirectWithSense.SenseBuf)));
     }
 }
