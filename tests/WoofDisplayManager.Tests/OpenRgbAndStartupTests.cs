@@ -137,8 +137,145 @@ public sealed class OpenRgbAndStartupTests
         byte[] pkt = new byte[256];
         int len = OpenRgbSdkClient.BuildUpdateModePacket(pkt, deviceIndex: 0, dev.DirectModeIndex, dev.DirectModeRawBytes);
         Assert.Equal(OpenRgbSdkClient.HeaderSize + 8 + dev.DirectModeRawBytes.Length, len);
+        Assert.Equal(1101u, OpenRgbSdkClient.PacketUpdateMode);
+        Assert.Equal(1100u, OpenRgbSdkClient.PacketSetCustomMode);
         Assert.Equal(OpenRgbSdkClient.PacketUpdateMode, BinaryPrimitives.ReadUInt32LittleEndian(pkt.AsSpan(8, 4)));
         Assert.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(pkt.AsSpan(20, 4)));
+    }
+
+    [Theory]
+    [InlineData(3u)]
+    [InlineData(4u)]
+    [InlineData(5u)]
+    public void OpenRgbSdkClient_ParsesMultiZone120LedMotherboard_AndBuildsSetCustomMode1100AndUpdateLeds1050(uint protoVersion)
+    {
+        // Synthetic ASUS TUF GAMING X670E-PLUS with 3 ARGB header zones × 40 LEDs = 120 LEDs
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true);
+
+        void WriteStr(string s)
+        {
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(s + "\0");
+            bw.Write((ushort)bytes.Length);
+            bw.Write(bytes);
+        }
+
+        void WriteMode(string name, uint value)
+        {
+            WriteStr(name);
+            bw.Write(value);
+            bw.Write(0x1Fu);
+            bw.Write(0u);
+            bw.Write(100u);
+            if (protoVersion >= 3)
+            {
+                bw.Write(0u);   // brightness_min
+                bw.Write(100u); // brightness_max
+            }
+            bw.Write(0u);
+            bw.Write(0u);
+            bw.Write(50u);
+            if (protoVersion >= 3)
+                bw.Write(100u); // brightness
+            bw.Write(0u);
+            bw.Write(1u);
+            bw.Write((ushort)0);
+        }
+
+        void WriteZone(string name, uint ledCount, bool includeMatrix)
+        {
+            WriteStr(name);
+            bw.Write(1u); // ZONE_TYPE_LINEAR
+            bw.Write(0u);
+            bw.Write(120u);
+            bw.Write(ledCount);
+            if (includeMatrix)
+            {
+                // 2x2 matrix = 8 (h,w) + 4*4 = 24 bytes
+                bw.Write((ushort)24);
+                bw.Write(2u);
+                bw.Write(2u);
+                bw.Write(0u); bw.Write(1u); bw.Write(2u); bw.Write(3u);
+            }
+            else
+            {
+                bw.Write((ushort)0);
+            }
+
+            if (protoVersion >= 4)
+            {
+                bw.Write((ushort)1); // 1 segment
+                WriteStr($"{name} Seg 1");
+                bw.Write(1u);
+                bw.Write(0u);
+                bw.Write(ledCount);
+            }
+
+            if (protoVersion >= 5)
+            {
+                bw.Write(0u); // zone_flags
+            }
+        }
+
+        bw.Write(0u); // data_size placeholder
+        bw.Write(0u); // Motherboard
+        WriteStr("ASUS TUF GAMING X670E-PLUS");
+        WriteStr("ASUS");
+        WriteStr("ASUS Aura USB Device");
+        WriteStr("AULA3-6K75-0207");
+        WriteStr("987654321");
+        WriteStr("HID");
+        bw.Write((ushort)2);
+        bw.Write(0u); // active = Rainbow
+        WriteMode("Rainbow", 1);
+        WriteMode("Direct", 0);
+
+        bw.Write((ushort)3); // 3 ARGB zones × 40 LEDs = 120 LEDs
+        WriteZone("Aura Addressable 1", 40, includeMatrix: false);
+        WriteZone("Aura Addressable 2", 40, includeMatrix: true);
+        WriteZone("Aura Addressable 3", 40, includeMatrix: false);
+
+        bw.Write((ushort)120); // num_leds = 120
+        for (int i = 0; i < 120; i++)
+        {
+            WriteStr($"LED {i}");
+            bw.Write((uint)i);
+        }
+        bw.Write((ushort)120); // num_colors
+        for (int i = 0; i < 120; i++)
+            bw.Write(0u);
+        bw.Flush();
+
+        byte[] payload = ms.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0, 4), (uint)payload.Length);
+
+        var dev = OpenRgbSdkClient.ParseControllerData(deviceIndex: 0, payload, protoVersion);
+        Assert.NotNull(dev);
+        Assert.Equal("[#0] ASUS TUF GAMING X670E-PLUS", dev.IndexedDisplayName);
+        Assert.Equal(120, dev.LedCount);
+        Assert.Equal(3, dev.ZoneCount);
+        Assert.Equal(1, dev.DirectModeIndex);
+        Assert.Equal("Rainbow", dev.ActiveModeName);
+        Assert.False(dev.IsDirectModeActive);
+
+        // Verify NET_PACKET_ID_RGBCONTROLLER_SETCUSTOMMODE (1100) with empty payload (16 bytes)
+        byte[] customPkt = new byte[32];
+        int customLen = OpenRgbSdkClient.BuildSetCustomModePacket(customPkt, deviceIndex: 0);
+        Assert.Equal(16, customLen);
+        Assert.Equal(1100u, BinaryPrimitives.ReadUInt32LittleEndian(customPkt.AsSpan(8, 4)));
+        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(customPkt.AsSpan(12, 4)));
+
+        // Verify NET_PACKET_ID_RGBCONTROLLER_UPDATELEDS (1050) for all 120 LEDs
+        var colors = new Rgb24[120];
+        Array.Fill(colors, new Rgb24(0xF4, 0xF7, 0x38));
+        byte[] ledPkt = new byte[1024];
+        int ledLen = OpenRgbSdkClient.BuildUpdateLedsPacket(ledPkt, deviceIndex: 0, colors);
+        Assert.Equal(16 + 4 + 2 + 120 * 4, ledLen);
+        Assert.Equal(1050u, BinaryPrimitives.ReadUInt32LittleEndian(ledPkt.AsSpan(8, 4)));
+        Assert.Equal((ushort)120, BinaryPrimitives.ReadUInt16LittleEndian(ledPkt.AsSpan(20, 2)));
+        Assert.Equal(0xF4, ledPkt[22]);
+        Assert.Equal(0xF7, ledPkt[23]);
+        Assert.Equal(0x38, ledPkt[24]);
     }
 
     [Fact]

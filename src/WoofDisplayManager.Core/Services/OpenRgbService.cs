@@ -226,55 +226,77 @@ public sealed class OpenRgbService : IDisposable
                     _forceUpdate = false;
                     lastStaticSignature = staticSig;
 
-                    foreach (var dev in Devices)
+                    // Snapshot device list so iterating 0..Count-1 is immune to collection swaps during EnsureDirectModeAsync
+                    var deviceSnapshot = Devices;
+                    for (int i = 0; i < deviceSnapshot.Count; i++)
                     {
+                        var dev = deviceSnapshot[i];
                         if (dev.LedCount <= 0 || dev.DeviceIndex == _testingDeviceIndex)
                             continue;
 
-                        ArgbEffectMode devEffect = cfg.GlobalEffect;
-                        string devHex = cfg.StaticColorHex;
-
-                        if (!cfg.GlobalSync && cfg.DeviceOverrides.TryGetValue(dev.Name, out var ov))
+                        try
                         {
-                            if (!ov.Enabled)
-                                devEffect = ArgbEffectMode.Off;
-                            else
+                            ArgbEffectMode devEffect = cfg.GlobalEffect;
+                            string devHex = cfg.StaticColorHex;
+
+                            if (!cfg.GlobalSync && cfg.DeviceOverrides.TryGetValue(dev.Name, out var ov))
                             {
-                                devEffect = ov.Effect;
-                                devHex = ov.StaticColorHex;
+                                if (!ov.Enabled)
+                                    devEffect = ArgbEffectMode.Off;
+                                else
+                                {
+                                    devEffect = ov.Effect;
+                                    devHex = ov.StaticColorHex;
+                                }
+                            }
+
+                            if (!dev.IsDirectModeActive)
+                            {
+                                var switched = await _client.EnsureDirectModeAsync(dev, ct).ConfigureAwait(false);
+                                ReplaceDeviceInfo(switched);
+                            }
+
+                            if (!_deviceLedBuffers.TryGetValue(dev.DeviceIndex, out var buf) || buf.Length != dev.LedCount)
+                            {
+                                buf = new Rgb24[dev.LedCount];
+                                _deviceLedBuffers[dev.DeviceIndex] = buf;
+                            }
+
+                            _effectEngine.FillDeviceLedBuffer(
+                                buf,
+                                devEffect,
+                                devHex,
+                                cfg.BrightnessPercent,
+                                cfg.EffectSpeed,
+                                tempC,
+                                cfg.TempColdC,
+                                cfg.TempWarmC,
+                                cfg.TempHotC,
+                                media.DominantColorHex,
+                                nowSec,
+                                deltaSec);
+
+                            if (!await _client.UpdateDeviceLedsAsync(dev.DeviceIndex, buf, ct).ConfigureAwait(false))
+                            {
+                                if (!_client.IsConnected)
+                                {
+                                    UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
+                                    break;
+                                }
                             }
                         }
-
-                        if (!dev.IsDirectModeActive && dev.DirectModeIndex >= 0)
+                        catch (OperationCanceledException)
                         {
-                            var switched = await _client.EnsureDirectModeAsync(dev, ct).ConfigureAwait(false);
-                            ReplaceDeviceInfo(switched);
+                            throw;
                         }
-
-                        if (!_deviceLedBuffers.TryGetValue(dev.DeviceIndex, out var buf) || buf.Length != dev.LedCount)
+                        catch
                         {
-                            buf = new Rgb24[dev.LedCount];
-                            _deviceLedBuffers[dev.DeviceIndex] = buf;
-                        }
-
-                        _effectEngine.FillDeviceLedBuffer(
-                            buf,
-                            devEffect,
-                            devHex,
-                            cfg.BrightnessPercent,
-                            cfg.EffectSpeed,
-                            tempC,
-                            cfg.TempColdC,
-                            cfg.TempWarmC,
-                            cfg.TempHotC,
-                            media.DominantColorHex,
-                            nowSec,
-                            deltaSec);
-
-                        if (!await _client.UpdateDeviceLedsAsync(dev.DeviceIndex, buf, ct).ConfigureAwait(false))
-                        {
-                            UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
-                            break;
+                            // Isolate per-controller failure so remaining devices still receive UpdateLeds
+                            if (!_client.IsConnected)
+                            {
+                                UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
+                                break;
+                            }
                         }
                     }
                 }

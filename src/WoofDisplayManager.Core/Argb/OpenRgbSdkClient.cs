@@ -56,18 +56,23 @@ public sealed record OpenRgbDeviceInfo(
     int DirectModeIndex,
     int ActiveModeIndex = -1,
     string ActiveModeName = "Unknown",
-    byte[]? DirectModeRawBytes = null
+    byte[]? DirectModeRawBytes = null,
+    int ZoneCount = 0
 )
 {
     public bool IsDirectModeActive =>
         (DirectModeIndex >= 0 && ActiveModeIndex == DirectModeIndex)
         || ActiveModeName.Equals("Direct", StringComparison.OrdinalIgnoreCase);
+
+    public string IndexedDisplayName => $"[#{DeviceIndex}] {Name}";
 }
 
 /// <summary>
-/// Lightweight, zero-dependency OpenRGB SDK binary TCP client (Protocol v3/v2/v1, default 127.0.0.1:6742).
-/// Automatically negotiates SDK protocol version and switches devices into "Direct" mode via UpdateMode (1100)
-/// or SetCustomMode (1101) so ASUS X670E and DDR5 RAM controllers accept live UpdateLeds packets reliably.
+/// Lightweight, zero-dependency OpenRGB SDK binary TCP client (explicitly negotiates Protocol v3,
+/// with parser support for v0..v5, default 127.0.0.1:6742).
+/// Automatically activates Direct mode via NET_PACKET_ID_RGBCONTROLLER_SETCUSTOMMODE (1100, empty payload)
+/// and NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE (1101) so ASUS Aura X670E and DDR5 RAM controllers
+/// reliably accept NET_PACKET_ID_RGBCONTROLLER_UPDATELEDS (1050).
 /// </summary>
 public sealed class OpenRgbSdkClient : IDisposable
 {
@@ -76,9 +81,11 @@ public sealed class OpenRgbSdkClient : IDisposable
     public const uint PacketRequestControllerData = 1;
     public const uint PacketRequestProtocolVersion = 40;
     public const uint PacketSetClientName = 50;
+    public const uint PacketDeviceListUpdated = 100;
     public const uint PacketUpdateLeds = 1050;
-    public const uint PacketUpdateMode = 1100;
-    public const uint PacketSetCustomMode = 1101;
+    public const uint PacketSetCustomMode = 1100;
+    public const uint PacketUpdateMode = 1101;
+    public const uint PacketSaveMode = 1102;
     public const uint SupportedProtocolVersion = 3;
 
     private readonly SemaphoreSlim _ioLock = new(1, 1);
@@ -100,6 +107,18 @@ public sealed class OpenRgbSdkClient : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(header[4..8], deviceIndex);
         BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], packetId);
         BinaryPrimitives.WriteUInt32LittleEndian(header[12..16], payloadSize);
+    }
+
+    /// <summary>
+    /// Builds a binary NET_PACKET_ID_RGBCONTROLLER_SETCUSTOMMODE (1100) packet with empty payload (16 bytes total).
+    /// </summary>
+    public static int BuildSetCustomModePacket(Span<byte> packetBuffer, uint deviceIndex)
+    {
+        if (packetBuffer.Length < HeaderSize)
+            throw new ArgumentException("Packet buffer too small for SetCustomMode header.", nameof(packetBuffer));
+
+        WriteHeader(packetBuffer[..HeaderSize], deviceIndex, PacketSetCustomMode, payloadSize: 0);
+        return HeaderSize;
     }
 
     public static int BuildUpdateLedsPacket(Span<byte> packetBuffer, uint deviceIndex, ReadOnlySpan<Rgb24> colors)
@@ -128,7 +147,7 @@ public sealed class OpenRgbSdkClient : IDisposable
     }
 
     /// <summary>
-    /// Builds a binary NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE (1100) packet using the exact
+    /// Builds a binary NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE (1101) packet using the exact
     /// serialized mode payload captured from RequestControllerData for the negotiated protocol version.
     /// </summary>
     public static int BuildUpdateModePacket(
@@ -166,11 +185,11 @@ public sealed class OpenRgbSdkClient : IDisposable
             _tcpClient = client;
             _stream = client.GetStream();
 
-            // 1. Negotiate protocol version (OpenRGB SDK v3 compatible with OpenRGB 0.7..1.0+)
+            // 1. Explicitly negotiate protocol v3 (supported by all OpenRGB 0.7..1.0+ servers without v4/v5 complexity)
             byte[] verPayload = new byte[4];
             BinaryPrimitives.WriteUInt32LittleEndian(verPayload, SupportedProtocolVersion);
             await SendPacketUnlockedAsync(0, PacketRequestProtocolVersion, verPayload, ct).ConfigureAwait(false);
-            var (_, _, verResp) = await ReadPacketUnlockedAsync(ct).ConfigureAwait(false);
+            var (_, _, verResp) = await ReadExpectedPacketUnlockedAsync(PacketRequestProtocolVersion, ct).ConfigureAwait(false);
             uint serverVer = verResp.Length >= 4 ? BinaryPrimitives.ReadUInt32LittleEndian(verResp) : 0;
             _negotiatedVersion = Math.Min(serverVer, SupportedProtocolVersion);
 
@@ -180,7 +199,7 @@ public sealed class OpenRgbSdkClient : IDisposable
 
             // 3. Query controller count
             await SendPacketUnlockedAsync(0, PacketRequestControllerCount, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
-            var (_, _, countResp) = await ReadPacketUnlockedAsync(ct).ConfigureAwait(false);
+            var (_, _, countResp) = await ReadExpectedPacketUnlockedAsync(PacketRequestControllerCount, ct).ConfigureAwait(false);
             uint count = countResp.Length >= 4 ? BinaryPrimitives.ReadUInt32LittleEndian(countResp) : 0;
 
             var devices = new List<OpenRgbDeviceInfo>((int)Math.Min(count, 64));
@@ -195,7 +214,7 @@ public sealed class OpenRgbSdkClient : IDisposable
                     _negotiatedVersion >= 1 ? protoArg : ReadOnlyMemory<byte>.Empty,
                     ct).ConfigureAwait(false);
 
-                var (_, _, data) = await ReadPacketUnlockedAsync(ct).ConfigureAwait(false);
+                var (_, _, data) = await ReadExpectedPacketUnlockedAsync(PacketRequestControllerData, ct).ConfigureAwait(false);
                 var parsed = ParseControllerData((int)i, data, _negotiatedVersion);
                 if (parsed is not null)
                 {
@@ -242,37 +261,30 @@ public sealed class OpenRgbSdkClient : IDisposable
 
     private async Task<OpenRgbDeviceInfo> ActivateDirectModeUnlockedAsync(OpenRgbDeviceInfo dev, CancellationToken ct)
     {
-        if (_stream is null)
+        if (_stream is null || dev.IsDirectModeActive)
             return dev;
 
-        // If device exposes a "Direct" mode and it is not currently active, switch explicitly via UpdateMode (1100)
-        if (dev.DirectModeIndex >= 0)
+        // 1. Always send standard NET_PACKET_ID_RGBCONTROLLER_SETCUSTOMMODE (1100, empty payload)
+        //    This is OpenRGB's canonical call to switch controllers (including ASUS Aura X670E) into Direct mode.
+        int customLen = BuildSetCustomModePacket(_sendBuffer, (uint)dev.DeviceIndex);
+        await _stream.WriteAsync(_sendBuffer.AsMemory(0, customLen), ct).ConfigureAwait(false);
+
+        // 2. If the controller explicitly exposes a "Direct" mode entry, also send NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE (1101)
+        //    with the exact mode payload for the negotiated protocol version as reinforcement.
+        if (dev.DirectModeIndex >= 0 && dev.DirectModeRawBytes is { Length: > 0 })
         {
-            if (!dev.IsDirectModeActive)
-            {
-                if (dev.DirectModeRawBytes is { Length: > 0 })
-                {
-                    int needed = HeaderSize + 8 + dev.DirectModeRawBytes.Length;
-                    if (_sendBuffer.Length < needed)
-                        _sendBuffer = new byte[needed];
+            int needed = HeaderSize + 8 + dev.DirectModeRawBytes.Length;
+            if (_sendBuffer.Length < needed)
+                _sendBuffer = new byte[needed];
 
-                    int len = BuildUpdateModePacket(_sendBuffer, (uint)dev.DeviceIndex, dev.DirectModeIndex, dev.DirectModeRawBytes);
-                    await _stream.WriteAsync(_sendBuffer.AsMemory(0, len), ct).ConfigureAwait(false);
-                }
-                else
-                {
-                    await SendPacketUnlockedAsync((uint)dev.DeviceIndex, PacketSetCustomMode, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
-                }
-
-                return dev with { ActiveModeIndex = dev.DirectModeIndex, ActiveModeName = "Direct" };
-            }
-
-            return dev;
+            int updateLen = BuildUpdateModePacket(_sendBuffer, (uint)dev.DeviceIndex, dev.DirectModeIndex, dev.DirectModeRawBytes);
+            await _stream.WriteAsync(_sendBuffer.AsMemory(0, updateLen), ct).ConfigureAwait(false);
+            return dev with { ActiveModeIndex = dev.DirectModeIndex, ActiveModeName = "Direct" };
         }
 
-        // Fallback for controllers without an explicit "Direct" mode name: request SetCustomMode (1101)
-        await SendPacketUnlockedAsync((uint)dev.DeviceIndex, PacketSetCustomMode, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
-        return dev;
+        return dev.DirectModeIndex >= 0
+            ? dev with { ActiveModeIndex = dev.DirectModeIndex, ActiveModeName = "Direct" }
+            : dev with { ActiveModeName = "Direct (Custom)" };
     }
 
     public async Task<bool> UpdateDeviceLedsAsync(int deviceIndex, ReadOnlyMemory<Rgb24> colors, CancellationToken ct = default)
@@ -334,6 +346,19 @@ public sealed class OpenRgbSdkClient : IDisposable
             payload.Span.CopyTo(_sendBuffer.AsSpan(HeaderSize, payload.Length));
 
         await _stream.WriteAsync(_sendBuffer.AsMemory(0, total), ct).ConfigureAwait(false);
+    }
+
+    private async Task<(uint DevIdx, uint PacketId, byte[] Payload)> ReadExpectedPacketUnlockedAsync(uint expectedPacketId, CancellationToken ct)
+    {
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            var pkt = await ReadPacketUnlockedAsync(ct).ConfigureAwait(false);
+            if (pkt.PacketId == PacketDeviceListUpdated && expectedPacketId != PacketDeviceListUpdated)
+                continue; // Skip asynchronous device-list-updated notifications during handshake
+            return pkt;
+        }
+
+        throw new IOException($"Did not receive expected OpenRGB packet {expectedPacketId}.");
     }
 
     private async Task<(uint DevIdx, uint PacketId, byte[] Payload)> ReadPacketUnlockedAsync(CancellationToken ct)
@@ -431,18 +456,42 @@ public sealed class OpenRgbSdkClient : IDisposable
             }
 
             ushort numZones = ReadU16(data, ref pos);
+            int totalZoneLeds = 0;
             for (int z = 0; z < numZones; z++)
             {
                 _ = ReadLenString(data, ref pos); // zone name
-                _ = ReadU32(data, ref pos); // zone type
-                _ = ReadU32(data, ref pos); // leds_min
-                _ = ReadU32(data, ref pos); // leds_max
-                _ = ReadU32(data, ref pos); // leds_count
+                _ = ReadU32(data, ref pos);       // zone type
+                _ = ReadU32(data, ref pos);       // leds_min
+                _ = ReadU32(data, ref pos);       // leds_max
+                uint zoneLeds = ReadU32(data, ref pos); // leds_count
+                totalZoneLeds += (int)zoneLeds;
+
                 ushort matrixLen = ReadU16(data, ref pos);
                 pos += matrixLen;
+
+                // Protocol v4+: zone segments
+                if (protoVersion >= 4)
+                {
+                    ushort numSegments = ReadU16(data, ref pos);
+                    for (int s = 0; s < numSegments; s++)
+                    {
+                        _ = ReadLenString(data, ref pos); // segment name
+                        _ = ReadU32(data, ref pos);       // segment type
+                        _ = ReadU32(data, ref pos);       // start_idx
+                        _ = ReadU32(data, ref pos);       // leds_count
+                    }
+                }
+
+                // Protocol v5+: zone_flags
+                if (protoVersion >= 5)
+                {
+                    _ = ReadU32(data, ref pos); // zone_flags
+                }
             }
 
             ushort numLeds = ReadU16(data, ref pos);
+            int effectiveLedCount = numLeds > 0 ? numLeds : totalZoneLeds;
+
             string typeName = devType switch
             {
                 0 => "Motherboard",
@@ -461,15 +510,16 @@ public sealed class OpenRgbSdkClient : IDisposable
                 deviceIndex,
                 string.IsNullOrWhiteSpace(name) ? $"Device #{deviceIndex}" : name,
                 typeName,
-                numLeds,
+                effectiveLedCount,
                 directModeIdx,
                 activeModeIdx,
                 activeModeName,
-                directModeRaw);
+                directModeRaw,
+                numZones);
         }
         catch
         {
-            return new OpenRgbDeviceInfo(deviceIndex, $"OpenRGB Device #{deviceIndex}", "ARGB", 1, -1, -1, "Unknown", null);
+            return new OpenRgbDeviceInfo(deviceIndex, $"OpenRGB Device #{deviceIndex}", "ARGB", 1, -1, -1, "Unknown", null, 0);
         }
     }
 

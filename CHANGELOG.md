@@ -8,6 +8,15 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.4.1] — 2026-12-17 *(Patch — Fix OpenRGB Direct mode su ASUS X670E & dispositivi multi-zona)*
+### Correzioni Critiche
+- **Fix ID pacchetti OpenRGB SDK (`SetCustomMode = 1100` vs `UpdateMode = 1101`)**: corretti i due ID pacchetto che risultavano invertiti in `OpenRgbSdkClient`, impedendo ai controller rimasti in `Rainbow` (come la scheda madre `ASUS TUF GAMING X670E-PLUS`) di passare in modalità `Direct`.
+- **Attivazione `Direct` affidabile**: invio standard di `NET_PACKET_ID_RGBCONTROLLER_SETCUSTOMMODE (1100)` con payload vuoto seguito da `NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE (1101)` (protocollo negoziato esplicitamente a v3), con filtro dei pacchetti asincroni `DEVICE_LIST_UPDATED (100)` durante l'handshake.
+- **Parser multi-zona & isolamento errori per dispositivo**: aggiunto supporto completo alle zone/segmenti/flag v3–v5 (`ZoneCount` e fallback somma LED di zona), e `try/catch` indipendente per ciascun controller nel loop `UpdateLeds (1050)` di `OpenRgbService` così un errore su un dispositivo non blocca mai gli altri.
+- **Diagnostica visiva nella tab LED ARGB**: ogni controller ora mostra `[#Index] Nome — N LED — M Zone — Modalità attiva` per verificare a colpo d'occhio i 120+ LED e lo stato `Direct`.
+
+---
+
 ## [0.4.0] — 2026-12-17 *(Modifica principale — Nuovo System HUD 320×240, Fix RAM, Auto-Switch 3 Priorità & OpenRGB Pro)*
 ### Nuove Funzionalità & Correzioni
 - **Nuovo System HUD edge-to-edge 320×240 (Modalità 1 — Gaming & Risorse)**:
