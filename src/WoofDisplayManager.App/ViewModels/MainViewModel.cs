@@ -1,0 +1,399 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WoofDisplayManager.Core.Display;
+using WoofDisplayManager.Core.Models;
+using WoofDisplayManager.Core.Services;
+
+namespace WoofDisplayManager.App.ViewModels;
+
+public sealed partial class MainViewModel : ObservableObject
+{
+    private readonly ConfigService _configService;
+    private readonly DisplayService _displayService;
+    private readonly HardwareMonitorService _hardwareService;
+    private readonly FpsMonitorService _fpsService;
+    private readonly MediaSmtcService _mediaService;
+    private readonly WeatherService _weatherService;
+    private readonly Dispatcher _dispatcher;
+
+    private readonly Func<Task> _exitAppAsync;
+    private readonly WriteableBitmap _previewBitmap;
+    private readonly Int32Rect _fullRect = new(0, 0, ScsiProtocol.DisplayWidth, ScsiProtocol.DisplayHeight);
+    private readonly byte[] _uiStagingBuffer = new byte[ScsiProtocol.DisplayWidth * ScsiProtocol.DisplayHeight * 4];
+    private readonly object _previewCopyLock = new();
+    private volatile bool _previewUpdatePending;
+    private bool _isLoadingConfig;
+
+    public WriteableBitmap PreviewImage => _previewBitmap;
+    public FansViewModel Fans { get; }
+    public ArgbViewModel Argb { get; }
+
+    [ObservableProperty] private int _selectedSectionIndex;
+    [ObservableProperty] private string _connectionStatusText = "Ricerca dispositivo 0402:3922...";
+    [ObservableProperty] private bool _isDisplayConnected;
+    [ObservableProperty] private bool _isMockMode;
+    [ObservableProperty] private DisplayMode _selectedManualMode;
+    [ObservableProperty] private DisplayMode _activeDisplayMode;
+    [ObservableProperty] private VisualStyle _selectedVisualStyle;
+    [ObservableProperty] private string _accentColorHex = "#00D4FF";
+    [ObservableProperty] private int _brightnessPercent = 100;
+    [ObservableProperty] private DisplayRotation _selectedRotation = DisplayRotation.Rotate0;
+    [ObservableProperty] private bool _invertRgb565ByteOrder;
+    [ObservableProperty] private int _gifFps = 15;
+    [ObservableProperty] private bool _showRamInGb = true;
+    [ObservableProperty] private bool _enableRtssFpsFallback = true;
+    [ObservableProperty] private string _gamingBackgroundPath = string.Empty;
+    [ObservableProperty] private string _ambientBackgroundPath = string.Empty;
+    [ObservableProperty] private int _backgroundOverlayOpacity = 45;
+
+    // Auto-Switch
+    [ObservableProperty] private bool _autoSwitchEnabled = true;
+    [ObservableProperty] private bool _switchToGamingWhenGameActive = true;
+    [ObservableProperty] private bool _switchToMusicWhenPlaying = true;
+    [ObservableProperty] private DisplayMode _autoSwitchFallbackMode = DisplayMode.AmbientWeather;
+
+    // Weather
+    [ObservableProperty] private string _weatherCityQuery = string.Empty;
+    [ObservableProperty] private string _weatherCurrentSummary = "Caricamento meteo...";
+    [ObservableProperty] private GeoCityResult? _selectedGeoCity;
+    public ObservableCollection<GeoCityResult> CitySearchResults { get; } = new();
+
+    // Live Telemetry Summary in UI
+    [ObservableProperty] private string _liveTelemetrySummary = "CPU --°C | GPU --°C | RAM -- | FPS --";
+
+    // General & Diagnostics
+    [ObservableProperty] private bool _minimizeToTrayOnClose = true;
+    [ObservableProperty] private bool _clearDisplayOnExit = true;
+    [ObservableProperty] private bool _clearDisplayOnSleep = true;
+    [ObservableProperty] private bool _startWithWindows;
+    [ObservableProperty] private bool _startMinimizedToTray = true;
+    [ObservableProperty] private string _configFilePath = string.Empty;
+    [ObservableProperty] private string _startupStatusMessage = "Task Scheduler non configurato.";
+    [ObservableProperty] private string _diagnosticsSummary = "RAM: -- MB • LCD: -- FPS";
+
+    public DisplayMode[] AvailableModes { get; } = Enum.GetValues<DisplayMode>();
+    public VisualStyle[] AvailableStyles { get; } = Enum.GetValues<VisualStyle>();
+    public DisplayRotation[] AvailableRotations { get; } = Enum.GetValues<DisplayRotation>();
+
+    public string[] PresetAccentColors { get; } =
+    [
+        "#00D4FF", "#7C3AED", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#3B82F6", "#F8FAFC"
+    ];
+
+    public MainViewModel(
+        ConfigService configService,
+        DisplayService displayService,
+        HardwareMonitorService hardwareService,
+        FpsMonitorService fpsService,
+        MediaSmtcService mediaService,
+        WeatherService weatherService,
+        FanControllerService fanControllerService,
+        OpenRgbService openRgbService,
+        Func<Task> exitAppAsync,
+        Dispatcher dispatcher)
+    {
+        _configService = configService;
+        _displayService = displayService;
+        _hardwareService = hardwareService;
+        _fpsService = fpsService;
+        _mediaService = mediaService;
+        _weatherService = weatherService;
+        _exitAppAsync = exitAppAsync;
+        _dispatcher = dispatcher;
+
+        Fans = new FansViewModel(configService, fanControllerService, dispatcher);
+        Argb = new ArgbViewModel(configService, openRgbService, dispatcher);
+
+        _previewBitmap = new WriteableBitmap(
+            ScsiProtocol.DisplayWidth,
+            ScsiProtocol.DisplayHeight,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            null);
+
+        LoadFromConfig(_configService.Current);
+
+        _displayService.DeviceInfoChanged += OnDeviceInfoChanged;
+        _displayService.ActiveModeChanged += OnActiveModeChanged;
+        _displayService.PreviewFrameReady += OnPreviewFrameReady;
+        _hardwareService.SnapshotUpdated += OnHardwareSnapshotUpdated;
+        _weatherService.WeatherUpdated += OnWeatherUpdated;
+
+        OnDeviceInfoChanged(this, _displayService.DeviceInfo);
+        OnWeatherUpdated(this, _weatherService.Current);
+    }
+
+    private void LoadFromConfig(AppConfig cfg)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            ConfigFilePath = _configService.ConfigFilePath;
+            IsMockMode = cfg.Display.UseMockDisplay;
+            SelectedManualMode = cfg.Display.ManualMode;
+            ActiveDisplayMode = cfg.Display.ManualMode;
+            SelectedVisualStyle = cfg.Display.Style;
+            AccentColorHex = cfg.Display.AccentColorHex;
+            BrightnessPercent = cfg.Display.BrightnessPercent;
+            SelectedRotation = cfg.Display.Rotation;
+            InvertRgb565ByteOrder = cfg.Display.InvertRgb565ByteOrder;
+            GifFps = cfg.Display.GifFps;
+            ShowRamInGb = cfg.Display.ShowRamInGb;
+            EnableRtssFpsFallback = cfg.Display.EnableRtssFpsFallback;
+            GamingBackgroundPath = cfg.Display.GamingBackgroundPath ?? string.Empty;
+            AmbientBackgroundPath = cfg.Display.AmbientBackgroundPath ?? string.Empty;
+            BackgroundOverlayOpacity = cfg.Display.BackgroundOverlayOpacity;
+
+            AutoSwitchEnabled = cfg.AutoSwitch.Enabled;
+            SwitchToGamingWhenGameActive = cfg.AutoSwitch.SwitchToGamingWhenGameActive;
+            SwitchToMusicWhenPlaying = cfg.AutoSwitch.SwitchToMusicWhenPlaying;
+            AutoSwitchFallbackMode = cfg.AutoSwitch.FallbackMode;
+
+            WeatherCityQuery = cfg.Weather.CityName;
+
+            MinimizeToTrayOnClose = cfg.General.MinimizeToTrayOnClose;
+            ClearDisplayOnExit = cfg.General.ClearDisplayOnExit;
+            ClearDisplayOnSleep = cfg.General.ClearDisplayOnSleep;
+            StartWithWindows = cfg.General.StartWithWindows;
+            StartMinimizedToTray = cfg.General.StartMinimizedToTray;
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
+    private void OnHardwareSnapshotUpdated(object? sender, HardwareSnapshot hw)
+    {
+        if (!_displayService.IsPreviewActive)
+            return;
+
+        var fps = _fpsService.Current;
+        string fpsStr = fps.IsGameActive ? $"{fps.CurrentFps} ({fps.Source})" : "--";
+        string text = $"CPU {hw.CpuTempC:0}°C ({hw.CpuLoadPercent:0}%)  •  GPU {hw.GpuTempC:0}°C ({hw.GpuLoadPercent:0}%)  •  RAM {hw.RamUsedGb:0.0}/{hw.RamTotalGb:0} GB  •  FPS {fpsStr}";
+        double workingSetMb = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0);
+        string diag = $"Memoria processo: {workingSetMb:0.0} MB  •  Aggiornamento LCD: {_displayService.CurrentFps:0.0} FPS";
+
+        _dispatcher.BeginInvoke(() =>
+        {
+            LiveTelemetrySummary = text;
+            DiagnosticsSummary = diag;
+        }, DispatcherPriority.Background);
+    }
+
+    private void OnWeatherUpdated(object? sender, WeatherSnapshot w)
+    {
+        string summary = w.HasData
+            ? $"{w.CityName}: {w.TemperatureC:0.0}°C — {w.Description}"
+            : $"{w.CityName}: in attesa di aggiornamento Open-Meteo...";
+        _dispatcher.BeginInvoke(() => WeatherCurrentSummary = summary, DispatcherPriority.Background);
+    }
+
+    private void OnDeviceInfoChanged(object? sender, DisplayDeviceInfo info)
+    {
+        _dispatcher.BeginInvoke(() =>
+        {
+            ConnectionStatusText = info.StatusMessage;
+            IsDisplayConnected = info.State is DisplayConnectionState.Connected or DisplayConnectionState.MockConnected;
+        }, DispatcherPriority.Background);
+    }
+
+    private void OnActiveModeChanged(object? sender, DisplayMode mode)
+    {
+        _dispatcher.BeginInvoke(() => ActiveDisplayMode = mode, DispatcherPriority.Background);
+    }
+
+    private void OnPreviewFrameReady(byte[] bgraBuffer, int width, int height)
+    {
+        lock (_previewCopyLock)
+        {
+            Buffer.BlockCopy(bgraBuffer, 0, _uiStagingBuffer, 0, _uiStagingBuffer.Length);
+        }
+
+        if (_previewUpdatePending)
+            return;
+
+        _previewUpdatePending = true;
+        _dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                lock (_previewCopyLock)
+                {
+                    _previewBitmap.WritePixels(_fullRect, _uiStagingBuffer, ScsiProtocol.DisplayWidth * 4, 0);
+                }
+            }
+            finally
+            {
+                _previewUpdatePending = false;
+            }
+        }, DispatcherPriority.Render);
+    }
+
+    private void UpdateConfig(Action<AppConfig> mutator)
+    {
+        if (_isLoadingConfig)
+            return;
+        _configService.Update(mutator);
+    }
+
+    partial void OnIsMockModeChanged(bool value) => UpdateConfig(c => c.Display.UseMockDisplay = value);
+    partial void OnSelectedManualModeChanged(DisplayMode value) => UpdateConfig(c => c.Display.ManualMode = value);
+    partial void OnSelectedVisualStyleChanged(VisualStyle value) => UpdateConfig(c => c.Display.Style = value);
+    partial void OnAccentColorHexChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            UpdateConfig(c => c.Display.AccentColorHex = value.Trim());
+    }
+    partial void OnBrightnessPercentChanged(int value) => UpdateConfig(c => c.Display.BrightnessPercent = value);
+    partial void OnSelectedRotationChanged(DisplayRotation value) => UpdateConfig(c => c.Display.Rotation = value);
+    partial void OnInvertRgb565ByteOrderChanged(bool value) => UpdateConfig(c => c.Display.InvertRgb565ByteOrder = value);
+    partial void OnGifFpsChanged(int value) => UpdateConfig(c => c.Display.GifFps = value);
+    partial void OnShowRamInGbChanged(bool value) => UpdateConfig(c => c.Display.ShowRamInGb = value);
+    partial void OnEnableRtssFpsFallbackChanged(bool value) => UpdateConfig(c => c.Display.EnableRtssFpsFallback = value);
+    partial void OnBackgroundOverlayOpacityChanged(int value) => UpdateConfig(c => c.Display.BackgroundOverlayOpacity = value);
+
+    partial void OnAutoSwitchEnabledChanged(bool value) => UpdateConfig(c => c.AutoSwitch.Enabled = value);
+    partial void OnSwitchToGamingWhenGameActiveChanged(bool value) => UpdateConfig(c => c.AutoSwitch.SwitchToGamingWhenGameActive = value);
+    partial void OnSwitchToMusicWhenPlayingChanged(bool value) => UpdateConfig(c => c.AutoSwitch.SwitchToMusicWhenPlaying = value);
+    partial void OnAutoSwitchFallbackModeChanged(DisplayMode value) => UpdateConfig(c => c.AutoSwitch.FallbackMode = value);
+
+    partial void OnMinimizeToTrayOnCloseChanged(bool value) => UpdateConfig(c => c.General.MinimizeToTrayOnClose = value);
+    partial void OnClearDisplayOnExitChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnExit = value);
+    partial void OnClearDisplayOnSleepChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnSleep = value);
+    partial void OnStartMinimizedToTrayChanged(bool value) => UpdateConfig(c => c.General.StartMinimizedToTray = value);
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (_isLoadingConfig)
+            return;
+
+        UpdateConfig(c => c.General.StartWithWindows = value);
+        var (ok, msg) = StartupTaskService.SetStartupEnabled(value, startMinimized: StartMinimizedToTray);
+        StartupStatusMessage = msg;
+        if (!ok && value)
+        {
+            // Keep message visible so user sees why Task Scheduler failed (e.g. non-admin)
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExitAppAsync()
+    {
+        await _exitAppAsync();
+    }
+
+    partial void OnSelectedGeoCityChanged(GeoCityResult? value)
+    {
+        if (value is null)
+            return;
+
+        UpdateConfig(c =>
+        {
+            c.Weather.CityName = value.Name;
+            c.Weather.Latitude = value.Latitude;
+            c.Weather.Longitude = value.Longitude;
+        });
+        _weatherService.RequestRefresh();
+    }
+
+    [RelayCommand]
+    private void SelectSection(string sectionIndex)
+    {
+        if (int.TryParse(sectionIndex, out int idx))
+            SelectedSectionIndex = idx;
+    }
+
+    [RelayCommand]
+    private void SetAccentColor(string hex)
+    {
+        if (!string.IsNullOrWhiteSpace(hex))
+            AccentColorHex = hex;
+    }
+
+    [RelayCommand]
+    private void SetQuickMode(string modeName)
+    {
+        if (modeName == "Auto")
+        {
+            AutoSwitchEnabled = true;
+            return;
+        }
+
+        if (Enum.TryParse<DisplayMode>(modeName, out var mode))
+        {
+            AutoSwitchEnabled = false;
+            SelectedManualMode = mode;
+        }
+    }
+
+    [RelayCommand]
+    private void RotateDisplayNext()
+    {
+        SelectedRotation = SelectedRotation switch
+        {
+            DisplayRotation.Rotate0 => DisplayRotation.Rotate90,
+            DisplayRotation.Rotate90 => DisplayRotation.Rotate180,
+            DisplayRotation.Rotate180 => DisplayRotation.Rotate270,
+            _ => DisplayRotation.Rotate0
+        };
+    }
+
+    [RelayCommand]
+    private void BrowseBackground(string target)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Seleziona sfondo immagine o GIF animata",
+            Filter = "Immagini e GIF (*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp|Tutti i file (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        if (target == "Gaming")
+        {
+            GamingBackgroundPath = dialog.FileName;
+            UpdateConfig(c => c.Display.GamingBackgroundPath = dialog.FileName);
+        }
+        else
+        {
+            AmbientBackgroundPath = dialog.FileName;
+            UpdateConfig(c => c.Display.AmbientBackgroundPath = dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void ClearBackground(string target)
+    {
+        if (target == "Gaming")
+        {
+            GamingBackgroundPath = string.Empty;
+            UpdateConfig(c => c.Display.GamingBackgroundPath = null);
+        }
+        else
+        {
+            AmbientBackgroundPath = string.Empty;
+            UpdateConfig(c => c.Display.AmbientBackgroundPath = null);
+        }
+    }
+
+    [RelayCommand]
+    private async Task SearchCityAsync()
+    {
+        var results = await _weatherService.SearchCitiesAsync(WeatherCityQuery);
+        CitySearchResults.Clear();
+        foreach (var r in results)
+            CitySearchResults.Add(r);
+
+        if (CitySearchResults.Count > 0)
+            SelectedGeoCity = CitySearchResults[0];
+    }
+}

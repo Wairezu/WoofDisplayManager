@@ -1,0 +1,201 @@
+<UserControl x:Class="WoofDisplayManager.App.Views.FansView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:WoofDisplayManager.App.Controls">
+    <Grid DataContext="{Binding Fans}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox Content="Abilita controllo PWM"
+                          IsChecked="{Binding GlobalFanControlEnabled}"
+                          Margin="0,0,14,0" />
+                <ui:Button Content="Ripristina BIOS"
+                           Icon="{ui:SymbolIcon Shield24}"
+                           Appearance="Caution"
+                           Command="{Binding RestoreBiosDefaultsCommand}" />
+            </StackPanel>
+
+            <StackPanel>
+                <TextBlock Text="Curve Ventole PWM — ASUS TUF GAMING X670E-PLUS"
+                           FontSize="22"
+                           FontWeight="SemiBold"
+                           Foreground="White" />
+                <TextBlock Text="{Binding StatusBanner}"
+                           FontSize="12"
+                           Foreground="{StaticResource AppAccentBrush}"
+                           Margin="0,4,0,0" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Global Fail-Safe Bar -->
+        <Border Grid.Row="1"
+                Background="{StaticResource AppCardBrush}"
+                BorderBrush="{StaticResource AppBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="14,10"
+                Margin="0,0,0,14">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right"
+                           Text="{Binding EmergencyTemperatureC, StringFormat={}{0:0}°C → 100% PWM}"
+                           FontWeight="SemiBold"
+                           Foreground="#F87171"
+                           VerticalAlignment="Center"
+                           Margin="12,0,0,0" />
+                <TextBlock Text="Soglia emergenza Fail-Safe:"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource AppMutedTextBrush}"
+                           Margin="0,0,12,0" />
+                <Slider Minimum="70" Maximum="95"
+                        Value="{Binding EmergencyTemperatureC}"
+                        TickFrequency="1"
+                        IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- Main Split: Channels List + Interactive Curve Editor -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Detected PWM Channels -->
+            <Border Grid.Column="0"
+                    Background="{StaticResource AppCardBrush}"
+                    BorderBrush="{StaticResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="10">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="Canali PWM Rilevati"
+                               FontWeight="SemiBold"
+                               Foreground="White"
+                               Margin="4,2,4,10" />
+                    <ListBox ItemsSource="{Binding Channels}"
+                             SelectedItem="{Binding SelectedChannel}"
+                             Background="Transparent"
+                             BorderThickness="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#131823"
+                                        BorderBrush="#273244"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="12.5"
+                                                   Foreground="White"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <DockPanel Margin="0,4,0,0">
+                                            <TextBlock Text="{Binding CurrentRpm, StringFormat={}{0:0} RPM}"
+                                                       FontSize="11.5"
+                                                       Foreground="{StaticResource AppAccentBrush}" />
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Text="{Binding CurrentPwmPercent, StringFormat={}{0:0}% PWM}"
+                                                       FontSize="11.5"
+                                                       Foreground="{StaticResource AppMutedTextBrush}" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Interactive Curve Editor & Per-Fan Settings -->
+            <Border Grid.Column="2"
+                    Background="{StaticResource AppCardBrush}"
+                    BorderBrush="{StaticResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Per-Fan Top Bar -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <ui:Button Content="Silenziosa" Command="{Binding ApplySilentPresetCommand}" Margin="0,0,6,0" />
+                            <ui:Button Content="Bilanciata" Command="{Binding ApplyBalancedPresetCommand}" Margin="0,0,6,0" />
+                            <ui:Button Content="Performance" Command="{Binding ApplyPerformancePresetCommand}" />
+                        </StackPanel>
+                        <CheckBox Content="Attiva curva per questo canale"
+                                  IsChecked="{Binding SelectedCurveEnabled}"
+                                  VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <!-- Interactive Graph -->
+                    <controls:FanCurveEditorControl x:Name="CurveEditor"
+                                                    Grid.Row="1"
+                                                    MinHeight="230"
+                                                    Points="{Binding SelectedCurvePoints}"
+                                                    CurrentTemperature="{Binding LiveSourceTempC}"
+                                                    CurrentPwm="{Binding LiveCurrentPwm}"
+                                                    EmergencyTemperature="{Binding EmergencyTemperatureC}"
+                                                    CurveModified="OnCurveModified" />
+
+                    <!-- Bottom Controls: Sensor, Hysteresis, Smoothing -->
+                    <Grid Grid.Row="2" Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Sensore sorgente"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource AppMutedTextBrush}"
+                                       Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding AvailableSensorSources}"
+                                      SelectedItem="{Binding SelectedSensorSource}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Isteresi" FontSize="11.5" Foreground="{StaticResource AppMutedTextBrush}" />
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="{Binding SelectedHysteresisC, StringFormat={}{0:0.0}°C}"
+                                           FontSize="11.5" Foreground="White" />
+                            </DockPanel>
+                            <Slider Minimum="0" Maximum="8" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                    Value="{Binding SelectedHysteresisC}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4">
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Smoothing (reattività)" FontSize="11.5" Foreground="{StaticResource AppMutedTextBrush}" />
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="{Binding SelectedSmoothingFactor, StringFormat={}{0:0.00}}"
+                                           FontSize="11.5" Foreground="White" />
+                            </DockPanel>
+                            <Slider Minimum="0.1" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                    Value="{Binding SelectedSmoothingFactor}" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,167 @@
+using System.Text.Json.Serialization;
+
+namespace WoofDisplayManager.Core.Models;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum DisplayMode
+{
+    GamingResources = 0,
+    MusicNowPlaying = 1,
+    AmbientWeather = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum VisualStyle
+{
+    CleanModern = 0,
+    GamingCyberpunk = 1
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum DisplayRotation
+{
+    Rotate0 = 0,
+    Rotate90 = 90,
+    Rotate180 = 180,
+    Rotate270 = 270
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum FanSensorSource
+{
+    Cpu = 0,
+    Gpu = 1,
+    MaxCpuGpu = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ArgbEffectMode
+{
+    Off = 0,
+    Static = 1,
+    Breathing = 2,
+    Rainbow = 3,
+    TemperatureReactive = 4,
+    MusicSync = 5
+}
+
+public sealed class AppConfig
+{
+    public DisplayConfig Display { get; set; } = new();
+    public AutoSwitchConfig AutoSwitch { get; set; } = new();
+    public WeatherConfig Weather { get; set; } = new();
+    public FanConfig Fans { get; set; } = new();
+    public ArgbConfig Argb { get; set; } = new();
+    public GeneralConfig General { get; set; } = new();
+}
+
+public sealed class DisplayConfig
+{
+    public DisplayMode ManualMode { get; set; } = DisplayMode.GamingResources;
+    public VisualStyle Style { get; set; } = VisualStyle.CleanModern;
+    public string AccentColorHex { get; set; } = "#00D4FF";
+    public int BrightnessPercent { get; set; } = 100;
+    public DisplayRotation Rotation { get; set; } = DisplayRotation.Rotate0;
+    public bool InvertRgb565ByteOrder { get; set; } = false;
+    public bool UseMockDisplay { get; set; } = false;
+    public int GifFps { get; set; } = 15;
+    public bool ShowRamInGb { get; set; } = true;
+    public bool EnableRtssFpsFallback { get; set; } = true;
+    public string? GamingBackgroundPath { get; set; }
+    public string? AmbientBackgroundPath { get; set; }
+    public string GamingBackgroundColorHex { get; set; } = "#0D1117";
+    public string AmbientBackgroundColorHex { get; set; } = "#0A0E17";
+    public int BackgroundOverlayOpacity { get; set; } = 45;
+}
+
+public sealed class AutoSwitchConfig
+{
+    public bool Enabled { get; set; } = true;
+    public bool SwitchToGamingWhenGameActive { get; set; } = true;
+    public bool SwitchToMusicWhenPlaying { get; set; } = true;
+    public DisplayMode FallbackMode { get; set; } = DisplayMode.AmbientWeather;
+    public int PriorityGaming { get; set; } = 1;
+    public int PriorityMusic { get; set; } = 2;
+    public int GameIdleGraceSeconds { get; set; } = 5;
+}
+
+public sealed class WeatherConfig
+{
+    public string CityName { get; set; } = "Rome";
+    public double Latitude { get; set; } = 41.9028;
+    public double Longitude { get; set; } = 12.4964;
+    public int RefreshIntervalMinutes { get; set; } = 20;
+    public bool UseFahrenheit { get; set; } = false;
+}
+
+public sealed class FanConfig
+{
+    public bool Enabled { get; set; } = false;
+    public float EmergencyTemperatureC { get; set; } = 85f;
+    public int PollIntervalMs { get; set; } = 1500;
+    public List<FanCurveConfig> Curves { get; set; } = new();
+}
+
+public sealed class FanCurveConfig
+{
+    public string ControlIdentifier { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public bool Enabled { get; set; } = false;
+    public FanSensorSource SensorSource { get; set; } = FanSensorSource.Cpu;
+    public float HysteresisC { get; set; } = 2.0f;
+    public float SmoothingFactor { get; set; } = 0.35f;
+    public List<FanCurvePoint> Points { get; set; } = new()
+    {
+        new FanCurvePoint(30f, 30f),
+        new FanCurvePoint(50f, 45f),
+        new FanCurvePoint(70f, 70f),
+        new FanCurvePoint(82f, 100f)
+    };
+}
+
+public sealed class FanCurvePoint
+{
+    public FanCurvePoint() { }
+
+    public FanCurvePoint(float temperatureC, float speedPercent)
+    {
+        TemperatureC = temperatureC;
+        SpeedPercent = speedPercent;
+    }
+
+    public float TemperatureC { get; set; }
+    public float SpeedPercent { get; set; }
+}
+
+public sealed class ArgbConfig
+{
+    public bool Enabled { get; set; } = false;
+    public string Host { get; set; } = "127.0.0.1";
+    public int Port { get; set; } = 6742;
+    public bool GlobalSync { get; set; } = true;
+    public ArgbEffectMode GlobalEffect { get; set; } = ArgbEffectMode.Static;
+    public string StaticColorHex { get; set; } = "#00D4FF";
+    public int EffectSpeed { get; set; } = 50;
+    public int BrightnessPercent { get; set; } = 100;
+    public FanSensorSource TempReactiveSource { get; set; } = FanSensorSource.Cpu;
+    public float TempColdC { get; set; } = 35f;
+    public float TempWarmC { get; set; } = 60f;
+    public float TempHotC { get; set; } = 80f;
+    public Dictionary<string, ArgbDeviceOverride> DeviceOverrides { get; set; } = new();
+}
+
+public sealed class ArgbDeviceOverride
+{
+    public bool Enabled { get; set; } = true;
+    public ArgbEffectMode Effect { get; set; } = ArgbEffectMode.Static;
+    public string StaticColorHex { get; set; } = "#00D4FF";
+}
+
+public sealed class GeneralConfig
+{
+    public bool StartWithWindows { get; set; } = false;
+    public bool StartMinimizedToTray { get; set; } = true;
+    public bool MinimizeToTrayOnClose { get; set; } = true;
+    public bool ClearDisplayOnExit { get; set; } = true;
+    public bool ClearDisplayOnSleep { get; set; } = true;
+}

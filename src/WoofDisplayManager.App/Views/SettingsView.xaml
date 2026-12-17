@@ -1,0 +1,82 @@
+<UserControl x:Class="WoofDisplayManager.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,16">
+            <TextBlock Text="Impostazioni Generali"
+                       FontSize="22"
+                       FontWeight="SemiBold"
+                       Foreground="White" />
+            <TextBlock Text="Comportamento System Tray, avvio automatico elevato, risparmio energetico e diagnostica."
+                       FontSize="12"
+                       Foreground="{StaticResource AppMutedTextBrush}"
+                       Margin="0,4,0,18" />
+
+            <Border Background="{StaticResource AppCardBrush}"
+                    BorderBrush="{StaticResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Sistema &amp; Avvio Automatico"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="White"
+                               Margin="0,0,0,12" />
+
+                    <CheckBox Content="Riduci nella System Tray alla chiusura (X) e metti in pausa anteprima UI"
+                              IsChecked="{Binding MinimizeToTrayOnClose}"
+                              Margin="0,0,0,10" />
+                    <CheckBox Content="Avvia con Windows (ridotto a icona tramite Task Scheduler con privilegi elevati — senza popup UAC)"
+                              IsChecked="{Binding StartWithWindows}"
+                              Margin="0,0,0,6" />
+                    <TextBlock Text="{Binding StartupStatusMessage}"
+                               FontSize="11.5"
+                               Foreground="{StaticResource AppAccentBrush}"
+                               Margin="24,0,0,12" />
+
+                    <CheckBox Content="Pulisci il display LCD alla chiusura dell'applicazione"
+                              IsChecked="{Binding ClearDisplayOnExit}"
+                              Margin="0,0,0,10" />
+                    <CheckBox Content="Pulisci il display LCD alla sospensione (Sleep) del PC"
+                              IsChecked="{Binding ClearDisplayOnSleep}"
+                              Margin="0,0,0,14" />
+
+                    <TextBlock Text="Percorso file configurazione JSON:"
+                               FontSize="12"
+                               Foreground="{StaticResource AppMutedTextBrush}" />
+                    <TextBox Text="{Binding ConfigFilePath, Mode=OneWay}"
+                             IsReadOnly="True"
+                             Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="{StaticResource AppCardBrush}"
+                    BorderBrush="{StaticResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18">
+                <DockPanel>
+                    <ui:Button DockPanel.Dock="Right"
+                               Content="Esci completamente"
+                               Icon="{ui:SymbolIcon Power24}"
+                               Appearance="Danger"
+                               Command="{Binding ExitAppCommand}"
+                               VerticalAlignment="Center" />
+                    <StackPanel>
+                        <TextBlock Text="Diagnostica Risorse &amp; Arresto Pulito"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="White" />
+                        <TextBlock Text="{Binding DiagnosticsSummary}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource AppMutedTextBrush}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

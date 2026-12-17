@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>WoofDisplayManager.App</RootNamespace>
+    <AssemblyName>WoofDisplayManager</AssemblyName>
+    <Version>1.0.0</Version>
+    <Authors>WoofDisplayManager Contributors</Authors>
+    <Description>Lightweight Windows controller for Thermalright Frozen Warframe 360 LCD, hardware monitoring, PWM fan curves, and OpenRGB ARGB sync.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
+    <PackageReference Include="WPF-UI" Version="4.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WoofDisplayManager.Core\WoofDisplayManager.Core.csproj" />
+  </ItemGroup>
+
+</Project>
