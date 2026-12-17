@@ -20,6 +20,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly FpsMonitorService _fpsService;
     private readonly MediaSmtcService _mediaService;
     private readonly WeatherService _weatherService;
+    private readonly UpdateService _updateService;
     private readonly Dispatcher _dispatcher;
 
     private readonly Func<Task> _exitAppAsync;
@@ -29,16 +30,18 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly object _previewCopyLock = new();
     private volatile bool _previewUpdatePending;
     private bool _isLoadingConfig;
+    private string? _pendingUpdateDownloadUrl;
 
     public WriteableBitmap PreviewImage => _previewBitmap;
     public FansViewModel Fans { get; }
     public ArgbViewModel Argb { get; }
-    public string AppVersionDisplay { get; } = GetAppVersionString();
+    public string AppVersionRaw { get; } = GetAppVersionRaw();
+    public string AppVersionDisplay { get; } = $"WoofDisplayManager v{GetAppVersionRaw()}";
 
-    private static string GetAppVersionString()
+    private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"WoofDisplayManager v{ver.Major}.{ver.Minor}.{ver.Build}" : "WoofDisplayManager";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.0";
     }
 
     [ObservableProperty] private int _selectedSectionIndex;
@@ -80,9 +83,19 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _clearDisplayOnSleep = true;
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _startMinimizedToTray = true;
+    [ObservableProperty] private bool _autoCheckUpdates = true;
     [ObservableProperty] private string _configFilePath = string.Empty;
     [ObservableProperty] private string _startupStatusMessage = "Task Scheduler non configurato.";
     [ObservableProperty] private string _diagnosticsSummary = "RAM: -- MB • LCD: -- FPS";
+
+    // Auto-Updater state
+    [ObservableProperty] private bool _isUpdateAvailable;
+    [ObservableProperty] private bool _isCheckingUpdates;
+    [ObservableProperty] private bool _isDownloadingUpdate;
+    [ObservableProperty] private double _updateDownloadProgress;
+    [ObservableProperty] private string _updateStatusText = "Pronto per verificare aggiornamenti su GitHub Releases.";
+    [ObservableProperty] private string _updateReleaseNotes = string.Empty;
+    [ObservableProperty] private string _updateBannerText = string.Empty;
 
     public DisplayMode[] AvailableModes { get; } = Enum.GetValues<DisplayMode>();
     public VisualStyle[] AvailableStyles { get; } = Enum.GetValues<VisualStyle>();
@@ -102,6 +115,7 @@ public sealed partial class MainViewModel : ObservableObject
         WeatherService weatherService,
         FanControllerService fanControllerService,
         OpenRgbService openRgbService,
+        UpdateService updateService,
         Func<Task> exitAppAsync,
         Dispatcher dispatcher)
     {
@@ -111,6 +125,7 @@ public sealed partial class MainViewModel : ObservableObject
         _fpsService = fpsService;
         _mediaService = mediaService;
         _weatherService = weatherService;
+        _updateService = updateService;
         _exitAppAsync = exitAppAsync;
         _dispatcher = dispatcher;
 
@@ -170,6 +185,7 @@ public sealed partial class MainViewModel : ObservableObject
             ClearDisplayOnSleep = cfg.General.ClearDisplayOnSleep;
             StartWithWindows = cfg.General.StartWithWindows;
             StartMinimizedToTray = cfg.General.StartMinimizedToTray;
+            AutoCheckUpdates = cfg.General.AutoCheckUpdates;
         }
         finally
         {
@@ -291,10 +307,71 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    partial void OnAutoCheckUpdatesChanged(bool value) => UpdateConfig(c => c.General.AutoCheckUpdates = value);
+
     [RelayCommand]
     private async Task ExitAppAsync()
     {
         await _exitAppAsync();
+    }
+
+    [RelayCommand]
+    public async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingUpdates || IsDownloadingUpdate)
+            return;
+
+        IsCheckingUpdates = true;
+        UpdateStatusText = "Controllo aggiornamenti su GitHub in corso...";
+
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync(AppVersionRaw);
+            _pendingUpdateDownloadUrl = result.DownloadUrl;
+            IsUpdateAvailable = result.IsUpdateAvailable;
+            UpdateStatusText = result.StatusMessage;
+            UpdateReleaseNotes = result.ReleaseNotes;
+            UpdateBannerText = result.IsUpdateAvailable
+                ? $"Nuova versione v{result.LatestVersion} disponibile!"
+                : string.Empty;
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (IsDownloadingUpdate || string.IsNullOrWhiteSpace(_pendingUpdateDownloadUrl))
+            return;
+
+        IsDownloadingUpdate = true;
+        UpdateDownloadProgress = 0;
+        UpdateStatusText = "Download aggiornamento in corso...";
+
+        try
+        {
+            var progress = new Progress<double>(pct =>
+            {
+                UpdateDownloadProgress = pct;
+                UpdateStatusText = $"Download aggiornamento: {pct:0}%";
+            });
+
+            var (ok, message) = await _updateService.DownloadAndLaunchUpdateAsync(_pendingUpdateDownloadUrl, progress);
+            UpdateStatusText = message;
+
+            if (ok)
+            {
+                // Clean exit restores BIOS fan defaults & clears LCD before updater script swaps files and relaunches
+                await _exitAppAsync();
+            }
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
+        }
     }
 
     partial void OnSelectedGeoCityChanged(GeoCityResult? value)

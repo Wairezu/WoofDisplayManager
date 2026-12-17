@@ -164,4 +164,5 @@ public sealed class GeneralConfig
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool ClearDisplayOnExit { get; set; } = true;
     public bool ClearDisplayOnSleep { get; set; } = true;
+    public bool AutoCheckUpdates { get; set; } = true;
 }

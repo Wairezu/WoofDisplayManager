@@ -81,6 +81,11 @@ WoofDisplayManager.exe --minimized
 Tutte le impostazioni vengono salvate atomicamente in:
 `%AppData%\WoofDisplayManager\config.json`
 
+### Aggiornamenti Automatici (Auto-Updater)
+Dalla **v0.2.0** in poi non serve più ricompilare manualmente:
+- Scarica lo `.zip` pronto (`WoofDisplayManager-win-x64.zip`) dalla sezione **Releases** di GitHub (generato automaticamente da GitHub Actions ad ogni tag `v*`).
+- Quando esce una nuova versione, WoofDisplayManager mostra un banner **"Aggiorna ora"** (e la scheda *Aggiornamenti Automatici* in *Impostazioni*) che scarica, applica l'aggiornamento e riavvia l'app preservando tutte le impostazioni in `%AppData%\WoofDisplayManager\config.json`.
+
 ### Storico Versioni & Patch Notes
 Consulta [CHANGELOG.md](CHANGELOG.md) per lo storico completo delle modifiche principali (`0.X.0`) e delle patch secondarie (`0.X.Y`).
 

@@ -8,6 +8,14 @@ Tutte le modifiche rilevanti di **WoofDisplayManager** sono tracciate in questo 
 
 ---
 
+## [0.2.0] — 2026-12-17 *(Modifica principale — Auto-Updater & GitHub Releases)*
+### Nuove Funzionalità
+- **Auto-Updater integrato (`UpdateService`)**: controlla le release ufficiali su GitHub (`releases/latest`) all'avvio (disattivabile) o manualmente da *Impostazioni*, scarica automaticamente `WoofDisplayManager-win-x64.zip` con barra di avanzamento, chiude l'app in modo pulito (ripristinando il BIOS ventole e pulendo il display LCD), sostituisce i file e riavvia l'applicazione preservando `config.json`.
+- **Banner di notifica aggiornamento**: barra discreta in cima alla finestra principale con pulsante **Aggiorna ora** visibile solo quando è disponibile una versione più recente.
+- **Pipeline GitHub Actions (`.github/workflows/release.yml`)**: compila, testa e pubblica automaticamente `WoofDisplayManager-win-x64.zip` sulle GitHub Releases ad ogni tag `v*` estraendo le patch notes da `CHANGELOG.md`.
+
+---
+
 ## [0.1.1] — 2026-12-17 *(Patch — Modifica secondaria)*
 ### Correzioni & Miglioramenti
 - **Driver SCSI Windows `0402:3922`**: gestita la risposta short-poll del firmware ALi su Windows 10/11 (`WinError 121 / ERROR_SEM_TIMEOUT` con `ScsiStatus == 0` e payload FBL valido già scritto nel buffer).

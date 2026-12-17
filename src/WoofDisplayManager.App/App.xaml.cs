@@ -22,6 +22,7 @@ public partial class App : Application
     private FpsMonitorService? _fpsService;
     private MediaSmtcService? _mediaService;
     private WeatherService? _weatherService;
+    private UpdateService? _updateService;
     private IFrameRenderer? _renderer;
     private DisplayService? _displayService;
     private MainViewModel? _mainViewModel;
@@ -47,6 +48,7 @@ public partial class App : Application
         _mediaService = new MediaSmtcService();
         _weatherService = new WeatherService(_configService);
         _openRgbService = new OpenRgbService(_configService, _hardwareService, _mediaService);
+        _updateService = new UpdateService();
 
         _renderer = new LcdFrameRenderer(_hardwareService, _fpsService, _mediaService, _weatherService);
         _displayService = new DisplayService(
@@ -70,6 +72,7 @@ public partial class App : Application
             _weatherService,
             _fanControllerService,
             _openRgbService,
+            _updateService,
             ExitApplicationAsync,
             Dispatcher);
 
@@ -98,6 +101,18 @@ public partial class App : Application
         else
         {
             ShowMainWindow();
+        }
+
+        if (_configService.Current.General.AutoCheckUpdates)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(6));
+                if (!_isExiting && _mainViewModel is not null)
+                {
+                    await Dispatcher.InvokeAsync(() => _mainViewModel.CheckForUpdatesAsync());
+                }
+            });
         }
     }
 
@@ -216,6 +231,7 @@ public partial class App : Application
 
         _mediaService?.Dispose();
         _weatherService?.Dispose();
+        _updateService?.Dispose();
         _renderer?.Dispose();
         _trayIcon?.Dispose();
         _mainWindow?.Close();

@@ -17,6 +17,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -25,7 +26,36 @@
                      ShowMaximize="True"
                      ShowMinimize="True" />
 
-        <Grid Grid.Row="1">
+        <!-- Auto-Updater Banner (shown only when a newer GitHub Release is available) -->
+        <Border Grid.Row="1"
+                Background="#0E293D"
+                BorderBrush="#00D4FF"
+                BorderThickness="0,1,0,1"
+                Padding="14,7">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsUpdateAvailable}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <ui:Button DockPanel.Dock="Right"
+                           Content="Aggiorna ora"
+                           Icon="{ui:SymbolIcon ArrowDownload24}"
+                           Appearance="Primary"
+                           Command="{Binding InstallUpdateCommand}" />
+                <TextBlock Text="{Binding UpdateBannerText}"
+                           Foreground="White"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="210" />
                 <ColumnDefinition Width="*" />
