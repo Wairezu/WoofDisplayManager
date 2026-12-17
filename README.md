@@ -81,6 +81,9 @@ WoofDisplayManager.exe --minimized
 Tutte le impostazioni vengono salvate atomicamente in:
 `%AppData%\WoofDisplayManager\config.json`
 
+### Storico Versioni & Patch Notes
+Consulta [CHANGELOG.md](CHANGELOG.md) per lo storico completo delle modifiche principali (`0.X.0`) e delle patch secondarie (`0.X.Y`).
+
 ---
 
 ## Licenza

@@ -21,7 +21,7 @@
         </Grid.RowDefinitions>
 
         <ui:TitleBar Grid.Row="0"
-                     Title="WoofDisplayManager"
+                     Title="{Binding AppVersionDisplay}"
                      ShowMaximize="True"
                      ShowMinimize="True" />
 

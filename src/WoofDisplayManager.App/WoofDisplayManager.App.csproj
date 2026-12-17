@@ -7,7 +7,6 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>WoofDisplayManager.App</RootNamespace>
     <AssemblyName>WoofDisplayManager</AssemblyName>
-    <Version>1.0.0</Version>
     <Authors>WoofDisplayManager Contributors</Authors>
     <Description>Lightweight Windows controller for Thermalright Frozen Warframe 360 LCD, hardware monitoring, PWM fan curves, and OpenRGB ARGB sync.</Description>
   </PropertyGroup>

@@ -33,6 +33,13 @@ public sealed partial class MainViewModel : ObservableObject
     public WriteableBitmap PreviewImage => _previewBitmap;
     public FansViewModel Fans { get; }
     public ArgbViewModel Argb { get; }
+    public string AppVersionDisplay { get; } = GetAppVersionString();
+
+    private static string GetAppVersionString()
+    {
+        var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        return ver is not null ? $"WoofDisplayManager v{ver.Major}.{ver.Minor}.{ver.Build}" : "WoofDisplayManager";
+    }
 
     [ObservableProperty] private int _selectedSectionIndex;
     [ObservableProperty] private string _connectionStatusText = "Ricerca dispositivo 0402:3922...";
