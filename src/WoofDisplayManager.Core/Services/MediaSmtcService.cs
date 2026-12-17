@@ -15,9 +15,10 @@ public sealed class MediaSmtcService : IDisposable
     private readonly SemaphoreSlim _updateLock = new(1, 1);
     private GlobalSystemMediaTransportControlsSessionManager? _sessionManager;
     private GlobalSystemMediaTransportControlsSession? _currentSession;
+    private CancellationTokenSource? _thumbRetryCts;
     private string _lastTrackKey = string.Empty;
     private byte[]? _cachedThumbnail;
-    private string _cachedDominantHex = "#00D4FF";
+    private string _cachedDominantHex = "#F4F738";
     private bool _disposed;
 
     public MediaSnapshot Current { get; private set; } = MediaSnapshot.Empty;
@@ -32,8 +33,9 @@ public sealed class MediaSmtcService : IDisposable
         try
         {
             _sessionManager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            _sessionManager.CurrentSessionChanged += OnCurrentSessionChanged;
-            AttachToSession(_sessionManager.GetCurrentSession());
+            _sessionManager.CurrentSessionChanged += OnSessionsUpdated;
+            _sessionManager.SessionsChanged += OnSessionsUpdated;
+            AttachToSession(SelectBestSession(_sessionManager));
             await RefreshMediaAsync().ConfigureAwait(false);
         }
         catch
@@ -42,16 +44,57 @@ public sealed class MediaSmtcService : IDisposable
         }
     }
 
-    private void OnCurrentSessionChanged(
-        GlobalSystemMediaTransportControlsSessionManager sender,
-        CurrentSessionChangedEventArgs args)
+    private void OnSessionsUpdated(GlobalSystemMediaTransportControlsSessionManager sender, object args)
     {
-        AttachToSession(sender.GetCurrentSession());
-        _ = Task.Run(RefreshMediaAsync);
+        AttachToSession(SelectBestSession(sender));
+        _ = Task.Run(() => RefreshMediaAsync());
+    }
+
+    private static GlobalSystemMediaTransportControlsSession? SelectBestSession(
+        GlobalSystemMediaTransportControlsSessionManager manager)
+    {
+        try
+        {
+            var sessions = manager.GetSessions();
+            if (sessions is { Count: > 0 })
+            {
+                // Prefer any actively playing session (especially Spotify) over an idle browser tab
+                GlobalSystemMediaTransportControlsSession? playingNonSpotify = null;
+                foreach (var s in sessions)
+                {
+                    try
+                    {
+                        var status = s.GetPlaybackInfo().PlaybackStatus;
+                        if (status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                        {
+                            if (s.SourceAppUserModelId?.Contains("Spotify", StringComparison.OrdinalIgnoreCase) == true)
+                                return s;
+                            playingNonSpotify ??= s;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore closed transient session
+                    }
+                }
+
+                if (playingNonSpotify is not null)
+                    return playingNonSpotify;
+            }
+        }
+        catch
+        {
+            // Fall back to default current session
+        }
+
+        return manager.GetCurrentSession();
     }
 
     private void AttachToSession(GlobalSystemMediaTransportControlsSession? session)
     {
+        if (ReferenceEquals(_currentSession, session))
+            return;
+
         if (_currentSession is not null)
         {
             try
@@ -78,20 +121,24 @@ public sealed class MediaSmtcService : IDisposable
         GlobalSystemMediaTransportControlsSession sender,
         MediaPropertiesChangedEventArgs args)
     {
-        _ = Task.Run(RefreshMediaAsync);
+        _ = Task.Run(() => RefreshMediaAsync());
     }
 
     private void OnPlaybackInfoChanged(
         GlobalSystemMediaTransportControlsSession sender,
         PlaybackInfoChangedEventArgs args)
     {
-        _ = Task.Run(RefreshMediaAsync);
+        if (_sessionManager is not null)
+            AttachToSession(SelectBestSession(_sessionManager));
+        _ = Task.Run(() => RefreshMediaAsync());
     }
 
-    private async Task RefreshMediaAsync()
+    private async Task RefreshMediaAsync(bool isThumbnailRetry = false)
     {
         if (_disposed)
             return;
+
+        string? retryTrackKey = null;
 
         await _updateLock.WaitAsync().ConfigureAwait(false);
         try
@@ -99,6 +146,7 @@ public sealed class MediaSmtcService : IDisposable
             var session = _currentSession;
             if (session is null)
             {
+                CancelThumbnailRetry();
                 _lastTrackKey = string.Empty;
                 _cachedThumbnail = null;
                 Current = MediaSnapshot.Empty;
@@ -115,18 +163,29 @@ public sealed class MediaSmtcService : IDisposable
             string album = props.AlbumTitle?.Trim() ?? string.Empty;
             string trackKey = $"{artist}|{title}|{album}";
 
-            if (!string.Equals(trackKey, _lastTrackKey, StringComparison.Ordinal) || _cachedThumbnail is null)
+            bool trackChanged = !string.Equals(trackKey, _lastTrackKey, StringComparison.Ordinal);
+            if (trackChanged)
             {
+                CancelThumbnailRetry();
                 _lastTrackKey = trackKey;
-                _cachedThumbnail = await ReadThumbnailBytesAsync(props).ConfigureAwait(false);
-                if (_cachedThumbnail is { Length: > 0 })
+                _cachedThumbnail = null;
+            }
+
+            if (trackChanged || _cachedThumbnail is null)
+            {
+                var thumb = await ReadThumbnailBytesAsync(props).ConfigureAwait(false);
+                if (thumb is { Length: > 0 })
                 {
-                    var dominant = ColorExtractor.ExtractDominantColor(_cachedThumbnail, new SKColor(0x00, 0xD4, 0xFF));
+                    _cachedThumbnail = thumb;
+                    CancelThumbnailRetry();
+                    var dominant = ColorExtractor.ExtractDominantColor(thumb, new SKColor(0xF4, 0xF7, 0x38));
                     _cachedDominantHex = ColorExtractor.ToHex(dominant);
                 }
                 else
                 {
-                    _cachedDominantHex = "#00D4FF";
+                    _cachedDominantHex = "#F4F738";
+                    if (!isThumbnailRetry)
+                        retryTrackKey = trackKey;
                 }
             }
 
@@ -153,6 +212,52 @@ public sealed class MediaSmtcService : IDisposable
         {
             _updateLock.Release();
         }
+
+        // Spotify frequently publishes title/artist first and populates props.Thumbnail 300-1500ms later
+        // without firing another MediaPropertiesChanged event. Retry up to 3 bounded times for that track.
+        if (retryTrackKey is not null)
+        {
+            ScheduleThumbnailRetry(retryTrackKey);
+        }
+    }
+
+    private void ScheduleThumbnailRetry(string expectedTrackKey)
+    {
+        CancelThumbnailRetry();
+        var cts = new CancellationTokenSource();
+        _thumbRetryCts = cts;
+        var ct = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            int[] delaysMs = [500, 1200, 2500];
+            foreach (int delay in delaysMs)
+            {
+                try
+                {
+                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                if (_disposed || ct.IsCancellationRequested)
+                    return;
+
+                if (!string.Equals(_lastTrackKey, expectedTrackKey, StringComparison.Ordinal) || _cachedThumbnail is { Length: > 0 })
+                    return;
+
+                await RefreshMediaAsync(isThumbnailRetry: true).ConfigureAwait(false);
+            }
+        }, ct);
+    }
+
+    private void CancelThumbnailRetry()
+    {
+        try { _thumbRetryCts?.Cancel(); } catch { /* ignore */ }
+        try { _thumbRetryCts?.Dispose(); } catch { /* ignore */ }
+        _thumbRetryCts = null;
     }
 
     public static string FormatSourceAppName(string? appUserModelId)
@@ -192,13 +297,26 @@ public sealed class MediaSmtcService : IDisposable
                 return null;
 
             using var stream = await props.Thumbnail.OpenReadAsync();
-            if (stream.Size == 0 || stream.Size > 10 * 1024 * 1024)
+            if (stream.Size > 10 * 1024 * 1024)
                 return null;
 
+            // Reset stream cursor — some WinRT/Spotify providers hand back streams not at position 0
+            try { stream.Seek(0); } catch { /* non-seekable stream */ }
+
             using var netStream = stream.AsStreamForRead();
-            using var ms = new MemoryStream((int)stream.Size);
-            await netStream.CopyToAsync(ms).ConfigureAwait(false);
-            return ms.ToArray();
+            using var ms = new MemoryStream(stream.Size > 0 ? (int)stream.Size : 32768);
+            byte[] buffer = new byte[16384];
+            int totalRead = 0;
+            while (totalRead < 10 * 1024 * 1024)
+            {
+                int n = await netStream.ReadAsync(buffer).ConfigureAwait(false);
+                if (n <= 0)
+                    break;
+                ms.Write(buffer, 0, n);
+                totalRead += n;
+            }
+
+            return ms.Length > 0 ? ms.ToArray() : null;
         }
         catch
         {
@@ -212,10 +330,16 @@ public sealed class MediaSmtcService : IDisposable
             return;
         _disposed = true;
 
+        CancelThumbnailRetry();
         AttachToSession(null);
         if (_sessionManager is not null)
         {
-            try { _sessionManager.CurrentSessionChanged -= OnCurrentSessionChanged; } catch { /* ignore */ }
+            try
+            {
+                _sessionManager.CurrentSessionChanged -= OnSessionsUpdated;
+                _sessionManager.SessionsChanged -= OnSessionsUpdated;
+            }
+            catch { /* ignore */ }
             _sessionManager = null;
         }
         _updateLock.Dispose();

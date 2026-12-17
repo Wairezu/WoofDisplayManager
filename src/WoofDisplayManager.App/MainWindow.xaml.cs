@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using WoofDisplayManager.App.ViewModels;
 using WoofDisplayManager.Core.Display;
 using WoofDisplayManager.Core.Services;
@@ -24,6 +26,19 @@ public partial class MainWindow : FluentWindow
         _configService = configService;
         _displayService = displayService;
         _isExitingProvider = isExitingProvider;
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        // Prevent WPF ScrollViewer/ListBox from consuming Home/End when the user is not editing text,
+        // avoiding interference with external global hotkeys (e.g. Discord Mute/Deafen on Home).
+        if (e.Key == Key.Home && Keyboard.FocusedElement is not TextBoxBase)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        base.OnPreviewKeyDown(e);
     }
 
     protected override void OnClosing(CancelEventArgs e)

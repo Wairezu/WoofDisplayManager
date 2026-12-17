@@ -8,6 +8,18 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.4.2] — 2026-12-17 *(Patch — Fix cambio colore ARGB, copertine Spotify SMTC & gestione tasto Home)*
+### Correzioni & Miglioramenti
+- **Fix cambio colore LED ARGB (`ArgbView.xaml` & `OpenRgbService`)**:
+  - Risolto il binding errato `RelativeSource AncestorType=UserControl` sui quadrati colore preset e sul pulsante **Test LED (R/G/B)** (che puntava a `MainViewModel` invece che ad `ArgbViewModel` → ora legato a `ElementName=ArgbRoot`).
+  - Aggiunti **slider R / G / B live (0–255)** + 12 preset colore e sveglia immediata (`SemaphoreSlim`) del loop `OpenRgbService` così il cambio colore si applica istantaneamente su RAM e ventole (inclusi gli override per dispositivo).
+- **Fix copertine album Spotify (`MediaSmtcService` & `LcdFrameRenderer`)**:
+  - Risolto il bug di cache in `LcdFrameRenderer.EnsureAlbumArtCached` che bloccava permanentemente la copertina su `null` quando Spotify pubblicava titolo/artista prima della miniatura.
+  - Aggiunti `stream.Seek(0)`, selezione automatica della sessione attivamente in riproduzione (`SessionsChanged`, priorità a Spotify rispetto a tab browser inattivi) e retry limitati (`500 ms / 1.2 s / 2.5 s`) per agganciare le copertine caricate in ritardo da Spotify senza polling continuo.
+- **Gestione tasto `Home` nella finestra principale (`MainWindow.xaml.cs`)**: impedito allo `ScrollViewer` WPF di intercettare il tasto `Home` fuori dai campi di testo quando WoofDisplayHub è in primo piano.
+
+---
+
 ## [0.4.1] — 2026-12-17 *(Patch — Fix OpenRGB Direct mode su ASUS X670E & dispositivi multi-zona)*
 ### Correzioni Critiche
 - **Fix ID pacchetti OpenRGB SDK (`SetCustomMode = 1100` vs `UpdateMode = 1101`)**: corretti i due ID pacchetto che risultavano invertiti in `OpenRgbSdkClient`, impedendo ai controller rimasti in `Rainbow` (come la scheda madre `ASUS TUF GAMING X670E-PLUS`) di passare in modalità `Direct`.

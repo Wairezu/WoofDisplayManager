@@ -20,6 +20,7 @@ public sealed class OpenRgbService : IDisposable
     private readonly ArgbEffectEngine _effectEngine = new();
     private readonly Dictionary<int, Rgb24[]> _deviceLedBuffers = new();
 
+    private readonly SemaphoreSlim _updateWakeup = new(0, 1);
     private CancellationTokenSource? _cts;
     private Task? _loopTask;
     private volatile bool _forceReconnect;
@@ -48,8 +49,8 @@ public sealed class OpenRgbService : IDisposable
         _hardwareService = hardwareService;
         _mediaService = mediaService;
 
-        _configService.ConfigChanged += (_, _) => _forceUpdate = true;
-        _mediaService.MediaChanged += (_, _) => _forceUpdate = true;
+        _configService.ConfigChanged += (_, _) => RequestImmediateUpdate();
+        _mediaService.MediaChanged += (_, _) => RequestImmediateUpdate();
     }
 
     public void Start()
@@ -61,10 +62,20 @@ public sealed class OpenRgbService : IDisposable
         _loopTask = Task.Run(() => RunLoopAsync(_cts.Token), _cts.Token);
     }
 
+    public void RequestImmediateUpdate()
+    {
+        _forceUpdate = true;
+        if (_updateWakeup.CurrentCount == 0)
+        {
+            try { _updateWakeup.Release(); } catch (SemaphoreFullException) { }
+        }
+    }
+
     public void RequestReconnect()
     {
         _autoLaunchAttempted = false;
         _forceReconnect = true;
+        RequestImmediateUpdate();
     }
 
     public void HandleSystemSuspend() => _isSuspended = true;
@@ -219,7 +230,10 @@ public sealed class OpenRgbService : IDisposable
                 }
 
                 bool hasAnimatedEffect = IsEffectAnimated(cfg);
-                string staticSig = $"{cfg.GlobalSync}|{cfg.GlobalEffect}|{cfg.StaticColorHex}|{cfg.BrightnessPercent}|{previewHex}";
+                string overridesSig = cfg.GlobalSync
+                    ? string.Empty
+                    : string.Join(";", cfg.DeviceOverrides.OrderBy(k => k.Key).Select(kv => $"{kv.Key}:{kv.Value.Enabled}:{kv.Value.Effect}:{kv.Value.StaticColorHex}"));
+                string staticSig = $"{cfg.GlobalSync}|{cfg.GlobalEffect}|{cfg.StaticColorHex}|{cfg.BrightnessPercent}|{previewHex}|{overridesSig}";
 
                 if (_client.IsConnected && (hasAnimatedEffect || _forceUpdate || staticSig != lastStaticSignature))
                 {
@@ -302,7 +316,7 @@ public sealed class OpenRgbService : IDisposable
                 }
 
                 int delayMs = hasAnimatedEffect ? 55 : 400;
-                await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                await _updateWakeup.WaitAsync(delayMs, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -418,5 +432,6 @@ public sealed class OpenRgbService : IDisposable
         _disposed = true;
         try { StopAsync().GetAwaiter().GetResult(); } catch { /* ignore */ }
         _client.Dispose();
+        _updateWakeup.Dispose();
     }
 }

@@ -34,6 +34,17 @@ public readonly record struct Rgb24(byte R, byte G, byte B)
             return fallback;
 
         var s = hex.Trim().TrimStart('#');
+        if (s.Length == 3
+            && byte.TryParse($"{s[0]}{s[0]}", System.Globalization.NumberStyles.HexNumber, null, out byte r3)
+            && byte.TryParse($"{s[1]}{s[1]}", System.Globalization.NumberStyles.HexNumber, null, out byte g3)
+            && byte.TryParse($"{s[2]}{s[2]}", System.Globalization.NumberStyles.HexNumber, null, out byte b3))
+        {
+            return new Rgb24(r3, g3, b3);
+        }
+
+        if (s.Length == 8)
+            s = s[2..8]; // Strip leading alpha byte (#AARRGGBB -> RRGGBB)
+
         if (s.Length == 6
             && byte.TryParse(s[0..2], System.Globalization.NumberStyles.HexNumber, null, out byte r)
             && byte.TryParse(s[2..4], System.Globalization.NumberStyles.HexNumber, null, out byte g)

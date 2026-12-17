@@ -23,7 +23,8 @@ public sealed partial class ArgbViewModel : ObservableObject
     public FanSensorSource[] AvailableTempSources { get; } = Enum.GetValues<FanSensorSource>();
     public string[] ColorPresets { get; } =
     [
-        "#F4F738", "#9D4EDD", "#00D4FF", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#FFFFFF"
+        "#F4F738", "#9D4EDD", "#FF0000", "#00FF00", "#0000FF", "#00D4FF",
+        "#FF2E97", "#FF6B00", "#10B981", "#F59E0B", "#3B82F6", "#FFFFFF"
     ];
 
     [ObservableProperty] private bool _enabled;
@@ -34,6 +35,9 @@ public sealed partial class ArgbViewModel : ObservableObject
     [ObservableProperty] private bool _globalSync = true;
     [ObservableProperty] private ArgbEffectMode _globalEffect = ArgbEffectMode.Static;
     [ObservableProperty] private string _staticColorHex = "#F4F738";
+    [ObservableProperty] private int _colorRed = 244;
+    [ObservableProperty] private int _colorGreen = 247;
+    [ObservableProperty] private int _colorBlue = 56;
     [ObservableProperty] private int _brightnessPercent = 100;
     [ObservableProperty] private int _effectSpeed = 50;
     [ObservableProperty] private FanSensorSource _tempReactiveSource = FanSensorSource.Cpu;
@@ -55,6 +59,7 @@ public sealed partial class ArgbViewModel : ObservableObject
     [ObservableProperty] private bool _selectedDeviceEnabled = true;
     [ObservableProperty] private ArgbEffectMode _selectedDeviceEffect = ArgbEffectMode.Static;
     [ObservableProperty] private string _selectedDeviceColorHex = "#F4F738";
+    private bool _syncingRgbSliders;
 
     public ArgbViewModel(ConfigService configService, OpenRgbService openRgbService, Dispatcher dispatcher)
     {
@@ -89,6 +94,7 @@ public sealed partial class ArgbViewModel : ObservableObject
             GlobalSync = cfg.GlobalSync;
             GlobalEffect = cfg.GlobalEffect;
             StaticColorHex = cfg.StaticColorHex;
+            SyncSlidersFromHex(cfg.StaticColorHex);
             BrightnessPercent = cfg.BrightnessPercent;
             EffectSpeed = cfg.EffectSpeed;
             TempReactiveSource = cfg.TempReactiveSource;
@@ -100,6 +106,38 @@ public sealed partial class ArgbViewModel : ObservableObject
         {
             _isLoading = false;
         }
+    }
+
+    private void SyncSlidersFromHex(string? hex)
+    {
+        var rgb = Rgb24.FromHex(hex, new Rgb24(0xF4, 0xF7, 0x38));
+        _syncingRgbSliders = true;
+        try
+        {
+            ColorRed = rgb.R;
+            ColorGreen = rgb.G;
+            ColorBlue = rgb.B;
+        }
+        finally
+        {
+            _syncingRgbSliders = false;
+        }
+    }
+
+    private void ApplyRgbSlidersToHex()
+    {
+        if (_isLoading || _syncingRgbSliders)
+            return;
+
+        string hex = new Rgb24(
+            (byte)Math.Clamp(ColorRed, 0, 255),
+            (byte)Math.Clamp(ColorGreen, 0, 255),
+            (byte)Math.Clamp(ColorBlue, 0, 255)).ToHex();
+
+        if (GlobalSync)
+            StaticColorHex = hex;
+        else
+            SelectedDeviceColorHex = hex;
     }
 
     private void OnDevicesChanged(object? sender, IReadOnlyList<OpenRgbDeviceInfo> list)
@@ -121,6 +159,7 @@ public sealed partial class ArgbViewModel : ObservableObject
     {
         if (_isLoading) return;
         _configService.Update(c => mutator(c.Argb));
+        _openRgbService.RequestImmediateUpdate();
     }
 
     partial void OnEnabledChanged(bool value) => UpdateConfig(c => c.Enabled = value);
@@ -128,13 +167,23 @@ public sealed partial class ArgbViewModel : ObservableObject
     partial void OnPortChanged(int value) => UpdateConfig(c => c.Port = value);
     partial void OnAutoLaunchOpenRgbChanged(bool value) => UpdateConfig(c => c.AutoLaunchOpenRgb = value);
     partial void OnOpenRgbExecutablePathChanged(string value) => UpdateConfig(c => c.OpenRgbExecutablePath = value?.Trim() ?? string.Empty);
-    partial void OnGlobalSyncChanged(bool value) => UpdateConfig(c => c.GlobalSync = value);
+    partial void OnGlobalSyncChanged(bool value)
+    {
+        UpdateConfig(c => c.GlobalSync = value);
+        SyncSlidersFromHex(value ? StaticColorHex : SelectedDeviceColorHex);
+    }
     partial void OnGlobalEffectChanged(ArgbEffectMode value) => UpdateConfig(c => c.GlobalEffect = value);
     partial void OnStaticColorHexChanged(string value)
     {
         if (!string.IsNullOrWhiteSpace(value))
+        {
+            SyncSlidersFromHex(value);
             UpdateConfig(c => c.StaticColorHex = value.Trim());
+        }
     }
+    partial void OnColorRedChanged(int value) => ApplyRgbSlidersToHex();
+    partial void OnColorGreenChanged(int value) => ApplyRgbSlidersToHex();
+    partial void OnColorBlueChanged(int value) => ApplyRgbSlidersToHex();
     partial void OnBrightnessPercentChanged(int value) => UpdateConfig(c => c.BrightnessPercent = value);
     partial void OnEffectSpeedChanged(int value) => UpdateConfig(c => c.EffectSpeed = value);
     partial void OnTempReactiveSourceChanged(FanSensorSource value) => UpdateConfig(c => c.TempReactiveSource = value);
@@ -160,6 +209,9 @@ public sealed partial class ArgbViewModel : ObservableObject
                 SelectedDeviceEffect = GlobalEffect;
                 SelectedDeviceColorHex = StaticColorHex;
             }
+
+            if (!GlobalSync)
+                SyncSlidersFromHex(SelectedDeviceColorHex);
         }
         finally
         {
@@ -169,7 +221,12 @@ public sealed partial class ArgbViewModel : ObservableObject
 
     partial void OnSelectedDeviceEnabledChanged(bool value) => SaveSelectedDeviceOverride();
     partial void OnSelectedDeviceEffectChanged(ArgbEffectMode value) => SaveSelectedDeviceOverride();
-    partial void OnSelectedDeviceColorHexChanged(string value) => SaveSelectedDeviceOverride();
+    partial void OnSelectedDeviceColorHexChanged(string value)
+    {
+        if (!GlobalSync && !string.IsNullOrWhiteSpace(value))
+            SyncSlidersFromHex(value);
+        SaveSelectedDeviceOverride();
+    }
 
     private void SaveSelectedDeviceOverride()
     {
@@ -191,6 +248,9 @@ public sealed partial class ArgbViewModel : ObservableObject
     [RelayCommand]
     private void SetPresetColor(string hex)
     {
+        if (string.IsNullOrWhiteSpace(hex))
+            return;
+
         if (GlobalSync)
             StaticColorHex = hex;
         else

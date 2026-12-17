@@ -112,4 +112,44 @@ public sealed class RendererTests
             Assert.True(brightPixels >= 15, $"Expected visible HUD graphics inside card {card} for style {style}, found {brightPixels}.");
         }
     }
+
+    [Fact]
+    public void LcdFrameRenderer_MusicMode_UpdatesAlbumArtWhenDelayedThumbnailArrivesForSameTrack()
+    {
+        var cfg = new AppConfig();
+        var currentMedia = new MediaSnapshot(
+            true, true, "Nightcall", "Kavinsky", "OutRun",
+            ThumbnailBytes: null, DominantColorHex: "#F4F738", TrackKey: "Kavinsky|Nightcall|OutRun", SourceAppName: "Spotify");
+
+        using var renderer = new LcdFrameRenderer(
+            () => HardwareSnapshot.Empty,
+            () => FpsSnapshot.Empty,
+            () => currentMedia,
+            () => WeatherSnapshot.Empty("Roma"));
+
+        using var bitmap = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        using var canvas = new SKCanvas(bitmap);
+
+        // First render: Spotify title arrived before thumbnail (ThumbnailBytes == null)
+        renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.MusicNowPlaying, TimeSpan.FromSeconds(0.5));
+        var beforeArtPixel = bitmap.GetPixel(40, 120); // inside cover art box (16..140, 58..182)
+
+        // Second render: Spotify thumbnail arrives 500ms later for the EXACT same TrackKey (bright solid magenta cover)
+        byte[] coverPng;
+        using (var coverBmp = new SKBitmap(64, 64))
+        {
+            using (var c = new SKCanvas(coverBmp))
+                c.Clear(new SKColor(0xFF, 0x00, 0x80));
+            using var img = SKImage.FromBitmap(coverBmp);
+            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+            coverPng = data.ToArray();
+        }
+
+        currentMedia = currentMedia with { ThumbnailBytes = coverPng, DominantColorHex = "#FF0080" };
+        renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.MusicNowPlaying, TimeSpan.FromSeconds(1.0));
+        var afterArtPixel = bitmap.GetPixel(40, 120);
+
+        Assert.NotEqual(beforeArtPixel, afterArtPixel);
+        Assert.True(afterArtPixel.Red > 200 && afterArtPixel.Green < 30, $"Expected magenta album art pixel, got {afterArtPixel}");
+    }
 }

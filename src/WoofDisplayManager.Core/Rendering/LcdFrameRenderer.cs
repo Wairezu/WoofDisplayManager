@@ -22,8 +22,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     private readonly GifFramePlayer _gamingBgPlayer = new();
     private readonly GifFramePlayer _ambientBgPlayer = new();
 
-    // Cached album art bitmaps (regenerated ONLY when track changes)
+    // Cached album art bitmaps (regenerated when track OR delayed ThumbnailBytes changes)
     private string _cachedTrackKey = string.Empty;
+    private byte[]? _cachedThumbnailRef;
     private int _cachedArtW;
     private int _cachedArtH;
     private SKBitmap? _cachedCoverThumb;
@@ -575,16 +576,20 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
     private void EnsureAlbumArtCached(MediaSnapshot media, int w, int h, TimeSpan elapsed)
     {
-        if (string.Equals(_cachedTrackKey, media.TrackKey, StringComparison.Ordinal)
-            && _cachedArtW == w && _cachedArtH == h)
+        bool sameTrack = string.Equals(_cachedTrackKey, media.TrackKey, StringComparison.Ordinal);
+        if (sameTrack
+            && _cachedArtW == w && _cachedArtH == h
+            && ReferenceEquals(_cachedThumbnailRef, media.ThumbnailBytes))
         {
             return;
         }
 
         _cachedTrackKey = media.TrackKey;
+        _cachedThumbnailRef = media.ThumbnailBytes;
         _cachedArtW = w;
         _cachedArtH = h;
-        _marqueeStartSeconds = elapsed.TotalSeconds;
+        if (!sameTrack)
+            _marqueeStartSeconds = elapsed.TotalSeconds;
 
         _cachedCoverThumb?.Dispose();
         _cachedCoverThumb = null;
