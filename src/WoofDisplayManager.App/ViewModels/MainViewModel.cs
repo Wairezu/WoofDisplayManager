@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -6,11 +8,17 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WoofDisplayManager.App.Helpers;
+using WoofDisplayManager.App.Services;
 using WoofDisplayManager.Core.Display;
 using WoofDisplayManager.Core.Models;
 using WoofDisplayManager.Core.Services;
 
 namespace WoofDisplayManager.App.ViewModels;
+
+public sealed record LanguageOption(string Code, string DisplayName);
+public sealed record ThemeOption(AppTheme Theme, string DisplayName);
+public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -21,6 +29,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly MediaSmtcService _mediaService;
     private readonly WeatherService _weatherService;
     private readonly UpdateService _updateService;
+    private readonly LocalizationService _localizationService;
+    private readonly ThemeService _themeService;
     private readonly Dispatcher _dispatcher;
 
     private readonly Func<Task> _exitAppAsync;
@@ -36,27 +46,50 @@ public sealed partial class MainViewModel : ObservableObject
     private DisplayDeviceInfo _lastDeviceInfo = DisplayDeviceInfo.Disconnected();
 
     [ObservableProperty] private WriteableBitmap _previewImage;
+    [ObservableProperty] private int _themeVersion;
+
+    public BitmapSource AppLogoImage { get; } = TrayIconHelper.LoadAppIcon();
     public FansViewModel Fans { get; }
     public ArgbViewModel Argb { get; }
     public string AppVersionRaw { get; } = GetAppVersionRaw();
-    public string AppVersionDisplay { get; } = $"WoofDisplayManager v{GetAppVersionRaw()}";
+    public string AppVersionShort { get; } = $"v{GetAppVersionRaw()}";
+    public string AppVersionDisplay { get; } = $"WoofDisplayHub v{GetAppVersionRaw()}";
 
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.1";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.3.0";
     }
 
+    public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
+    [
+        new("it", "Italiano"),
+        new("en", "English")
+    ];
+
+    public ObservableCollection<ThemeOption> AvailableThemes { get; } = new();
+
+    public ObservableCollection<PollIntervalOption> AvailableSensorIntervals { get; } =
+    [
+        new(500, "500 ms"),
+        new(1000, "1000 ms (1 s)"),
+        new(2000, "2000 ms (2 s)")
+    ];
+
+    [ObservableProperty] private LanguageOption? _selectedLanguageOption;
+    [ObservableProperty] private ThemeOption? _selectedThemeOption;
+    [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
+
     [ObservableProperty] private int _selectedSectionIndex;
-    [ObservableProperty] private string _connectionStatusText = "Ricerca dispositivo 0402:3922...";
+    [ObservableProperty] private string _connectionStatusText = string.Empty;
     [ObservableProperty] private string _hardwareProtocolBarText = "FBL: --  •  RGB565: LE  •  Wire: 240×320";
-    [ObservableProperty] private string _testPatternButtonText = "Invia Test Pattern";
+    [ObservableProperty] private string _testPatternButtonText = string.Empty;
     [ObservableProperty] private bool _isDisplayConnected;
     [ObservableProperty] private bool _isMockMode;
     [ObservableProperty] private DisplayMode _selectedManualMode;
     [ObservableProperty] private DisplayMode _activeDisplayMode;
     [ObservableProperty] private VisualStyle _selectedVisualStyle;
-    [ObservableProperty] private string _accentColorHex = "#00D4FF";
+    [ObservableProperty] private string _accentColorHex = "#F4F738";
     [ObservableProperty] private int _brightnessPercent = 100;
     [ObservableProperty] private DisplayRotation _selectedRotation = DisplayRotation.Rotate90;
     [ObservableProperty] private bool _swapWireAxes = true;
@@ -76,7 +109,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     // Weather
     [ObservableProperty] private string _weatherCityQuery = string.Empty;
-    [ObservableProperty] private string _weatherCurrentSummary = "Caricamento meteo...";
+    [ObservableProperty] private string _weatherCurrentSummary = string.Empty;
     [ObservableProperty] private GeoCityResult? _selectedGeoCity;
     public ObservableCollection<GeoCityResult> CitySearchResults { get; } = new();
 
@@ -91,7 +124,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _startMinimizedToTray = true;
     [ObservableProperty] private bool _autoCheckUpdates = true;
     [ObservableProperty] private string _configFilePath = string.Empty;
-    [ObservableProperty] private string _startupStatusMessage = "Task Scheduler non configurato.";
+    [ObservableProperty] private string _startupStatusMessage = string.Empty;
     [ObservableProperty] private string _diagnosticsSummary = "RAM: -- MB • LCD: -- FPS";
 
     // Auto-Updater state
@@ -99,7 +132,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isCheckingUpdates;
     [ObservableProperty] private bool _isDownloadingUpdate;
     [ObservableProperty] private double _updateDownloadProgress;
-    [ObservableProperty] private string _updateStatusText = "Pronto per verificare aggiornamenti su GitHub Releases.";
+    [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private string _updateReleaseNotes = string.Empty;
     [ObservableProperty] private string _updateBannerText = string.Empty;
 
@@ -109,7 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string[] PresetAccentColors { get; } =
     [
-        "#00D4FF", "#7C3AED", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#3B82F6", "#F8FAFC"
+        "#F4F738", "#9D4EDD", "#00D4FF", "#FF2E97", "#10B981", "#F59E0B", "#EF4444", "#F8FAFC"
     ];
 
     public MainViewModel(
@@ -122,6 +155,8 @@ public sealed partial class MainViewModel : ObservableObject
         FanControllerService fanControllerService,
         OpenRgbService openRgbService,
         UpdateService updateService,
+        LocalizationService localizationService,
+        ThemeService themeService,
         Func<Task> exitAppAsync,
         Dispatcher dispatcher)
     {
@@ -132,6 +167,8 @@ public sealed partial class MainViewModel : ObservableObject
         _mediaService = mediaService;
         _weatherService = weatherService;
         _updateService = updateService;
+        _localizationService = localizationService;
+        _themeService = themeService;
         _exitAppAsync = exitAppAsync;
         _dispatcher = dispatcher;
 
@@ -156,16 +193,64 @@ public sealed partial class MainViewModel : ObservableObject
 
         _previewImage = _previewPortraitBitmap;
 
+        RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         LoadFromConfig(_configService.Current);
+        RefreshLocalizedDynamicStrings();
 
         _displayService.DeviceInfoChanged += OnDeviceInfoChanged;
         _displayService.ActiveModeChanged += OnActiveModeChanged;
         _displayService.PreviewFrameReady += OnPreviewFrameReady;
         _hardwareService.SnapshotUpdated += OnHardwareSnapshotUpdated;
         _weatherService.WeatherUpdated += OnWeatherUpdated;
+        _localizationService.LanguageChanged += (_, _) => _dispatcher.BeginInvoke(OnLanguageChangedUi);
+        _themeService.ThemeChanged += (_, _) => _dispatcher.BeginInvoke(() => ThemeVersion++);
 
         OnDeviceInfoChanged(this, _displayService.DeviceInfo);
         OnWeatherUpdated(this, _weatherService.Current);
+    }
+
+    private void RebuildLocalizedThemeOptions(AppTheme selectedTheme)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableThemes.Clear();
+            AvailableThemes.Add(new ThemeOption(AppTheme.LemonViolet, _localizationService.GetString("Str_ThemeLemonViolet", "Lemon & Viola")));
+            AvailableThemes.Add(new ThemeOption(AppTheme.Dark, _localizationService.GetString("Str_ThemeDark", "Scuro (Dark)")));
+            AvailableThemes.Add(new ThemeOption(AppTheme.Light, _localizationService.GetString("Str_ThemeLight", "Chiaro (Light)")));
+            AvailableThemes.Add(new ThemeOption(AppTheme.System, _localizationService.GetString("Str_ThemeSystem", "Sistema (Windows)")));
+            AvailableThemes.Add(new ThemeOption(AppTheme.Amoled, _localizationService.GetString("Str_ThemeAmoled", "AMOLED (Pitch Black)")));
+            AvailableThemes.Add(new ThemeOption(AppTheme.Midnight, _localizationService.GetString("Str_ThemeMidnight", "Midnight (Blu Notte)")));
+            AvailableThemes.Add(new ThemeOption(AppTheme.WoofCyber, _localizationService.GetString("Str_ThemeWoofCyber", "Woof Cyber")));
+
+            SelectedThemeOption = AvailableThemes.FirstOrDefault(t => t.Theme == selectedTheme) ?? AvailableThemes[0];
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
+    private void OnLanguageChangedUi()
+    {
+        RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
+        RefreshLocalizedDynamicStrings();
+    }
+
+    private void RefreshLocalizedDynamicStrings()
+    {
+        TestPatternButtonText = _displayService.IsTestPatternActive
+            ? _localizationService.GetString("Str_StopTestPattern", "Ferma Test Pattern")
+            : _localizationService.GetString("Str_SendTestPattern", "Invia Test Pattern");
+
+        if (string.IsNullOrEmpty(UpdateStatusText))
+            UpdateStatusText = _localizationService.GetString("Str_UpdateReady", "Pronto per verificare aggiornamenti.");
+
+        if (string.IsNullOrEmpty(StartupStatusMessage))
+            StartupStatusMessage = _localizationService.GetString("Str_StartupNotConfigured", "Task Scheduler non configurato.");
+
+        if (string.IsNullOrEmpty(ConnectionStatusText))
+            ConnectionStatusText = _localizationService.GetString("Str_UsbSearching", "Ricerca dispositivo 0402:3922...");
     }
 
     private void LoadFromConfig(AppConfig cfg)
@@ -203,6 +288,13 @@ public sealed partial class MainViewModel : ObservableObject
             StartWithWindows = cfg.General.StartWithWindows;
             StartMinimizedToTray = cfg.General.StartMinimizedToTray;
             AutoCheckUpdates = cfg.General.AutoCheckUpdates;
+
+            SelectedLanguageOption = AvailableLanguages.FirstOrDefault(
+                l => l.Code.Equals(cfg.General.Language, StringComparison.OrdinalIgnoreCase)) ?? AvailableLanguages[0];
+            SelectedThemeOption = AvailableThemes.FirstOrDefault(
+                t => t.Theme == cfg.General.Theme) ?? AvailableThemes[0];
+            SelectedSensorIntervalOption = AvailableSensorIntervals.FirstOrDefault(
+                i => i.Milliseconds == cfg.General.SensorPollIntervalMs) ?? AvailableSensorIntervals[1];
         }
         finally
         {
@@ -231,9 +323,11 @@ public sealed partial class MainViewModel : ObservableObject
         var fps = _fpsService.Current;
         string fpsStr = fps.IsGameActive ? $"{fps.CurrentFps} ({fps.Source})" : "--";
         string text = $"CPU {hw.CpuTempC:0}°C ({hw.CpuLoadPercent:0}%)  •  GPU {hw.GpuTempC:0}°C ({hw.GpuLoadPercent:0}%)  •  RAM {hw.RamUsedGb:0.0}/{hw.RamTotalGb:0} GB  •  FPS {fpsStr}";
-        double workingSetMb = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0);
-        string diag = $"Memoria processo: {workingSetMb:0.0} MB  •  Aggiornamento LCD: {_displayService.CurrentFps:0.0} FPS";
-        string btnText = _displayService.IsTestPatternActive ? "Ferma Test Pattern" : "Invia Test Pattern";
+        double workingSetMb = Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0);
+        string diag = $"RAM: {workingSetMb:0.0} MB  •  LCD: {_displayService.CurrentFps:0.0} FPS  •  Poll: {_configService.Current.General.SensorPollIntervalMs} ms";
+        string btnText = _displayService.IsTestPatternActive
+            ? _localizationService.GetString("Str_StopTestPattern", "Ferma Test Pattern")
+            : _localizationService.GetString("Str_SendTestPattern", "Invia Test Pattern");
 
         _dispatcher.BeginInvoke(() =>
         {
@@ -247,7 +341,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         string summary = w.HasData
             ? $"{w.CityName}: {w.TemperatureC:0.0}°C — {w.Description}"
-            : $"{w.CityName}: in attesa di aggiornamento Open-Meteo...";
+            : $"{w.CityName}: Open-Meteo...";
         _dispatcher.BeginInvoke(() => WeatherCurrentSummary = summary, DispatcherPriority.Background);
     }
 
@@ -312,6 +406,26 @@ public sealed partial class MainViewModel : ObservableObject
         _configService.Update(mutator);
     }
 
+    partial void OnSelectedLanguageOptionChanged(LanguageOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c => c.General.Language = value.Code);
+        _localizationService.ApplyLanguage(value.Code);
+    }
+
+    partial void OnSelectedThemeOptionChanged(ThemeOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c => c.General.Theme = value.Theme);
+        _themeService.ApplyTheme(value.Theme);
+    }
+
+    partial void OnSelectedSensorIntervalOptionChanged(PollIntervalOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c => c.General.SensorPollIntervalMs = value.Milliseconds);
+    }
+
     partial void OnIsMockModeChanged(bool value) => UpdateConfig(c => c.Display.UseMockDisplay = value);
     partial void OnSelectedManualModeChanged(DisplayMode value) => UpdateConfig(c => c.Display.ManualMode = value);
     partial void OnSelectedVisualStyleChanged(VisualStyle value) => UpdateConfig(c => c.Display.Style = value);
@@ -350,6 +464,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnClearDisplayOnExitChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnExit = value);
     partial void OnClearDisplayOnSleepChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnSleep = value);
     partial void OnStartMinimizedToTrayChanged(bool value) => UpdateConfig(c => c.General.StartMinimizedToTray = value);
+    partial void OnAutoCheckUpdatesChanged(bool value) => UpdateConfig(c => c.General.AutoCheckUpdates = value);
 
     partial void OnStartWithWindowsChanged(bool value)
     {
@@ -357,20 +472,50 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         UpdateConfig(c => c.General.StartWithWindows = value);
-        var (ok, msg) = StartupTaskService.SetStartupEnabled(value, startMinimized: StartMinimizedToTray);
+        var (_, msg) = StartupTaskService.SetStartupEnabled(value, startMinimized: StartMinimizedToTray);
         StartupStatusMessage = msg;
-        if (!ok && value)
-        {
-            // Keep message visible so user sees why Task Scheduler failed (e.g. non-admin)
-        }
     }
 
-    partial void OnAutoCheckUpdatesChanged(bool value) => UpdateConfig(c => c.General.AutoCheckUpdates = value);
+    partial void OnSelectedGeoCityChanged(GeoCityResult? value)
+    {
+        if (value is null)
+            return;
+
+        UpdateConfig(c =>
+        {
+            c.Weather.CityName = value.Name;
+            c.Weather.Latitude = value.Latitude;
+            c.Weather.Longitude = value.Longitude;
+        });
+        _weatherService.RequestRefresh();
+    }
 
     [RelayCommand]
     private async Task ExitAppAsync()
     {
         await _exitAppAsync();
+    }
+
+    [RelayCommand]
+    private void OpenConfigFolder()
+    {
+        try
+        {
+            string dir = _configService.ConfigDirectory;
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = dir,
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch
+        {
+            // Ignore shell launch errors
+        }
     }
 
     [RelayCommand]
@@ -380,7 +525,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         IsCheckingUpdates = true;
-        UpdateStatusText = "Controllo aggiornamenti su GitHub in corso...";
+        UpdateStatusText = _localizationService.GetString("Str_UpdateChecking", "Controllo aggiornamenti su GitHub in corso...");
 
         try
         {
@@ -389,8 +534,9 @@ public sealed partial class MainViewModel : ObservableObject
             IsUpdateAvailable = result.IsUpdateAvailable;
             UpdateStatusText = result.StatusMessage;
             UpdateReleaseNotes = result.ReleaseNotes;
+            string bannerFmt = _localizationService.GetString("Str_UpdateAvailableBanner", "Nuova versione v{0} disponibile!");
             UpdateBannerText = result.IsUpdateAvailable
-                ? $"Nuova versione v{result.LatestVersion} disponibile!"
+                ? string.Format(bannerFmt, result.LatestVersion)
                 : string.Empty;
         }
         finally
@@ -407,14 +553,14 @@ public sealed partial class MainViewModel : ObservableObject
 
         IsDownloadingUpdate = true;
         UpdateDownloadProgress = 0;
-        UpdateStatusText = "Download aggiornamento in corso...";
+        UpdateStatusText = _localizationService.GetString("Str_UpdateDownloading", "Download aggiornamento in corso...");
 
         try
         {
             var progress = new Progress<double>(pct =>
             {
                 UpdateDownloadProgress = pct;
-                UpdateStatusText = $"Download aggiornamento: {pct:0}%";
+                UpdateStatusText = $"Download: {pct:0}%";
             });
 
             var (ok, message) = await _updateService.DownloadAndLaunchUpdateAsync(_pendingUpdateDownloadUrl, progress);
@@ -422,7 +568,6 @@ public sealed partial class MainViewModel : ObservableObject
 
             if (ok)
             {
-                // Clean exit restores BIOS fan defaults & clears LCD before updater script swaps files and relaunches
                 await _exitAppAsync();
             }
         }
@@ -430,20 +575,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             IsDownloadingUpdate = false;
         }
-    }
-
-    partial void OnSelectedGeoCityChanged(GeoCityResult? value)
-    {
-        if (value is null)
-            return;
-
-        UpdateConfig(c =>
-        {
-            c.Weather.CityName = value.Name;
-            c.Weather.Latitude = value.Latitude;
-            c.Weather.Longitude = value.Longitude;
-        });
-        _weatherService.RequestRefresh();
     }
 
     [RelayCommand]
@@ -492,7 +623,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void ToggleTestPattern()
     {
         bool active = _displayService.ToggleTestPattern(durationSeconds: 10);
-        TestPatternButtonText = active ? "Ferma Test Pattern" : "Invia Test Pattern";
+        TestPatternButtonText = active
+            ? _localizationService.GetString("Str_StopTestPattern", "Ferma Test Pattern")
+            : _localizationService.GetString("Str_SendTestPattern", "Invia Test Pattern");
     }
 
     [RelayCommand]
@@ -500,8 +633,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Seleziona sfondo immagine o GIF animata",
-            Filter = "Immagini e GIF (*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp|Tutti i file (*.*)|*.*"
+            Title = "WoofDisplayHub — Image / GIF",
+            Filter = "Images & GIF (*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.webp;*.bmp|All files (*.*)|*.*"
         };
 
         if (dialog.ShowDialog() != true)

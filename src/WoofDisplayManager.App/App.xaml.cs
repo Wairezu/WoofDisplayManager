@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
 using Microsoft.Win32;
 using WoofDisplayManager.App.Helpers;
+using WoofDisplayManager.App.Services;
 using WoofDisplayManager.App.ViewModels;
 using WoofDisplayManager.Core.Display;
 using WoofDisplayManager.Core.Rendering;
@@ -16,6 +17,8 @@ public partial class App : Application
 
     private Mutex? _singleInstanceMutex;
     private ConfigService? _configService;
+    private LocalizationService? _localizationService;
+    private ThemeService? _themeService;
     private HardwareMonitorService? _hardwareService;
     private FanControllerService? _fanControllerService;
     private OpenRgbService? _openRgbService;
@@ -42,7 +45,14 @@ public partial class App : Application
         }
 
         _configService = new ConfigService();
-        _hardwareService = new HardwareMonitorService();
+        _localizationService = new LocalizationService();
+        _themeService = new ThemeService();
+
+        // Apply saved language & theme before creating the main window
+        _localizationService.ApplyLanguage(_configService.Current.General.Language);
+        _themeService.ApplyTheme(_configService.Current.General.Theme);
+
+        _hardwareService = new HardwareMonitorService(() => _configService.Current.General.SensorPollIntervalMs);
         _fanControllerService = new FanControllerService(_configService, _hardwareService);
         _fpsService = new FpsMonitorService(_configService);
         _mediaService = new MediaSmtcService();
@@ -73,13 +83,16 @@ public partial class App : Application
             _fanControllerService,
             _openRgbService,
             _updateService,
+            _localizationService,
+            _themeService,
             ExitApplicationAsync,
             Dispatcher);
 
         _mainWindow = new MainWindow(_mainViewModel, _configService, _displayService, () => _isExiting);
-        _mainWindow.Icon = TrayIconHelper.CreateAppIcon();
+        _mainWindow.Icon = TrayIconHelper.LoadAppIcon();
 
         InitializeTrayIcon();
+        _localizationService.LanguageChanged += (_, _) => RebuildTrayMenu();
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         _hardwareService.Start();
@@ -118,43 +131,65 @@ public partial class App : Application
 
     private void InitializeTrayIcon()
     {
+        _trayIcon = new TaskbarIcon
+        {
+            IconSource = TrayIconHelper.LoadAppIcon(),
+            ToolTipText = _localizationService?.GetString("Str_TrayTooltip", "WoofDisplayHub — Thermalright 360 LCD")
+        };
+
+        _trayIcon.TrayMouseDoubleClick += (_, _) => ShowMainWindow();
+        RebuildTrayMenu();
+    }
+
+    private void RebuildTrayMenu()
+    {
+        if (_trayIcon is null || _localizationService is null)
+            return;
+
+        _trayIcon.ToolTipText = _localizationService.GetString("Str_TrayTooltip", "WoofDisplayHub — Thermalright 360 LCD");
+
         var contextMenu = new ContextMenu();
 
-        var openItem = new MenuItem { Header = "Apri WoofDisplayManager", FontWeight = FontWeights.SemiBold };
+        var openItem = new MenuItem
+        {
+            Header = _localizationService.GetString("Str_TrayOpen", "Apri WoofDisplayHub"),
+            FontWeight = FontWeights.SemiBold
+        };
         openItem.Click += (_, _) => ShowMainWindow();
         contextMenu.Items.Add(openItem);
         contextMenu.Items.Add(new Separator());
 
-        var autoItem = new MenuItem { Header = "Modalità: Auto-Switch" };
+        var autoItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAuto", "Modalità: Auto-Switch") };
         autoItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("Auto");
         contextMenu.Items.Add(autoItem);
 
-        var gamingItem = new MenuItem { Header = "Modalità: Gaming & Risorse" };
+        var gamingItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeGaming", "Modalità: Gaming & Risorse") };
         gamingItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("GamingResources");
         contextMenu.Items.Add(gamingItem);
 
-        var musicItem = new MenuItem { Header = "Modalità: Musica (Now Playing)" };
+        var musicItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeMusic", "Modalità: Musica (Now Playing)") };
         musicItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("MusicNowPlaying");
         contextMenu.Items.Add(musicItem);
 
-        var ambientItem = new MenuItem { Header = "Modalità: Ambient & Meteo" };
+        var ambientItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAmbient", "Modalità: Ambient & Meteo") };
         ambientItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("AmbientWeather");
         contextMenu.Items.Add(ambientItem);
 
         contextMenu.Items.Add(new Separator());
 
-        var exitItem = new MenuItem { Header = "Esci" };
+        var settingsItem = new MenuItem { Header = _localizationService.GetString("Str_TraySettings", "Impostazioni") };
+        settingsItem.Click += (_, _) =>
+        {
+            ShowMainWindow();
+            _mainViewModel?.SelectSectionCommand.Execute("3");
+        };
+        contextMenu.Items.Add(settingsItem);
+
+        var exitItem = new MenuItem { Header = _localizationService.GetString("Str_TrayExit", "Esci") };
         exitItem.Click += async (_, _) => await ExitApplicationAsync();
         contextMenu.Items.Add(exitItem);
 
-        _trayIcon = new TaskbarIcon
-        {
-            IconSource = TrayIconHelper.CreateAppIcon(),
-            ToolTipText = "WoofDisplayManager — Thermalright 360 LCD",
-            ContextMenu = contextMenu
-        };
-
-        _trayIcon.TrayMouseDoubleClick += (_, _) => ShowMainWindow();
+        _trayIcon.ContextMenu = contextMenu;
     }
 
     public void ShowMainWindow()
@@ -232,6 +267,7 @@ public partial class App : Application
         _mediaService?.Dispose();
         _weatherService?.Dispose();
         _updateService?.Dispose();
+        _themeService?.Dispose();
         _renderer?.Dispose();
         _trayIcon?.Dispose();
         _mainWindow?.Close();

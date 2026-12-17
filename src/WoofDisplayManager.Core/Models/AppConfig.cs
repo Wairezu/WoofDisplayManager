@@ -59,7 +59,7 @@ public sealed class DisplayConfig
 {
     public DisplayMode ManualMode { get; set; } = DisplayMode.GamingResources;
     public VisualStyle Style { get; set; } = VisualStyle.CleanModern;
-    public string AccentColorHex { get; set; } = "#00D4FF";
+    public string AccentColorHex { get; set; } = "#F4F738";
     public int BrightnessPercent { get; set; } = 100;
     public DisplayRotation Rotation { get; set; } = DisplayRotation.Rotate90;
     public bool SwapWireAxes { get; set; } = true;
@@ -158,8 +158,23 @@ public sealed class ArgbDeviceOverride
     public string StaticColorHex { get; set; } = "#00D4FF";
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum AppTheme
+{
+    LemonViolet = 0,
+    Dark = 1,
+    Light = 2,
+    System = 3,
+    Amoled = 4,
+    Midnight = 5,
+    WoofCyber = 6
+}
+
 public sealed class GeneralConfig
 {
+    public string Language { get; set; } = "it";
+    public AppTheme Theme { get; set; } = AppTheme.LemonViolet;
+    public int SensorPollIntervalMs { get; set; } = 1000;
     public bool StartWithWindows { get; set; } = false;
     public bool StartMinimizedToTray { get; set; } = true;
     public bool MinimizeToTrayOnClose { get; set; } = true;

@@ -13,31 +13,31 @@
         <!-- Header -->
         <DockPanel Grid.Row="0" Margin="0,0,0,12">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <CheckBox Content="Abilita controllo PWM"
+                <CheckBox Content="{DynamicResource Str_EnablePwm}"
                           IsChecked="{Binding GlobalFanControlEnabled}"
                           Margin="0,0,14,0" />
-                <ui:Button Content="Ripristina BIOS"
+                <ui:Button Content="{DynamicResource Str_RestoreBios}"
                            Icon="{ui:SymbolIcon Shield24}"
                            Appearance="Caution"
                            Command="{Binding RestoreBiosDefaultsCommand}" />
             </StackPanel>
 
             <StackPanel>
-                <TextBlock Text="Curve Ventole PWM — ASUS TUF GAMING X670E-PLUS"
+                <TextBlock Text="{DynamicResource Str_FansTitle}"
                            FontSize="22"
                            FontWeight="SemiBold"
-                           Foreground="White" />
+                           Foreground="{DynamicResource AppTextBrush}" />
                 <TextBlock Text="{Binding StatusBanner}"
                            FontSize="12"
-                           Foreground="{StaticResource AppAccentBrush}"
+                           Foreground="{DynamicResource AppAccentBrush}"
                            Margin="0,4,0,0" />
             </StackPanel>
         </DockPanel>
 
         <!-- Global Fail-Safe Bar -->
         <Border Grid.Row="1"
-                Background="{StaticResource AppCardBrush}"
-                BorderBrush="{StaticResource AppBorderBrush}"
+                Background="{DynamicResource AppCardBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="10"
                 Padding="14,10"
@@ -46,12 +46,12 @@
                 <TextBlock DockPanel.Dock="Right"
                            Text="{Binding EmergencyTemperatureC, StringFormat={}{0:0}°C → 100% PWM}"
                            FontWeight="SemiBold"
-                           Foreground="#F87171"
+                           Foreground="#EF4444"
                            VerticalAlignment="Center"
                            Margin="12,0,0,0" />
-                <TextBlock Text="Soglia emergenza Fail-Safe:"
+                <TextBlock Text="{DynamicResource Str_FailSafeThreshold}"
                            VerticalAlignment="Center"
-                           Foreground="{StaticResource AppMutedTextBrush}"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
                            Margin="0,0,12,0" />
                 <Slider Minimum="70" Maximum="95"
                         Value="{Binding EmergencyTemperatureC}"
@@ -71,16 +71,16 @@
 
             <!-- Detected PWM Channels -->
             <Border Grid.Column="0"
-                    Background="{StaticResource AppCardBrush}"
-                    BorderBrush="{StaticResource AppBorderBrush}"
+                    Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="10">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top"
-                               Text="Canali PWM Rilevati"
+                               Text="{DynamicResource Str_DetectedPwmChannels}"
                                FontWeight="SemiBold"
-                               Foreground="White"
+                               Foreground="{DynamicResource AppTextBrush}"
                                Margin="4,2,4,10" />
                     <ListBox ItemsSource="{Binding Channels}"
                              SelectedItem="{Binding SelectedChannel}"
@@ -88,8 +88,8 @@
                              BorderThickness="0">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#131823"
-                                        BorderBrush="#273244"
+                                <Border Background="{DynamicResource AppInnerCardBrush}"
+                                        BorderBrush="{DynamicResource AppBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="8"
                                         Padding="10,8"
@@ -98,16 +98,16 @@
                                         <TextBlock Text="{Binding DisplayName}"
                                                    FontWeight="SemiBold"
                                                    FontSize="12.5"
-                                                   Foreground="White"
+                                                   Foreground="{DynamicResource AppTextBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <DockPanel Margin="0,4,0,0">
                                             <TextBlock Text="{Binding CurrentRpm, StringFormat={}{0:0} RPM}"
                                                        FontSize="11.5"
-                                                       Foreground="{StaticResource AppAccentBrush}" />
+                                                       Foreground="{DynamicResource AppAccentBrush}" />
                                             <TextBlock DockPanel.Dock="Right"
                                                        Text="{Binding CurrentPwmPercent, StringFormat={}{0:0}% PWM}"
                                                        FontSize="11.5"
-                                                       Foreground="{StaticResource AppMutedTextBrush}" />
+                                                       Foreground="{DynamicResource AppMutedTextBrush}" />
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
@@ -119,8 +119,8 @@
 
             <!-- Interactive Curve Editor & Per-Fan Settings -->
             <Border Grid.Column="2"
-                    Background="{StaticResource AppCardBrush}"
-                    BorderBrush="{StaticResource AppBorderBrush}"
+                    Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="16">
@@ -134,16 +134,16 @@
                     <!-- Per-Fan Top Bar -->
                     <DockPanel Grid.Row="0" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <ui:Button Content="Silenziosa" Command="{Binding ApplySilentPresetCommand}" Margin="0,0,6,0" />
-                            <ui:Button Content="Bilanciata" Command="{Binding ApplyBalancedPresetCommand}" Margin="0,0,6,0" />
-                            <ui:Button Content="Performance" Command="{Binding ApplyPerformancePresetCommand}" />
+                            <ui:Button Content="{DynamicResource Str_PresetSilent}" Command="{Binding ApplySilentPresetCommand}" Margin="0,0,6,0" />
+                            <ui:Button Content="{DynamicResource Str_PresetBalanced}" Command="{Binding ApplyBalancedPresetCommand}" Margin="0,0,6,0" />
+                            <ui:Button Content="{DynamicResource Str_PresetPerformance}" Command="{Binding ApplyPerformancePresetCommand}" />
                         </StackPanel>
-                        <CheckBox Content="Attiva curva per questo canale"
+                        <CheckBox Content="{DynamicResource Str_EnableChannelCurve}"
                                   IsChecked="{Binding SelectedCurveEnabled}"
                                   VerticalAlignment="Center" />
                     </DockPanel>
 
-                    <!-- Interactive Graph -->
+                    <!-- Interactive Graph (theme-reactive via ThemeVersion) -->
                     <controls:FanCurveEditorControl x:Name="CurveEditor"
                                                     Grid.Row="1"
                                                     MinHeight="230"
@@ -151,6 +151,7 @@
                                                     CurrentTemperature="{Binding LiveSourceTempC}"
                                                     CurrentPwm="{Binding LiveCurrentPwm}"
                                                     EmergencyTemperature="{Binding EmergencyTemperatureC}"
+                                                    ThemeVersion="{Binding DataContext.ThemeVersion, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CurveModified="OnCurveModified" />
 
                     <!-- Bottom Controls: Sensor, Hysteresis, Smoothing -->
@@ -164,9 +165,9 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Sensore sorgente"
+                            <TextBlock Text="{DynamicResource Str_SensorSource}"
                                        FontSize="11.5"
-                                       Foreground="{StaticResource AppMutedTextBrush}"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,4" />
                             <ComboBox ItemsSource="{Binding AvailableSensorSources}"
                                       SelectedItem="{Binding SelectedSensorSource}" />
@@ -174,10 +175,10 @@
 
                         <StackPanel Grid.Column="2">
                             <DockPanel Margin="0,0,0,4">
-                                <TextBlock Text="Isteresi" FontSize="11.5" Foreground="{StaticResource AppMutedTextBrush}" />
+                                <TextBlock Text="{DynamicResource Str_Hysteresis}" FontSize="11.5" Foreground="{DynamicResource AppMutedTextBrush}" />
                                 <TextBlock DockPanel.Dock="Right"
                                            Text="{Binding SelectedHysteresisC, StringFormat={}{0:0.0}°C}"
-                                           FontSize="11.5" Foreground="White" />
+                                           FontSize="11.5" Foreground="{DynamicResource AppTextBrush}" />
                             </DockPanel>
                             <Slider Minimum="0" Maximum="8" TickFrequency="0.5" IsSnapToTickEnabled="True"
                                     Value="{Binding SelectedHysteresisC}" />
@@ -185,10 +186,10 @@
 
                         <StackPanel Grid.Column="4">
                             <DockPanel Margin="0,0,0,4">
-                                <TextBlock Text="Smoothing (reattività)" FontSize="11.5" Foreground="{StaticResource AppMutedTextBrush}" />
+                                <TextBlock Text="{DynamicResource Str_Smoothing}" FontSize="11.5" Foreground="{DynamicResource AppMutedTextBrush}" />
                                 <TextBlock DockPanel.Dock="Right"
                                            Text="{Binding SelectedSmoothingFactor, StringFormat={}{0:0.00}}"
-                                           FontSize="11.5" Foreground="White" />
+                                           FontSize="11.5" Foreground="{DynamicResource AppTextBrush}" />
                             </DockPanel>
                             <Slider Minimum="0.1" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
                                     Value="{Binding SelectedSmoothingFactor}" />

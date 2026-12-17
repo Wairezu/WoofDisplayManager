@@ -139,7 +139,7 @@ public sealed class OpenRgbSdkClient : IDisposable
             _negotiatedVersion = Math.Min(serverVer, SupportedProtocolVersion);
 
             // 2. Register client name
-            byte[] nameBytes = Encoding.UTF8.GetBytes("WoofDisplayManager\0");
+            byte[] nameBytes = Encoding.UTF8.GetBytes("WoofDisplayHub\0");
             await SendPacketUnlockedAsync(0, PacketSetClientName, nameBytes, ct).ConfigureAwait(false);
 
             // 3. Query controller count

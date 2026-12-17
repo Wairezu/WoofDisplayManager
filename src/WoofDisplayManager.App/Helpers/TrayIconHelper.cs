@@ -5,12 +5,38 @@ using System.Windows.Media.Imaging;
 namespace WoofDisplayManager.App.Helpers;
 
 /// <summary>
-/// Generates a crisp 32x32 tray and window icon in memory using WPF vector rendering
-/// without requiring System.Drawing or external binary asset files.
+/// Loads the official WoofDisplayHub rounded PNG/ICO resource for window, System Tray, and sidebar branding,
+/// falling back to a crisp in-memory vector icon if resource assets are not yet present.
 /// </summary>
 public static class TrayIconHelper
 {
-    public static BitmapSource CreateAppIcon()
+    private static BitmapSource? _cachedLogo;
+
+    public static BitmapSource LoadAppIcon()
+    {
+        if (_cachedLogo is not null)
+            return _cachedLogo;
+
+        try
+        {
+            var uri = new Uri("pack://application:,,,/Assets/WoofDisplayHub.png", UriKind.Absolute);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.UriSource = uri;
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.EndInit();
+            bmp.Freeze();
+            _cachedLogo = bmp;
+            return bmp;
+        }
+        catch
+        {
+            _cachedLogo = CreateFallbackVectorIcon();
+            return _cachedLogo;
+        }
+    }
+
+    public static BitmapSource CreateFallbackVectorIcon()
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
@@ -19,14 +45,12 @@ public static class TrayIconHelper
                 Color.FromRgb(0x10, 0x18, 0x28),
                 Color.FromRgb(0x09, 0x0D, 0x16),
                 45);
-            var borderPen = new Pen(new SolidColorBrush(Color.FromRgb(0x00, 0xD4, 0xFF)), 2.2);
-            dc.DrawRoundedRectangle(bgBrush, borderPen, new Rect(2, 2, 28, 28), 6, 6);
+            var borderPen = new Pen(new SolidColorBrush(Color.FromRgb(0x00, 0xE5, 0xFF)), 2.2);
+            dc.DrawRoundedRectangle(bgBrush, borderPen, new Rect(2, 2, 28, 28), 7, 7);
 
-            // Stylized LCD screen inner rectangle
-            var innerBrush = new SolidColorBrush(Color.FromRgb(0x00, 0xD4, 0xFF));
-            dc.DrawRoundedRectangle(null, new Pen(innerBrush, 1.5), new Rect(7, 8, 18, 12), 2, 2);
+            var innerBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x2E, 0x97));
+            dc.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(Color.FromRgb(0x00, 0xE5, 0xFF)), 1.5), new Rect(7, 8, 18, 12), 2, 2);
 
-            // Stylized "W" wave bar inside LCD
             var geo = new StreamGeometry();
             using (var ctx = geo.Open())
             {
@@ -38,8 +62,6 @@ public static class TrayIconHelper
             }
             geo.Freeze();
             dc.DrawGeometry(null, new Pen(Brushes.White, 1.8) { LineJoin = PenLineJoin.Round }, geo);
-
-            // Stand dot
             dc.DrawRoundedRectangle(innerBrush, null, new Rect(12, 23, 8, 2.2), 1, 1);
         }
 

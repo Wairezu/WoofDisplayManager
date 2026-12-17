@@ -12,6 +12,7 @@ public sealed class HardwareMonitorService : IDisposable
 {
     private readonly UpdateVisitor _visitor = new();
     private readonly object _computerLock = new();
+    private readonly Func<int> _pollIntervalMsProvider;
     private Computer? _computer;
     private CancellationTokenSource? _cts;
     private Task? _pollTask;
@@ -22,6 +23,11 @@ public sealed class HardwareMonitorService : IDisposable
     public HardwareSnapshot Current { get; private set; } = HardwareSnapshot.Empty;
 
     public event EventHandler<HardwareSnapshot>? SnapshotUpdated;
+
+    public HardwareMonitorService(Func<int>? pollIntervalMsProvider = null)
+    {
+        _pollIntervalMsProvider = pollIntervalMsProvider ?? (() => 1000);
+    }
 
     public void Start()
     {
@@ -83,9 +89,10 @@ public sealed class HardwareMonitorService : IDisposable
                 // Keep polling resilient
             }
 
+            int delayMs = Math.Clamp(_pollIntervalMsProvider(), 500, 2000);
             try
             {
-                await Task.Delay(1000, ct).ConfigureAwait(false);
+                await Task.Delay(delayMs, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

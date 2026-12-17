@@ -8,13 +8,26 @@
             <ResourceDictionary.MergedDictionaries>
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
+                <ResourceDictionary Source="Resources/Strings.it.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#141821" />
-            <SolidColorBrush x:Key="AppCardBrush" Color="#1B212E" />
-            <SolidColorBrush x:Key="AppBorderBrush" Color="#2A3347" />
-            <SolidColorBrush x:Key="AppAccentBrush" Color="#00D4FF" />
-            <SolidColorBrush x:Key="AppMutedTextBrush" Color="#8E9BAE" />
+            <!-- Default Lemon & Violet brushes (replaced dynamically at runtime by ThemeService) -->
+            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#120E1B" />
+            <SolidColorBrush x:Key="AppSidebarBrush" Color="#161022" />
+            <SolidColorBrush x:Key="AppCardBrush" Color="#1C152B" />
+            <SolidColorBrush x:Key="AppInnerCardBrush" Color="#241B38" />
+            <SolidColorBrush x:Key="AppBorderBrush" Color="#3A2C59" />
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#F4F738" />
+            <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#FFE838" />
+            <SolidColorBrush x:Key="AppAccentForegroundBrush" Color="#120E1B" />
+            <SolidColorBrush x:Key="AppSecondaryAccentBrush" Color="#9D4EDD" />
+            <SolidColorBrush x:Key="AppTextBrush" Color="#F7F5FF" />
+            <SolidColorBrush x:Key="AppMutedTextBrush" Color="#B6ACD0" />
+            <SolidColorBrush x:Key="AppBannerBgBrush" Color="#241B38" />
+            <SolidColorBrush x:Key="AppGraphBgBrush" Color="#120E1B" />
+            <SolidColorBrush x:Key="AppGraphGridBrush" Color="#3D9D4EDD" />
+            <SolidColorBrush x:Key="AppGraphAreaBrush" Color="#2E9D4EDD" />
+            <SolidColorBrush x:Key="AppGraphTooltipBgBrush" Color="#EE1C152B" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -5,11 +5,20 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\WoofDisplayHub.ico</ApplicationIcon>
     <RootNamespace>WoofDisplayManager.App</RootNamespace>
     <AssemblyName>WoofDisplayManager</AssemblyName>
-    <Authors>WoofDisplayManager Contributors</Authors>
-    <Description>Lightweight Windows controller for Thermalright Frozen Warframe 360 LCD, hardware monitoring, PWM fan curves, and OpenRGB ARGB sync.</Description>
+    <Product>WoofDisplayHub</Product>
+    <AssemblyTitle>WoofDisplayHub</AssemblyTitle>
+    <Title>WoofDisplayHub</Title>
+    <Authors>WoofDisplayHub Contributors</Authors>
+    <Description>WoofDisplayHub — Lightweight Windows controller for Thermalright Frozen Warframe 360 LCD, hardware monitoring, PWM fan curves, and OpenRGB ARGB sync.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\WoofDisplayHub.png" />
+    <Resource Include="Assets\WoofDisplayHub.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />

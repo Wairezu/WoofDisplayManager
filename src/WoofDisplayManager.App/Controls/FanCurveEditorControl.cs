@@ -7,7 +7,7 @@ using WoofDisplayManager.Core.Models;
 namespace WoofDisplayManager.App.Controls;
 
 /// <summary>
-/// Interactive native WPF fan curve graph (20°C–100°C vs 0%–100% PWM).
+/// Interactive native WPF fan curve graph (20°C–100°C vs 0%–100% PWM) fully theme-aware via DynamicResource lookup.
 /// Supports dragging control points, double-clicking to add points, right-clicking to delete points,
 /// live sensor crosshair overlay, and emergency temperature threshold marker.
 /// </summary>
@@ -37,6 +37,10 @@ public sealed class FanCurveEditorControl : FrameworkElement
         nameof(EmergencyTemperature), typeof(double), typeof(FanCurveEditorControl),
         new FrameworkPropertyMetadata(85.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty ThemeVersionProperty = DependencyProperty.Register(
+        nameof(ThemeVersion), typeof(int), typeof(FanCurveEditorControl),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public IList<FanCurvePoint>? Points
     {
         get => (IList<FanCurvePoint>?)GetValue(PointsProperty);
@@ -61,20 +65,26 @@ public sealed class FanCurveEditorControl : FrameworkElement
         set => SetValue(EmergencyTemperatureProperty, value);
     }
 
+    public int ThemeVersion
+    {
+        get => (int)GetValue(ThemeVersionProperty);
+        set => SetValue(ThemeVersionProperty, value);
+    }
+
     public event EventHandler? CurveModified;
 
     private int _draggedIndex = -1;
     private int _hoveredIndex = -1;
 
-    private static readonly Brush BgBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x0E, 0x13, 0x1C)));
-    private static readonly Brush AreaBrush = Freeze(new SolidColorBrush(Color.FromArgb(45, 0x00, 0xD4, 0xFF)));
-    private static readonly Brush AccentBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x00, 0xD4, 0xFF)));
-    private static readonly Brush LiveDotBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)));
-    private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x8E, 0x9B, 0xAE)));
-    private static readonly Brush TooltipBgBrush = Freeze(new SolidColorBrush(Color.FromArgb(220, 0x15, 0x1D, 0x2B)));
-    private static readonly Pen GridPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(35, 255, 255, 255)), 1.0));
-    private static readonly Pen CurvePen = Freeze(new Pen(AccentBrush, 2.4));
-    private static readonly Pen EmergencyPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(180, 0xEF, 0x44, 0x44)), 1.5)
+    private static readonly Brush FallbackBgBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x12, 0x0E, 0x1B)));
+    private static readonly Brush FallbackAreaBrush = Freeze(new SolidColorBrush(Color.FromArgb(46, 0x9D, 0x4E, 0xDD)));
+    private static readonly Brush FallbackAccentBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF4, 0xF7, 0x38)));
+    private static readonly Brush FallbackSecondaryAccentBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x9D, 0x4E, 0xDD)));
+    private static readonly Brush FallbackGridBrush = Freeze(new SolidColorBrush(Color.FromArgb(61, 0x9D, 0x4E, 0xDD)));
+    private static readonly Brush FallbackTextBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF7, 0xF5, 0xFF)));
+    private static readonly Brush FallbackLabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xB6, 0xAC, 0xD0)));
+    private static readonly Brush FallbackTooltipBgBrush = Freeze(new SolidColorBrush(Color.FromArgb(238, 0x1C, 0x15, 0x2B)));
+    private static readonly Pen EmergencyPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(190, 0xEF, 0x44, 0x44)), 1.5)
     {
         DashStyle = DashStyles.Dash
     });
@@ -84,6 +94,21 @@ public sealed class FanCurveEditorControl : FrameworkElement
     {
         ClipToBounds = true;
         Cursor = Cursors.Cross;
+    }
+
+    private Brush ResolveBrush(string key, Brush fallback) =>
+        TryFindResource(key) as Brush ?? fallback;
+
+    private static Brush WithAlpha(Brush source, byte alpha)
+    {
+        if (source is SolidColorBrush scb)
+        {
+            var c = scb.Color;
+            var b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+            b.Freeze();
+            return b;
+        }
+        return source;
     }
 
     private Rect PlotRect => new(
@@ -116,15 +141,40 @@ public sealed class FanCurveEditorControl : FrameworkElement
         var r = PlotRect;
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
+        var bgBrush = ResolveBrush("AppGraphBgBrush", FallbackBgBrush);
+        var gridBrush = ResolveBrush("AppGraphGridBrush", FallbackGridBrush);
+        var areaBrush = ResolveBrush("AppGraphAreaBrush", FallbackAreaBrush);
+        var accentBrush = ResolveBrush("AppAccentBrush", FallbackAccentBrush);
+        var secondaryBrush = ResolveBrush("AppSecondaryAccentBrush", FallbackSecondaryAccentBrush);
+        var textBrush = ResolveBrush("AppTextBrush", FallbackTextBrush);
+        var labelBrush = ResolveBrush("AppMutedTextBrush", FallbackLabelBrush);
+        var tooltipBgBrush = ResolveBrush("AppGraphTooltipBgBrush", FallbackTooltipBgBrush);
+
+        var gridPen = new Pen(gridBrush, 1.0);
+        var curveGlowPen = new Pen(WithAlpha(secondaryBrush, 76), 6.0)
+        {
+            LineJoin = PenLineJoin.Round,
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round
+        };
+        var curvePen = new Pen(accentBrush, 2.6)
+        {
+            LineJoin = PenLineJoin.Round,
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round
+        };
+        var handleOutlinePen = new Pen(bgBrush, 2.0);
+        var activeHaloBrush = WithAlpha(secondaryBrush, 110);
+
         // Background
-        dc.DrawRoundedRectangle(BgBrush, GridPen, new Rect(0, 0, ActualWidth, ActualHeight), 8, 8);
+        dc.DrawRoundedRectangle(bgBrush, gridPen, new Rect(0, 0, ActualWidth, ActualHeight), 8, 8);
 
         // Horizontal grid lines (0..100% PWM)
         for (int pwm = 0; pwm <= 100; pwm += 20)
         {
             double y = ToCanvas(MinTemp, pwm).Y;
-            dc.DrawLine(GridPen, new Point(r.Left, y), new Point(r.Right, y));
-            var txt = CreateText($"{pwm}%", 10.5, LabelBrush, dpi);
+            dc.DrawLine(gridPen, new Point(r.Left, y), new Point(r.Right, y));
+            var txt = CreateText($"{pwm}%", 10.5, labelBrush, dpi);
             dc.DrawText(txt, new Point(r.Left - txt.Width - 6, y - txt.Height / 2));
         }
 
@@ -132,8 +182,8 @@ public sealed class FanCurveEditorControl : FrameworkElement
         for (int temp = 20; temp <= 100; temp += 10)
         {
             double x = ToCanvas(temp, 0).X;
-            dc.DrawLine(GridPen, new Point(x, r.Top), new Point(x, r.Bottom));
-            var txt = CreateText($"{temp}°", 10.5, LabelBrush, dpi);
+            dc.DrawLine(gridPen, new Point(x, r.Top), new Point(x, r.Bottom));
+            var txt = CreateText($"{temp}°", 10.5, labelBrush, dpi);
             dc.DrawText(txt, new Point(x - txt.Width / 2, r.Bottom + 6));
         }
 
@@ -165,9 +215,9 @@ public sealed class FanCurveEditorControl : FrameworkElement
                 ctx.LineTo(new Point(r.Right, r.Bottom), false, false);
             }
             areaGeo.Freeze();
-            dc.DrawGeometry(AreaBrush, null, areaGeo);
+            dc.DrawGeometry(areaBrush, null, areaGeo);
 
-            // Curve polyline
+            // Curve polyline with subtle secondary glow + crisp primary accent stroke
             var lineGeo = new StreamGeometry();
             using (var ctx = lineGeo.Open())
             {
@@ -176,36 +226,43 @@ public sealed class FanCurveEditorControl : FrameworkElement
                     ctx.LineTo(screenPts[i], true, true);
             }
             lineGeo.Freeze();
-            dc.DrawGeometry(null, CurvePen, lineGeo);
+            dc.DrawGeometry(null, curveGlowPen, lineGeo);
+            dc.DrawGeometry(null, curvePen, lineGeo);
 
             // Draggable handles
             for (int i = 0; i < pts.Count; i++)
             {
                 var p = ToCanvas(pts[i].TemperatureC, pts[i].SpeedPercent);
                 bool active = i == _draggedIndex || i == _hoveredIndex;
-                double radius = active ? HandleRadius + 2 : HandleRadius;
-
-                dc.DrawEllipse(active ? Brushes.White : AccentBrush, new Pen(BgBrush, 2.0), p, radius, radius);
+                double radius = active ? HandleRadius + 1.5 : HandleRadius;
 
                 if (active)
                 {
-                    var tip = CreateText($"{pts[i].TemperatureC:0}°C → {pts[i].SpeedPercent:0}%", 11, Brushes.White, dpi);
+                    dc.DrawEllipse(activeHaloBrush, null, p, radius + 4.5, radius + 4.5);
+                }
+
+                dc.DrawEllipse(active ? textBrush : accentBrush, handleOutlinePen, p, radius, radius);
+
+                if (active)
+                {
+                    var tip = CreateText($"{pts[i].TemperatureC:0}°C → {pts[i].SpeedPercent:0}%", 11, textBrush, dpi);
                     double tx = Math.Clamp(p.X - tip.Width / 2, r.Left + 4, r.Right - tip.Width - 8);
                     double ty = p.Y - tip.Height - 14;
                     if (ty < r.Top + 2) ty = p.Y + 12;
 
-                    dc.DrawRoundedRectangle(TooltipBgBrush, CurvePen, new Rect(tx - 5, ty - 2, tip.Width + 10, tip.Height + 4), 4, 4);
+                    dc.DrawRoundedRectangle(tooltipBgBrush, curvePen, new Rect(tx - 5, ty - 2, tip.Width + 10, tip.Height + 4), 4, 4);
                     dc.DrawText(tip, new Point(tx, ty));
                 }
             }
         }
 
-        // Live sensor operating dot
+        // Live sensor operating dot (secondary violet outer glow + accent lemon inner glow & core)
         if (CurrentTemperature > 0)
         {
             var livePos = ToCanvas(CurrentTemperature, CurrentPwm);
-            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(60, 0x10, 0xB9, 0x81)), null, livePos, 10, 10);
-            dc.DrawEllipse(LiveDotBrush, new Pen(Brushes.White, 1.5), livePos, 4.5, 4.5);
+            dc.DrawEllipse(WithAlpha(secondaryBrush, 95), null, livePos, 11.5, 11.5);
+            dc.DrawEllipse(WithAlpha(accentBrush, 75), null, livePos, 7.5, 7.5);
+            dc.DrawEllipse(accentBrush, new Pen(bgBrush, 1.8), livePos, 4.8, 4.8);
         }
     }
 
@@ -227,7 +284,6 @@ public sealed class FanCurveEditorControl : FrameworkElement
             return;
         }
 
-        // Double click adds a new control point (up to 8 points)
         if (e.ClickCount == 2 && pts.Count < 8 && PlotRect.Contains(pos))
         {
             var (temp, pwm) = FromCanvas(pos);
@@ -251,7 +307,6 @@ public sealed class FanCurveEditorControl : FrameworkElement
         {
             var (temp, pwm) = FromCanvas(pos);
 
-            // Constrain temperature between neighbors to preserve monotonic order
             float minAllowed = _draggedIndex > 0 ? pts[_draggedIndex - 1].TemperatureC + 2f : (float)MinTemp;
             float maxAllowed = _draggedIndex < pts.Count - 1 ? pts[_draggedIndex + 1].TemperatureC - 2f : (float)MaxTemp;
 

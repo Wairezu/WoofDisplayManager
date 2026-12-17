@@ -16,24 +16,69 @@ public sealed class ConfigService
     private readonly object _syncLock = new();
 
     public string ConfigFilePath { get; }
+    public string ConfigDirectory => Path.GetDirectoryName(ConfigFilePath) ?? string.Empty;
+    public bool WasMigratedFromLegacy { get; private set; }
 
     public AppConfig Current { get; private set; }
 
     public event EventHandler<AppConfig>? ConfigChanged;
 
-    public ConfigService(string? customConfigPath = null)
+    public ConfigService(string? customConfigPath = null, string? customLegacyConfigPath = null)
     {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
         if (!string.IsNullOrWhiteSpace(customConfigPath))
         {
             ConfigFilePath = customConfigPath;
         }
         else
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            ConfigFilePath = Path.Combine(appData, "WoofDisplayManager", "config.json");
+            ConfigFilePath = Path.Combine(appData, "WoofDisplayHub", "config.json");
         }
 
+        string? legacyPath = !string.IsNullOrWhiteSpace(customLegacyConfigPath)
+            ? customLegacyConfigPath
+            : (string.IsNullOrWhiteSpace(customConfigPath)
+                ? Path.Combine(appData, "WoofDisplayManager", "config.json")
+                : null);
+
+        TryMigrateFromLegacy(legacyPath);
         Current = LoadInternal();
+    }
+
+    private void TryMigrateFromLegacy(string? legacyConfigPath)
+    {
+        if (string.IsNullOrWhiteSpace(legacyConfigPath))
+            return;
+
+        try
+        {
+            if (File.Exists(ConfigFilePath) || !File.Exists(legacyConfigPath))
+                return;
+
+            var targetDir = Path.GetDirectoryName(ConfigFilePath);
+            if (!string.IsNullOrEmpty(targetDir))
+                Directory.CreateDirectory(targetDir);
+
+            File.Copy(legacyConfigPath, ConfigFilePath, overwrite: false);
+            WasMigratedFromLegacy = true;
+
+            // Also migrate local weather cache if present
+            var legacyDir = Path.GetDirectoryName(legacyConfigPath);
+            if (!string.IsNullOrEmpty(legacyDir) && !string.IsNullOrEmpty(targetDir))
+            {
+                var legacyWeather = Path.Combine(legacyDir, "weather_cache.json");
+                var targetWeather = Path.Combine(targetDir, "weather_cache.json");
+                if (File.Exists(legacyWeather) && !File.Exists(targetWeather))
+                {
+                    File.Copy(legacyWeather, targetWeather, overwrite: false);
+                }
+            }
+        }
+        catch
+        {
+            // Non-fatal; falls back cleanly to default config if legacy path is inaccessible
+        }
     }
 
     private AppConfig LoadInternal()
@@ -116,6 +161,18 @@ public sealed class ConfigService
         cfg.Argb.BrightnessPercent = Math.Clamp(cfg.Argb.BrightnessPercent, 0, 100);
         cfg.Argb.EffectSpeed = Math.Clamp(cfg.Argb.EffectSpeed, 1, 100);
         cfg.Argb.Port = Math.Clamp(cfg.Argb.Port, 1, 65535);
+
+        cfg.General.Language = cfg.General.Language?.ToLowerInvariant() switch
+        {
+            "en" => "en",
+            _ => "it"
+        };
+        cfg.General.SensorPollIntervalMs = cfg.General.SensorPollIntervalMs switch
+        {
+            <= 600 => 500,
+            >= 1750 => 2000,
+            _ => 1000
+        };
         return cfg;
     }
 }

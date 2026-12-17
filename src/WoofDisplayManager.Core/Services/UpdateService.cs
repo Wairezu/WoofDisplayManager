@@ -129,7 +129,7 @@ public sealed class UpdateService : IDisposable
             ? (downloadUrl is not null
                 ? $"Nuova versione v{latestVersion} disponibile! (attuale: v{normalizedCurrent})"
                 : $"Nuova versione v{latestVersion} trovata, ma il pacchetto .zip è ancora in compilazione su GitHub.")
-            : $"WoofDisplayManager è aggiornato (v{normalizedCurrent}).";
+            : $"WoofDisplayHub è aggiornato (v{normalizedCurrent}).";
 
         return new UpdateCheckResult(
             IsUpdateAvailable: isNewer && downloadUrl is not null,

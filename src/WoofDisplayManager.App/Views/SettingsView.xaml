@@ -3,33 +3,112 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,8,16">
-            <TextBlock Text="Impostazioni Generali"
+        <StackPanel Margin="0,0,8,18">
+            <TextBlock Text="{DynamicResource Str_SettingsTitle}"
                        FontSize="22"
                        FontWeight="SemiBold"
-                       Foreground="White" />
-            <TextBlock Text="Comportamento System Tray, aggiornamenti automatici, avvio elevato e diagnostica."
+                       Foreground="{DynamicResource AppTextBrush}" />
+            <TextBlock Text="{DynamicResource Str_SettingsSubtitle}"
                        FontSize="12"
-                       Foreground="{StaticResource AppMutedTextBrush}"
+                       Foreground="{DynamicResource AppMutedTextBrush}"
                        Margin="0,4,0,18" />
 
-            <!-- Auto-Updater Card -->
-            <Border Background="{StaticResource AppCardBrush}"
-                    BorderBrush="{StaticResource AppBorderBrush}"
+            <!-- Card 1: Appearance & Language -->
+            <Border Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="18"
                     Margin="0,0,0,14">
                 <StackPanel>
-                    <DockPanel Margin="0,0,0,10">
+                    <TextBlock Text="{DynamicResource Str_CardAppearance}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Margin="0,0,0,12" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="{DynamicResource Str_Language}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding AvailableLanguages}"
+                                      SelectedItem="{Binding SelectedLanguageOption}"
+                                      DisplayMemberPath="DisplayName" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="{DynamicResource Str_AppTheme}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding AvailableThemes}"
+                                      SelectedItem="{Binding SelectedThemeOption}"
+                                      DisplayMemberPath="DisplayName" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Card 2: System, Sensors & Auto-Updater -->
+            <Border Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Str_CardSystem}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Margin="0,0,0,12" />
+
+                    <CheckBox Content="{DynamicResource Str_StartWithWindows}"
+                              IsChecked="{Binding StartWithWindows}"
+                              Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding StartupStatusMessage}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource AppAccentBrush}"
+                               Margin="24,0,0,10" />
+
+                    <CheckBox Content="{DynamicResource Str_MinimizeToTray}"
+                              IsChecked="{Binding MinimizeToTrayOnClose}"
+                              Margin="0,0,0,12" />
+
+                    <TextBlock Text="{DynamicResource Str_SensorPollInterval}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableSensorIntervals}"
+                              SelectedItem="{Binding SelectedSensorIntervalOption}"
+                              DisplayMemberPath="DisplayName"
+                              Width="220"
+                              HorizontalAlignment="Left"
+                              Margin="0,0,0,14" />
+
+                    <Separator Margin="0,0,0,12" />
+
+                    <DockPanel Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:Button Content="Controlla ora"
+                            <ui:Button Content="{DynamicResource Str_CheckNow}"
                                        Icon="{ui:SymbolIcon ArrowSync24}"
                                        Command="{Binding CheckForUpdatesCommand}"
                                        Margin="0,0,8,0" />
-                            <ui:Button Content="Scarica e installa"
+                            <ui:Button Content="{DynamicResource Str_DownloadAndInstall}"
                                        Icon="{ui:SymbolIcon ArrowDownload24}"
                                        Appearance="Primary"
+                                       Background="{DynamicResource AppAccentBrush}"
+                                       MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                                       Foreground="{DynamicResource AppAccentForegroundBrush}"
+                                       FontWeight="SemiBold"
                                        Command="{Binding InstallUpdateCommand}">
                                 <ui:Button.Style>
                                     <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
@@ -44,25 +123,14 @@
                             </ui:Button>
                         </StackPanel>
 
-                        <StackPanel>
-                            <TextBlock Text="Aggiornamenti Automatici (GitHub Releases)"
-                                       FontSize="15"
-                                       FontWeight="SemiBold"
-                                       Foreground="White" />
-                            <TextBlock Text="{Binding AppVersionDisplay}"
-                                       FontSize="11.5"
-                                       Foreground="{StaticResource AppMutedTextBrush}"
-                                       Margin="0,2,0,0" />
-                        </StackPanel>
+                        <CheckBox Content="{DynamicResource Str_AutoCheckUpdates}"
+                                  IsChecked="{Binding AutoCheckUpdates}"
+                                  VerticalAlignment="Center" />
                     </DockPanel>
-
-                    <CheckBox Content="Controlla automaticamente nuovi aggiornamenti all'avvio"
-                              IsChecked="{Binding AutoCheckUpdates}"
-                              Margin="0,0,0,8" />
 
                     <TextBlock Text="{Binding UpdateStatusText}"
                                FontSize="12"
-                               Foreground="{StaticResource AppAccentBrush}"
+                               Foreground="{DynamicResource AppAccentBrush}"
                                TextWrapping="Wrap" />
 
                     <ProgressBar Minimum="0" Maximum="100" Height="6" Margin="0,8,0,0"
@@ -83,7 +151,7 @@
                              IsReadOnly="True"
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
-                             MaxHeight="130"
+                             MaxHeight="120"
                              VerticalScrollBarVisibility="Auto"
                              Margin="0,10,0,0">
                         <TextBox.Style>
@@ -100,72 +168,99 @@
                 </StackPanel>
             </Border>
 
-            <!-- System & Startup Card -->
-            <Border Background="{StaticResource AppCardBrush}"
-                    BorderBrush="{StaticResource AppBorderBrush}"
+            <!-- Card 3: Display Hardware & Diagnostics -->
+            <Border Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="18"
                     Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="Sistema &amp; Avvio Automatico"
+                    <TextBlock Text="{DynamicResource Str_CardDisplayDiag}"
                                FontSize="15"
                                FontWeight="SemiBold"
-                               Foreground="White"
+                               Foreground="{DynamicResource AppTextBrush}"
                                Margin="0,0,0,12" />
 
-                    <CheckBox Content="Riduci nella System Tray alla chiusura (X) e metti in pausa anteprima UI"
-                              IsChecked="{Binding MinimizeToTrayOnClose}"
-                              Margin="0,0,0,10" />
-                    <CheckBox Content="Avvia con Windows (ridotto a icona tramite Task Scheduler con privilegi elevati — senza popup UAC)"
-                              IsChecked="{Binding StartWithWindows}"
-                              Margin="0,0,0,6" />
-                    <TextBlock Text="{Binding StartupStatusMessage}"
-                               FontSize="11.5"
-                               Foreground="{StaticResource AppAccentBrush}"
-                               Margin="24,0,0,12" />
-
-                    <CheckBox Content="Pulisci il display LCD alla chiusura dell'applicazione"
-                              IsChecked="{Binding ClearDisplayOnExit}"
-                              Margin="0,0,0,10" />
-                    <CheckBox Content="Pulisci il display LCD alla sospensione (Sleep) del PC"
-                              IsChecked="{Binding ClearDisplayOnSleep}"
-                              Margin="0,0,0,10" />
-                    <CheckBox Content="Swap Assi Wire (240×320 / 320×240) — attivo di default per pannelli 0402:3922 a GRAM verticale"
-                              IsChecked="{Binding SwapWireAxes}"
-                              Margin="0,0,0,14" />
-
-                    <TextBlock Text="Percorso file configurazione JSON:"
+                    <TextBlock Text="{DynamicResource Str_DefaultRotation}"
                                FontSize="12"
-                               Foreground="{StaticResource AppMutedTextBrush}" />
-                    <TextBox Text="{Binding ConfigFilePath, Mode=OneWay}"
-                             IsReadOnly="True"
-                             Margin="0,4,0,0" />
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableRotations}"
+                              SelectedItem="{Binding SelectedRotation}"
+                              Width="220"
+                              HorizontalAlignment="Left"
+                              Margin="0,0,0,12" />
+
+                    <CheckBox Content="{DynamicResource Str_InvertRgb565}"
+                              IsChecked="{Binding InvertRgb565ByteOrder}"
+                              Margin="0,0,0,8" />
+                    <CheckBox Content="{DynamicResource Str_SwapWireAxes}"
+                              IsChecked="{Binding SwapWireAxes}"
+                              Margin="0,0,0,8" />
+                    <CheckBox Content="{DynamicResource Str_ClearOnExit}"
+                              IsChecked="{Binding ClearDisplayOnExit}"
+                              Margin="0,0,0,8" />
+                    <CheckBox Content="{DynamicResource Str_ClearOnSleep}"
+                              IsChecked="{Binding ClearDisplayOnSleep}"
+                              Margin="0,0,0,12" />
+
+                    <TextBlock Text="{Binding HardwareProtocolBarText}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppAccentBrush}"
+                               Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding DiagnosticsSummary}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,12" />
+
+                    <TextBlock Text="{DynamicResource Str_ConfigPath}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <DockPanel>
+                        <ui:Button DockPanel.Dock="Right"
+                                   Content="{DynamicResource Str_OpenConfigFolder}"
+                                   Icon="{ui:SymbolIcon FolderOpen24}"
+                                   Command="{Binding OpenConfigFolderCommand}"
+                                   Margin="8,0,0,0" />
+                        <TextBox Text="{Binding ConfigFilePath, Mode=OneWay}"
+                                 IsReadOnly="True" />
+                    </DockPanel>
                 </StackPanel>
             </Border>
 
-            <!-- Diagnostics & Clean Exit -->
-            <Border Background="{StaticResource AppCardBrush}"
-                    BorderBrush="{StaticResource AppBorderBrush}"
+            <!-- Card 4: About WoofDisplayHub & Clean Exit -->
+            <Border Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="12"
                     Padding="18">
                 <DockPanel>
                     <ui:Button DockPanel.Dock="Right"
-                               Content="Esci completamente"
+                               Content="{DynamicResource Str_ExitCompletely}"
                                Icon="{ui:SymbolIcon Power24}"
                                Appearance="Danger"
                                Command="{Binding ExitAppCommand}"
                                VerticalAlignment="Center" />
-                    <StackPanel>
-                        <TextBlock Text="Diagnostica Risorse &amp; Arresto Pulito"
-                                   FontSize="15"
-                                   FontWeight="SemiBold"
-                                   Foreground="White" />
-                        <TextBlock Text="{Binding DiagnosticsSummary}"
-                                   FontSize="12"
-                                   Foreground="{StaticResource AppMutedTextBrush}"
-                                   Margin="0,4,0,0" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="{Binding AppLogoImage}"
+                               Width="44"
+                               Height="44"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Margin="0,0,14,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding AppVersionDisplay}"
+                                       FontSize="15.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppTextBrush}" />
+                            <TextBlock Text="{DynamicResource Str_AboutSubtitle}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       TextWrapping="Wrap"
+                                       MaxWidth="520"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>

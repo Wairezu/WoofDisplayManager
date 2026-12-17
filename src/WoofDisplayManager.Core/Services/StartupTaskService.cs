@@ -10,7 +10,8 @@ namespace WoofDisplayManager.Core.Services;
 /// </summary>
 public static class StartupTaskService
 {
-    public const string TaskName = "WoofDisplayManager_AutoStart";
+    public const string TaskName = "WoofDisplayHub_AutoStart";
+    public const string LegacyTaskName = "WoofDisplayManager_AutoStart";
 
     public static string BuildTaskXml(string executablePath, bool startMinimized, string? userId = null)
     {
@@ -23,7 +24,7 @@ public static class StartupTaskService
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo>
-                <Description>Avvio automatico WoofDisplayManager con privilegi elevati per LCD SCSI e controllo ventole.</Description>
+                <Description>Avvio automatico WoofDisplayHub con privilegi elevati per LCD SCSI e controllo ventole.</Description>
               </RegistrationInfo>
               <Triggers>
                 <LogonTrigger>
@@ -74,6 +75,9 @@ public static class StartupTaskService
 
         try
         {
+            // Always clean up legacy WoofDisplayManager task to avoid duplicate startups after upgrade
+            RunSchtasks($"/Delete /TN \"{LegacyTaskName}\" /F");
+
             if (!enabled)
             {
                 var (code, output) = RunSchtasks($"/Delete /TN \"{TaskName}\" /F");
@@ -88,14 +92,14 @@ public static class StartupTaskService
                 return (false, "Impossibile determinare il percorso dell'eseguibile.");
 
             string xml = BuildTaskXml(exe, startMinimized);
-            string tempXmlPath = Path.Combine(Path.GetTempPath(), $"wdm_task_{Guid.NewGuid():N}.xml");
+            string tempXmlPath = Path.Combine(Path.GetTempPath(), $"wdh_task_{Guid.NewGuid():N}.xml");
 
             try
             {
                 File.WriteAllText(tempXmlPath, xml, Encoding.Unicode);
                 var (code, output) = RunSchtasks($"/Create /TN \"{TaskName}\" /XML \"{tempXmlPath}\" /F");
                 return code == 0
-                    ? (true, "Avvio automatico con Windows (privilegi elevati, ridotto a icona) configurato.")
+                    ? (true, "Avvio automatico WoofDisplayHub (privilegi elevati, ridotto a icona) configurato.")
                     : (false, $"Errore schtasks (eseguire come Amministratore): {output}");
             }
             finally

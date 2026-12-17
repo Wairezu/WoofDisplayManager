@@ -1,10 +1,22 @@
 # Changelog
 
-Tutte le modifiche rilevanti di **WoofDisplayManager** sono tracciate in questo file.
+Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplayManager*) sono tracciate in questo file.
 
 ## Convenzione di Versioning (`MAJOR.MINOR.PATCH`)
 - **Modifiche principali (`0.1.0` → `0.2.0`)**: nuove funzionalità di rilievo, nuove modalità LCD, nuovi moduli hardware, cambi architetturali o restyling UI importanti.
 - **Modifiche secondarie / Patch (`0.1.0` → `0.1.1`)**: bug fix, miglioramenti di compatibilità driver/protocollo, ottimizzazioni di memoria/CPU, piccoli ritocchi grafici o diagnostici.
+
+---
+
+## [0.3.0] — 2026-12-17 *(Modifica principale — Rebranding WoofDisplayHub, Nuova Icona, Temi & Lingua Live)*
+### Nuove Funzionalità & Restyling
+- **Rebranding completo in `WoofDisplayHub`**: aggiornati titolo finestra, header della sidebar, System Tray, scheda *Informazioni*, metadati dell'eseguibile (`Product` / `AssemblyTitle`) e attività di avvio automatico (`WoofDisplayHub_AutoStart` con pulizia della vecchia voce).
+- **Migrazione trasparente & Compatibilità Auto-Updater**: al primo avvio copia automaticamente `%AppData%\WoofDisplayManager\config.json` in `%AppData%\WoofDisplayHub\config.json` senza perdere nessuna impostazione; l'auto-updater resta compatibile al 100% con le installazioni `v0.2.x`.
+- **Nuova icona ufficiale `WoofDisplayHub`**: aggiunte `Assets/WoofDisplayHub.png` (angoli arrotondati trasparenti) e `Assets/WoofDisplayHub.ico` multi-risoluzione (`16×16`, `32×32`, `48×48`, `64×64`, `128×128`, `256×256`), applicate a eseguibile, finestra principale, System Tray, sidebar e sezione Info.
+- **Nuovo Tema Predefinito "Lemon & Viola" (`Lemon & Violet`)**: palette scura notte viola (`#120E1B` / `#1C152B` / `#241B38`, bordi `#3A2C59`) con accenti **Giallo Lemon** (`#F4F738` / `#FFE838`), testo scuro `#120E1B` ad alto contrasto sui pulsanti primari gialli, accenti secondari **Viola Ametista** (`#9D4EDD`), grafico ventole coordinato (griglia viola, curva gialla con glow viola/lemon) e colore accento di default del display LCD impostato a `#F4F738`.
+- **7 Temi selezionabili istantaneamente a runtime (zero riavvio, zero leak)**: *Lemon & Viola* (default), *Scuro (Dark)*, *Chiaro (Light)*, *Sistema (Windows)*, *AMOLED (Pitch Black)*, *Midnight (Blu Notte)* e *Woof Cyber*.
+- **Localizzazione istantanea Italiano / English (`Strings.it.xaml` / `Strings.en.xaml`)**: cambio lingua a runtime senza riavviare l'app, incluso il menu contestuale della System Tray.
+- **Impostazioni riorganizzate & Pulsante dedicato (⚙️)**: pulsante *Impostazioni* sempre ancorato in basso nella sidebar, card ordinate per *Aspetto & Lingua*, *Sistema/Sensori/Aggiornamenti* (con intervallo sensori `500 / 1000 / 2000 ms`), *Display Hardware & Diagnostica* (con pulsante **Apri cartella config/log**) e *Informazioni*.
 
 ---
 

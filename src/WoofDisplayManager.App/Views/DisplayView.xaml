@@ -4,17 +4,17 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,8,16">
-            <TextBlock Text="Display LCD 2.4&quot; (320×240)"
+            <TextBlock Text="{DynamicResource Str_DisplayTitle}"
                        FontSize="22"
                        FontWeight="SemiBold"
-                       Foreground="White" />
+                       Foreground="{DynamicResource AppTextBrush}" />
             <TextBlock Text="{Binding LiveTelemetrySummary}"
                        FontSize="12"
-                       Foreground="{StaticResource AppAccentBrush}"
+                       Foreground="{DynamicResource AppAccentBrush}"
                        Margin="0,4,0,4" />
             <TextBlock Text="{Binding HardwareProtocolBarText}"
                        FontSize="11.5"
-                       Foreground="{StaticResource AppMutedTextBrush}"
+                       Foreground="{DynamicResource AppMutedTextBrush}"
                        Margin="0,0,0,14" />
 
             <Grid>
@@ -24,29 +24,29 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left column: Live 320x240 Preview + Backgrounds -->
+                <!-- Left column: Live Preview + Backgrounds & Weather -->
                 <StackPanel Grid.Column="0" Width="362">
-                    <Border Background="{StaticResource AppCardBrush}"
-                            BorderBrush="{StaticResource AppBorderBrush}"
+                    <Border Background="{DynamicResource AppCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="12"
                             Padding="16"
                             Margin="0,0,0,14">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,10">
-                                <TextBlock Text="Anteprima Live"
+                                <TextBlock Text="{DynamicResource Str_LivePreview}"
                                            FontWeight="SemiBold"
                                            FontSize="14"
-                                           Foreground="White" />
+                                           Foreground="{DynamicResource AppTextBrush}" />
                                 <TextBlock DockPanel.Dock="Right"
                                            Text="{Binding ActiveDisplayMode}"
                                            FontSize="11"
-                                           Foreground="{StaticResource AppAccentBrush}"
+                                           Foreground="{DynamicResource AppAccentBrush}"
                                            VerticalAlignment="Center" />
                             </DockPanel>
 
                             <Border Background="Black"
-                                    BorderBrush="#334155"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
                                     BorderThickness="2"
                                     CornerRadius="8"
                                     Padding="4"
@@ -61,7 +61,7 @@
                             </Border>
 
                             <StackPanel Orientation="Horizontal" Margin="0,12,0,0" HorizontalAlignment="Center">
-                                <ui:Button Content="Ruota 90°"
+                                <ui:Button Content="{DynamicResource Str_Rotate90}"
                                            Icon="{ui:SymbolIcon ArrowRotateClockwise24}"
                                            Command="{Binding RotateDisplayNextCommand}"
                                            Margin="0,0,8,0" />
@@ -71,65 +71,65 @@
                                            Margin="0,0,8,0" />
                                 <TextBlock Text="{Binding SelectedRotation}"
                                            VerticalAlignment="Center"
-                                           Foreground="{StaticResource AppMutedTextBrush}"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
                                            FontSize="11.5" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
 
                     <!-- Backgrounds & Weather Card -->
-                    <Border Background="{StaticResource AppCardBrush}"
-                            BorderBrush="{StaticResource AppBorderBrush}"
+                    <Border Background="{DynamicResource AppCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="12"
                             Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Sfondi (Immagine / GIF) &amp; Meteo"
+                            <TextBlock Text="{DynamicResource Str_BgAndWeather}"
                                        FontWeight="SemiBold"
                                        FontSize="14"
-                                       Foreground="White"
+                                       Foreground="{DynamicResource AppTextBrush}"
                                        Margin="0,0,0,10" />
 
-                            <TextBlock Text="Sfondo Modalità Gaming"
+                            <TextBlock Text="{DynamicResource Str_GamingBg}"
                                        FontSize="11"
-                                       Foreground="{StaticResource AppMutedTextBrush}" />
+                                       Foreground="{DynamicResource AppMutedTextBrush}" />
                             <DockPanel Margin="0,4,0,8">
-                                <ui:Button DockPanel.Dock="Right" Content="Reset" Margin="6,0,0,0"
+                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource Str_Reset}" Margin="6,0,0,0"
                                            Command="{Binding ClearBackgroundCommand}" CommandParameter="Gaming" />
-                                <ui:Button DockPanel.Dock="Right" Content="Sfoglia..." Margin="6,0,0,0"
+                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource Str_Browse}" Margin="6,0,0,0"
                                            Command="{Binding BrowseBackgroundCommand}" CommandParameter="Gaming" />
                                 <TextBox Text="{Binding GamingBackgroundPath, Mode=OneWay}" IsReadOnly="True" />
                             </DockPanel>
 
-                            <TextBlock Text="Sfondo Modalità Ambient"
+                            <TextBlock Text="{DynamicResource Str_AmbientBg}"
                                        FontSize="11"
-                                       Foreground="{StaticResource AppMutedTextBrush}" />
+                                       Foreground="{DynamicResource AppMutedTextBrush}" />
                             <DockPanel Margin="0,4,0,10">
-                                <ui:Button DockPanel.Dock="Right" Content="Reset" Margin="6,0,0,0"
+                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource Str_Reset}" Margin="6,0,0,0"
                                            Command="{Binding ClearBackgroundCommand}" CommandParameter="Ambient" />
-                                <ui:Button DockPanel.Dock="Right" Content="Sfoglia..." Margin="6,0,0,0"
+                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource Str_Browse}" Margin="6,0,0,0"
                                            Command="{Binding BrowseBackgroundCommand}" CommandParameter="Ambient" />
                                 <TextBox Text="{Binding AmbientBackgroundPath, Mode=OneWay}" IsReadOnly="True" />
                             </DockPanel>
 
                             <DockPanel Margin="0,0,0,2">
-                                <TextBlock Text="Overlay scuro leggibilità sfondo"
+                                <TextBlock Text="{DynamicResource Str_OverlayOpacity}"
                                            FontSize="11"
-                                           Foreground="{StaticResource AppMutedTextBrush}" />
+                                           Foreground="{DynamicResource AppMutedTextBrush}" />
                                 <TextBlock DockPanel.Dock="Right"
                                            Text="{Binding BackgroundOverlayOpacity, StringFormat={}{0}%}"
                                            FontSize="11"
-                                           Foreground="White" />
+                                           Foreground="{DynamicResource AppTextBrush}" />
                             </DockPanel>
                             <Slider Minimum="0" Maximum="85" Value="{Binding BackgroundOverlayOpacity}" Margin="0,0,0,12" />
 
                             <Separator Margin="0,2,0,10" />
 
-                            <TextBlock Text="Città Meteo (Open-Meteo)"
+                            <TextBlock Text="{DynamicResource Str_WeatherCity}"
                                        FontSize="11"
-                                       Foreground="{StaticResource AppMutedTextBrush}" />
+                                       Foreground="{DynamicResource AppMutedTextBrush}" />
                             <DockPanel Margin="0,4,0,6">
-                                <ui:Button DockPanel.Dock="Right" Content="Cerca" Margin="6,0,0,0"
+                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource Str_Search}" Margin="6,0,0,0"
                                            Command="{Binding SearchCityCommand}" />
                                 <TextBox Text="{Binding WeatherCityQuery, UpdateSourceTrigger=PropertyChanged}" />
                             </DockPanel>
@@ -139,7 +139,7 @@
                                       Margin="0,0,0,6" />
                             <TextBlock Text="{Binding WeatherCurrentSummary}"
                                        FontSize="11"
-                                       Foreground="{StaticResource AppAccentBrush}"
+                                       Foreground="{DynamicResource AppAccentBrush}"
                                        TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
@@ -147,64 +147,64 @@
 
                 <!-- Right column: Controls Card -->
                 <Border Grid.Column="2"
-                        Background="{StaticResource AppCardBrush}"
-                        BorderBrush="{StaticResource AppBorderBrush}"
+                        Background="{DynamicResource AppCardBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="12"
                         Padding="18"
                         VerticalAlignment="Top">
                     <StackPanel>
-                        <TextBlock Text="Controllo, Auto-Switch &amp; Stile"
+                        <TextBlock Text="{DynamicResource Str_ControlAndStyle}"
                                    FontWeight="SemiBold"
                                    FontSize="15"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource AppTextBrush}"
                                    Margin="0,0,0,12" />
 
-                        <CheckBox Content="Auto-Switch intelligente"
+                        <CheckBox Content="{DynamicResource Str_AutoSwitch}"
                                   IsChecked="{Binding AutoSwitchEnabled}"
                                   Margin="0,0,0,6" />
                         <StackPanel Margin="22,0,0,10">
-                            <CheckBox Content="Priorità 1: Gioco attivo → Gaming &amp; Risorse"
+                            <CheckBox Content="{DynamicResource Str_AutoSwitchPrio1}"
                                       IsChecked="{Binding SwitchToGamingWhenGameActive}"
                                       IsEnabled="{Binding AutoSwitchEnabled}"
                                       Margin="0,0,0,4" />
-                            <CheckBox Content="Priorità 2: Musica in riproduzione (SMTC) → Now Playing"
+                            <CheckBox Content="{DynamicResource Str_AutoSwitchPrio2}"
                                       IsChecked="{Binding SwitchToMusicWhenPlaying}"
                                       IsEnabled="{Binding AutoSwitchEnabled}"
                                       Margin="0,0,0,6" />
-                            <TextBlock Text="Modalità fallback (quando idle)"
+                            <TextBlock Text="{DynamicResource Str_FallbackMode}"
                                        FontSize="11"
-                                       Foreground="{StaticResource AppMutedTextBrush}"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,4" />
                             <ComboBox ItemsSource="{Binding AvailableModes}"
                                       SelectedItem="{Binding AutoSwitchFallbackMode}"
                                       IsEnabled="{Binding AutoSwitchEnabled}" />
                         </StackPanel>
 
-                        <TextBlock Text="Modalità manuale (usata se Auto-Switch è disattivo)"
+                        <TextBlock Text="{DynamicResource Str_ManualMode}"
                                    FontSize="12"
-                                   Foreground="{StaticResource AppMutedTextBrush}"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
                                    Margin="0,0,0,4" />
                         <ComboBox ItemsSource="{Binding AvailableModes}"
                                   SelectedItem="{Binding SelectedManualMode}"
                                   Margin="0,0,0,12" />
 
-                        <TextBlock Text="Preset visivo"
+                        <TextBlock Text="{DynamicResource Str_VisualPreset}"
                                    FontSize="12"
-                                   Foreground="{StaticResource AppMutedTextBrush}"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
                                    Margin="0,0,0,4" />
                         <ComboBox ItemsSource="{Binding AvailableStyles}"
                                   SelectedItem="{Binding SelectedVisualStyle}"
                                   Margin="0,0,0,12" />
 
                         <DockPanel Margin="0,0,0,4">
-                            <TextBlock Text="Luminosità LCD"
+                            <TextBlock Text="{DynamicResource Str_LcdBrightness}"
                                        FontSize="12"
-                                       Foreground="{StaticResource AppMutedTextBrush}" />
+                                       Foreground="{DynamicResource AppMutedTextBrush}" />
                             <TextBlock DockPanel.Dock="Right"
                                        Text="{Binding BrightnessPercent, StringFormat={}{0}%}"
                                        FontSize="12"
-                                       Foreground="White" />
+                                       Foreground="{DynamicResource AppTextBrush}" />
                         </DockPanel>
                         <Slider Minimum="0" Maximum="100"
                                 Value="{Binding BrightnessPercent}"
@@ -213,13 +213,13 @@
                                 Margin="0,0,0,12" />
 
                         <DockPanel Margin="0,0,0,4">
-                            <TextBlock Text="Frame rate GIF animata"
+                            <TextBlock Text="{DynamicResource Str_GifFps}"
                                        FontSize="12"
-                                       Foreground="{StaticResource AppMutedTextBrush}" />
+                                       Foreground="{DynamicResource AppMutedTextBrush}" />
                             <TextBlock DockPanel.Dock="Right"
                                        Text="{Binding GifFps, StringFormat={}{0} FPS}"
                                        FontSize="12"
-                                       Foreground="White" />
+                                       Foreground="{DynamicResource AppTextBrush}" />
                         </DockPanel>
                         <Slider Minimum="5" Maximum="20"
                                 Value="{Binding GifFps}"
@@ -227,9 +227,9 @@
                                 IsSnapToTickEnabled="True"
                                 Margin="0,0,0,14" />
 
-                        <TextBlock Text="Colore accento (HEX)"
+                        <TextBlock Text="{DynamicResource Str_AccentColor}"
                                    FontSize="12"
-                                   Foreground="{StaticResource AppMutedTextBrush}"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
                                    Margin="0,0,0,6" />
                         <ItemsControl ItemsSource="{Binding PresetAccentColors}" Margin="0,0,0,8">
                             <ItemsControl.ItemsPanel>
@@ -243,7 +243,7 @@
                                             Margin="0,0,6,6"
                                             Padding="0"
                                             BorderThickness="1"
-                                            BorderBrush="#475569"
+                                            BorderBrush="{DynamicResource AppBorderBrush}"
                                             Command="{Binding DataContext.SetAccentColorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}">
                                         <Button.Background>
@@ -256,19 +256,19 @@
                         <TextBox Text="{Binding AccentColorHex, UpdateSourceTrigger=PropertyChanged}"
                                  Margin="0,0,0,12" />
 
-                        <CheckBox Content="Mostra RAM in GB (invece di %)"
+                        <CheckBox Content="{DynamicResource Str_ShowRamGb}"
                                   IsChecked="{Binding ShowRamInGb}"
                                   Margin="0,0,0,6" />
-                        <CheckBox Content="Fallback lettura FPS da RTSS Shared Memory (MSI Afterburner)"
+                        <CheckBox Content="{DynamicResource Str_RtssFallback}"
                                   IsChecked="{Binding EnableRtssFpsFallback}"
                                   Margin="0,0,0,10" />
 
                         <Separator Margin="0,2,0,10" />
 
-                        <CheckBox Content="Inverti Byte Order RGB565 (fallback FBL 0x32 / 0x33)"
+                        <CheckBox Content="{DynamicResource Str_InvertRgb565}"
                                   IsChecked="{Binding InvertRgb565ByteOrder}"
                                   Margin="0,0,0,6" />
-                        <CheckBox Content="Modalità Mock / Simulatore Display (senza hardware USB)"
+                        <CheckBox Content="{DynamicResource Str_MockMode}"
                                   IsChecked="{Binding IsMockMode}" />
                     </StackPanel>
                 </Border>
