@@ -101,6 +101,7 @@ public sealed class MediaSmtcService : IDisposable
             {
                 _currentSession.MediaPropertiesChanged -= OnMediaPropertiesChanged;
                 _currentSession.PlaybackInfoChanged -= OnPlaybackInfoChanged;
+                _currentSession.TimelinePropertiesChanged -= OnTimelinePropertiesChanged;
             }
             catch
             {
@@ -114,6 +115,7 @@ public sealed class MediaSmtcService : IDisposable
         {
             _currentSession.MediaPropertiesChanged += OnMediaPropertiesChanged;
             _currentSession.PlaybackInfoChanged += OnPlaybackInfoChanged;
+            _currentSession.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
         }
     }
 
@@ -131,6 +133,81 @@ public sealed class MediaSmtcService : IDisposable
         if (_sessionManager is not null)
             AttachToSession(SelectBestSession(_sessionManager));
         _ = Task.Run(() => RefreshMediaAsync());
+    }
+
+    private void OnTimelinePropertiesChanged(
+        GlobalSystemMediaTransportControlsSession sender,
+        TimelinePropertiesChangedEventArgs args)
+    {
+        _ = Task.Run(RefreshTimelineFastAsync);
+    }
+
+    private async Task RefreshTimelineFastAsync()
+    {
+        if (_disposed)
+            return;
+
+        await _updateLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var session = _currentSession;
+            if (session is null || !Current.HasActiveSession)
+                return;
+
+            var (start, end, pos, updatedUtc) = ReadTimelineSafe(session);
+            bool isPlaying = Current.IsPlaying;
+            try
+            {
+                isPlaying = session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            }
+            catch { /* keep previous state */ }
+
+            Current = Current with
+            {
+                IsPlaying = isPlaying,
+                StartTime = start,
+                EndTime = end,
+                Position = pos,
+                TimelineUpdatedUtc = updatedUtc
+            };
+
+            MediaChanged?.Invoke(this, Current);
+        }
+        catch
+        {
+            // Ignore transient WinRT COM exceptions
+        }
+        finally
+        {
+            _updateLock.Release();
+        }
+    }
+
+    private static (TimeSpan Start, TimeSpan End, TimeSpan Position, DateTimeOffset UpdatedUtc) ReadTimelineSafe(
+        GlobalSystemMediaTransportControlsSession session)
+    {
+        try
+        {
+            var tl = session.GetTimelineProperties();
+            if (tl is null)
+                return (TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, DateTimeOffset.UtcNow);
+
+            TimeSpan start = tl.StartTime < TimeSpan.Zero ? TimeSpan.Zero : tl.StartTime;
+            TimeSpan end = tl.EndTime < start ? TimeSpan.Zero : tl.EndTime;
+            TimeSpan pos = tl.Position;
+            if (pos < start) pos = start;
+            if (end > TimeSpan.Zero && pos > end) pos = end;
+
+            DateTimeOffset updatedUtc = tl.LastUpdatedTime.Year >= 2000
+                ? tl.LastUpdatedTime.ToUniversalTime()
+                : DateTimeOffset.UtcNow;
+
+            return (start, end, pos, updatedUtc);
+        }
+        catch
+        {
+            return (TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, DateTimeOffset.UtcNow);
+        }
     }
 
     private async Task RefreshMediaAsync(bool isThumbnailRetry = false)
@@ -190,6 +267,7 @@ public sealed class MediaSmtcService : IDisposable
             }
 
             string sourceApp = FormatSourceAppName(session.SourceAppUserModelId);
+            var (startTime, endTime, position, timelineUpdatedUtc) = ReadTimelineSafe(session);
 
             Current = new MediaSnapshot(
                 HasActiveSession: true,
@@ -200,7 +278,11 @@ public sealed class MediaSmtcService : IDisposable
                 ThumbnailBytes: _cachedThumbnail,
                 DominantColorHex: _cachedDominantHex,
                 TrackKey: trackKey,
-                SourceAppName: sourceApp);
+                SourceAppName: sourceApp,
+                StartTime: startTime,
+                EndTime: endTime,
+                Position: position,
+                TimelineUpdatedUtc: timelineUpdatedUtc);
 
             MediaChanged?.Invoke(this, Current);
         }

@@ -19,6 +19,8 @@ public sealed class DisplayService : IDisposable
     private readonly ConfigService _configService;
     private readonly Func<DisplayMode> _effectiveModeResolver;
     private readonly IFrameRenderer _renderer;
+    private readonly Func<bool>? _isMusicPlayingProvider;
+    private readonly Action<bool>? _onAudioCaptureActiveChanged;
 
     // Reusable Opaque BGRA8888 surfaces (zero per-frame heap allocations, no premultiplied alpha artifacts)
     private readonly SKBitmap _composeLandscape;
@@ -43,6 +45,7 @@ public sealed class DisplayService : IDisposable
     private volatile bool _isPreviewActive;
     private volatile bool _isSuspended;
     private volatile bool _forceRefresh;
+    private bool _lastAudioCaptureActive;
     private long _testPatternUntilUtcTicks;
     private bool _disposed;
 
@@ -77,11 +80,15 @@ public sealed class DisplayService : IDisposable
     public DisplayService(
         ConfigService configService,
         IFrameRenderer renderer,
-        Func<DisplayMode>? effectiveModeResolver = null)
+        Func<DisplayMode>? effectiveModeResolver = null,
+        Func<bool>? isMusicPlayingProvider = null,
+        Action<bool>? onAudioCaptureActiveChanged = null)
     {
         _configService = configService;
         _renderer = renderer;
         _effectiveModeResolver = effectiveModeResolver ?? (() => _configService.Current.Display.ManualMode);
+        _isMusicPlayingProvider = isMusicPlayingProvider;
+        _onAudioCaptureActiveChanged = onAudioCaptureActiveChanged;
 
         var landscapeInfo = new SKImageInfo(ScsiProtocol.DisplayWidth, ScsiProtocol.DisplayHeight, SKColorType.Bgra8888, SKAlphaType.Opaque);
         var portraitInfo = new SKImageInfo(ScsiProtocol.DisplayHeight, ScsiProtocol.DisplayWidth, SKColorType.Bgra8888, SKAlphaType.Opaque);
@@ -133,6 +140,7 @@ public sealed class DisplayService : IDisposable
     public void HandleSystemSuspend()
     {
         _isSuspended = true;
+        UpdateAudioCaptureState(false);
         _frameIoGate.Wait();
         try
         {
@@ -168,6 +176,7 @@ public sealed class DisplayService : IDisposable
 
     public async Task StopAsync()
     {
+        UpdateAudioCaptureState(false);
         if (_cts is null)
             return;
 
@@ -201,6 +210,22 @@ public sealed class DisplayService : IDisposable
         _loopTask = null;
     }
 
+    private void UpdateAudioCaptureState(bool shouldCapture)
+    {
+        if (shouldCapture == _lastAudioCaptureActive)
+            return;
+
+        _lastAudioCaptureActive = shouldCapture;
+        try
+        {
+            _onAudioCaptureActiveChanged?.Invoke(shouldCapture);
+        }
+        catch
+        {
+            // Never let audio capture errors disrupt the display loop
+        }
+    }
+
     private async Task RunLoopAsync(CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -214,6 +239,7 @@ public sealed class DisplayService : IDisposable
             {
                 if (_isSuspended)
                 {
+                    UpdateAudioCaptureState(false);
                     await Task.Delay(500, ct).ConfigureAwait(false);
                     continue;
                 }
@@ -249,14 +275,19 @@ public sealed class DisplayService : IDisposable
                 bool shouldRender = hasConnectedHardware || _isPreviewActive;
 
                 bool animated = false;
+                DisplayMode mode = ActiveDisplayMode;
                 if (shouldRender)
                 {
-                    var mode = _effectiveModeResolver();
+                    mode = _effectiveModeResolver();
                     if (mode != ActiveDisplayMode)
                     {
                         ActiveDisplayMode = mode;
                         ActiveModeChanged?.Invoke(this, mode);
                     }
+
+                    // Capture WASAPI Loopback ONLY when Music mode is active AND media is actively playing (0% CPU in games/idle/paused)
+                    bool captureAudio = mode == DisplayMode.MusicNowPlaying && (_isMusicPlayingProvider?.Invoke() ?? false);
+                    UpdateAudioCaptureState(captureAudio);
 
                     var geometry = ScsiProtocol.ComputeFrameGeometry(config.Display.Rotation, config.Display.SwapWireAxes);
                     bool usePortraitCompose = geometry.ComposeHeight > geometry.ComposeWidth;
@@ -342,16 +373,32 @@ public sealed class DisplayService : IDisposable
                         fpsWindowStart = stopwatch.Elapsed;
                     }
                 }
+                else
+                {
+                    UpdateAudioCaptureState(false);
+                }
 
                 _forceRefresh = false;
 
-                int targetDelayMs = animated
-                    ? Math.Clamp(1000 / Math.Clamp(config.Display.GifFps, 1, 25), 40, 1000)
-                    : 1000;
+                int targetDelayMs;
+                if (!animated)
+                {
+                    targetDelayMs = 1000;
+                }
+                else if (mode == DisplayMode.MusicNowPlaying)
+                {
+                    // Smooth 15-20 FPS for real Audio Spectrum Visualizer while keeping CPU/USB minimal
+                    int musicFps = Math.Clamp(config.Display.GifFps, 15, 20);
+                    targetDelayMs = Math.Clamp(1000 / musicFps, 50, 67);
+                }
+                else
+                {
+                    targetDelayMs = Math.Clamp(1000 / Math.Clamp(config.Display.GifFps, 1, 25), 40, 1000);
+                }
 
                 // Wake up early if settings changed, test pattern triggered, or preview re-enabled
                 int waited = 0;
-                const int sliceMs = 50;
+                int sliceMs = targetDelayMs < 100 ? 25 : 50;
                 while (waited < targetDelayMs && !_forceRefresh && !ct.IsCancellationRequested)
                 {
                     int step = Math.Min(sliceMs, targetDelayMs - waited);

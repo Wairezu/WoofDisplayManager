@@ -8,6 +8,20 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.7.0] — 2026-12-18 *(Modifica principale — Minutaggio Reale Spotify/SMTC & Vero Audio Spectrum Visualizer)*
+### Novità Principali in Modalità Music
+- **Barra del Minutaggio Reale (`m:ss ━━●━━ m:ss`)**:
+  - La barra di avanzamento in basso ora mostra il **tempo trascorso e la durata reale** della canzone (stile Spotify, es. `2:31 ━━━━●━━ 2:54`) sincronizzati in tempo reale con Windows Media Controls su tutti e 3 i preset (*Outrun Sunset*, *Cyber Terminal* e *Vapor Neon*).
+  - Si aggiorna istantaneamente su cambio brano, Play/Pausa e avanzamento rapido (Seek); se un player non fornisce la durata del brano, i timer vengono nascosti in modo pulito.
+- **Vero Audio Spectrum Visualizer in tempo reale**:
+  - Le 14 barre equalizzatore a destra della copertina ora reagiscono **all'audio reale in riproduzione sul PC** (bassi a sinistra, voci al centro, alti a destra), con controllo automatico del guadagno e decadimento fluido fino alla linea di riposo in pausa o silenzio.
+  - Segue automaticamente il cambio del dispositivo audio predefinito di Windows (cuffie ↔ casse) senza dover riavviare l'app.
+  - **Zero impatto in gioco**: la cattura audio resta attiva **solo** in modalità **Music** durante la riproduzione (15–20 FPS fluidi sul display LCD) e si **sospende completamente** (0% CPU) in *Gaming Stats*, *Ambient Weather*, sospensione o musica in pausa (dove il display torna a 1 FPS).
+- **Icone Play / Pausa vettoriali nitide**:
+  - Sostituito il simbolo di riproduzione che appariva come rettangolo vuoto con icone vettoriali pulite (triangolo Play e doppia barra Pausa) su tutti i preset Music.
+
+---
+
 ## [0.6.2] — 2026-12-18 *(Patch — Drag & Drop da Amministratore, Nuova Icona Pulita, Schermata Novità Ridisegnata & Tab Display a 3 Card)*
 ### Novità & Miglioramenti
 - **Drag & Drop sfondi sempre funzionante (anche come Amministratore)**:

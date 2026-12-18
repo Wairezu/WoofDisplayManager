@@ -5,6 +5,8 @@ using WoofDisplayManager.Core.Services;
 
 namespace WoofDisplayManager.Core.Rendering;
 
+public delegate void SpectrumSampleProvider(Span<float> destination, bool isPlaying, float dtSeconds);
+
 /// <summary>
 /// Full zero-allocation-per-frame SkiaSharp LCD renderer implementing 3 Display Modes x 2 Visual Presets
 /// (Clean &amp; Modern, Gaming / Cyberpunk) with customizable accent color, animated GIF backgrounds,
@@ -18,9 +20,13 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     private readonly Func<FpsSnapshot> _fpsProvider;
     private readonly Func<MediaSnapshot> _mediaProvider;
     private readonly Func<WeatherSnapshot> _weatherProvider;
+    private readonly SpectrumSampleProvider? _spectrumProvider;
+    private readonly Func<DateTimeOffset> _utcNowProvider;
 
     private readonly GifFramePlayer _gamingBgPlayer = new();
     private readonly GifFramePlayer _ambientBgPlayer = new();
+    private readonly float[] _spectrumBands = new float[SpectrumAnalyzer.BandCount];
+    private TimeSpan _lastSpectrumElapsed = TimeSpan.MinValue;
 
     // Cached album art bitmaps (regenerated when track OR delayed ThumbnailBytes changes)
     private string _cachedTrackKey = string.Empty;
@@ -75,12 +81,15 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         HardwareMonitorService hardwareService,
         FpsMonitorService fpsService,
         MediaSmtcService mediaService,
-        WeatherService weatherService)
+        WeatherService weatherService,
+        AudioSpectrumService? audioSpectrumService = null)
         : this(
             () => hardwareService.Current,
             () => fpsService.Current,
             () => mediaService.Current,
-            () => weatherService.Current)
+            () => weatherService.Current,
+            audioSpectrumService is not null ? audioSpectrumService.GetSpectrumBands : null,
+            null)
     {
     }
 
@@ -88,12 +97,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         Func<HardwareSnapshot> hardwareProvider,
         Func<FpsSnapshot> fpsProvider,
         Func<MediaSnapshot> mediaProvider,
-        Func<WeatherSnapshot> weatherProvider)
+        Func<WeatherSnapshot> weatherProvider,
+        SpectrumSampleProvider? spectrumProvider = null,
+        Func<DateTimeOffset>? utcNowProvider = null)
     {
         _hardwareProvider = hardwareProvider;
         _fpsProvider = fpsProvider;
         _mediaProvider = mediaProvider;
         _weatherProvider = weatherProvider;
+        _spectrumProvider = spectrumProvider;
+        _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
 
         _regularTypeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Normal) ?? SKTypeface.Default;
         _boldTypeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default;
@@ -525,6 +538,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     {
         var media = _mediaProvider();
         EnsureAlbumArtCached(media, w, h, elapsed);
+        SampleAudioSpectrum(media.IsPlaying, elapsed);
 
         return config.Display.MusicAmbientStyle switch
         {
@@ -532,6 +546,23 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             MusicAmbientStyle.VaporNeon => RenderMusicVaporNeon(canvas, w, h, media, elapsed),
             _ => RenderMusicCyberTerminal(canvas, w, h, media, userAccent, elapsed)
         };
+    }
+
+    private void SampleAudioSpectrum(bool isPlaying, TimeSpan elapsed)
+    {
+        float dt = _lastSpectrumElapsed == TimeSpan.MinValue
+            ? 0.055f
+            : (float)Math.Clamp((elapsed - _lastSpectrumElapsed).TotalSeconds, 0.008, 0.25);
+        _lastSpectrumElapsed = elapsed;
+
+        if (_spectrumProvider is not null)
+        {
+            _spectrumProvider(_spectrumBands, isPlaying, dt);
+        }
+        else
+        {
+            Array.Clear(_spectrumBands);
+        }
     }
 
     private bool RenderMusicCyberTerminal(SKCanvas canvas, int w, int h, MediaSnapshot media, SKColor userAccent, TimeSpan elapsed)
@@ -566,7 +597,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         if (!isPortrait)
         {
             // Main chamfered card (320x240)
-            var mainCard = new SKRect(8f, 22f, w - 8f, 192f);
+            var mainCard = new SKRect(8f, 22f, w - 8f, 190f);
             DrawChamferedCard(canvas, mainCard, 10f, LemonVioletCard.WithAlpha(226), LemonVioletBorder, lemon);
 
             // Left album art with Lemon Yellow corner brackets
@@ -575,11 +606,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             DrawAlbumArtSquare(canvas, artRect, lemon, cornerRadius: 4f, drawBorder: false);
             DrawCornerBrackets(canvas, new SKRect(artRect.Left - 3f, artRect.Top - 3f, artRect.Right + 3f, artRect.Bottom + 3f), lemon, 12f, 2f);
 
-            // Right metadata + violet->lemon EQ bars
+            // Right metadata + violet->lemon real FFT EQ bars
             float textX = artRect.Right + 14f;
             float textMaxW = mainCard.Right - textX - 10f;
 
-            if (DrawMarqueeText(canvas, media.Title, textX, 58f, textMaxW, _fontTitle, LemonVioletText, elapsed))
+            if (DrawMarqueeText(canvas, media.Title, textX, 58f, textMaxW, _fontTitle, LemonVioletText, elapsed) && media.IsPlaying)
                 needsAnimation = true;
 
             _textPaint.Color = LemonVioletMuted;
@@ -591,17 +622,17 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 DrawEllipsizedText(canvas, media.AlbumTitle, textX, 95f, textMaxW, _fontTiny, _textPaint);
             }
 
-            DrawGradientEqBars(canvas, textX, artRect.Bottom - 2f, textMaxW, 32f, 14, media.IsPlaying, LemonVioletSecondary, lemon, elapsed);
+            DrawGradientEqBars(canvas, textX, artRect.Bottom - 2f, textMaxW, 34f, SpectrumAnalyzer.BandCount, media.IsPlaying, LemonVioletSecondary, lemon);
 
-            // Bottom progress / status chamfered bar
-            var barCard = new SKRect(8f, 198f, w - 8f, h - 8f);
+            // Bottom real SMTC timeline chamfered bar
+            var barCard = new SKRect(8f, 195f, w - 8f, h - 7f);
             DrawChamferedCard(canvas, barCard, 7f, LemonVioletCard.WithAlpha(232), LemonVioletBorder, LemonVioletSecondary);
-            DrawCyberProgressFooter(canvas, barCard, media.IsPlaying, LemonVioletSecondary, lemon, elapsed);
+            DrawCyberProgressFooter(canvas, barCard, media, LemonVioletSecondary, lemon);
         }
         else
         {
             // Portrait 240x320 adaptation
-            var mainCard = new SKRect(8f, 22f, w - 8f, h - 48f);
+            var mainCard = new SKRect(8f, 22f, w - 8f, h - 50f);
             DrawChamferedCard(canvas, mainCard, 10f, LemonVioletCard.WithAlpha(226), LemonVioletBorder, lemon);
 
             const float artSize = 124f;
@@ -611,17 +642,17 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
             float textX = 18f;
             float textMaxW = w - 36f;
-            if (DrawMarqueeText(canvas, media.Title, textX, artRect.Bottom + 26f, textMaxW, _fontTitle, LemonVioletText, elapsed))
+            if (DrawMarqueeText(canvas, media.Title, textX, artRect.Bottom + 26f, textMaxW, _fontTitle, LemonVioletText, elapsed) && media.IsPlaying)
                 needsAnimation = true;
 
             _textPaint.Color = LemonVioletMuted;
             DrawEllipsizedText(canvas, media.Artist, textX, artRect.Bottom + 46f, textMaxW, _fontBody, _textPaint);
 
-            DrawGradientEqBars(canvas, textX, mainCard.Bottom - 10f, textMaxW, 28f, 16, media.IsPlaying, LemonVioletSecondary, lemon, elapsed);
+            DrawGradientEqBars(canvas, textX, mainCard.Bottom - 10f, textMaxW, 28f, SpectrumAnalyzer.BandCount, media.IsPlaying, LemonVioletSecondary, lemon);
 
-            var barCard = new SKRect(8f, h - 42f, w - 8f, h - 8f);
+            var barCard = new SKRect(8f, h - 44f, w - 8f, h - 7f);
             DrawChamferedCard(canvas, barCard, 7f, LemonVioletCard.WithAlpha(232), LemonVioletBorder, LemonVioletSecondary);
-            DrawCyberProgressFooter(canvas, barCard, media.IsPlaying, LemonVioletSecondary, lemon, elapsed);
+            DrawCyberProgressFooter(canvas, barCard, media, LemonVioletSecondary, lemon);
         }
 
         // Ultra-light CRT scanlines
@@ -634,14 +665,14 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         bool isPortrait = h > w;
         float horizonY = isPortrait ? h * 0.64f : h * 0.65f;
 
-        // 1. Classic 80s Outrun backdrop: dark violet sky, striped sun, cyan horizon, animated fuchsia grid
-        DrawOutrunBackdrop(canvas, w, h, horizonY, sunCx: w * 0.56f, sunCy: horizonY - (isPortrait ? 58f : 38f), sunRadius: isPortrait ? 50f : 42f, elapsed, drawSunAndSky: true);
+        // 1. Classic 80s Outrun backdrop: dark violet sky, striped sun, cyan horizon, fuchsia grid (pauses when music is paused)
+        DrawOutrunBackdrop(canvas, w, h, horizonY, sunCx: w * 0.56f, sunCy: horizonY - (isPortrait ? 58f : 38f), sunRadius: isPortrait ? 50f : 42f, media.IsPlaying ? elapsed : TimeSpan.Zero, drawSunAndSky: true);
 
         // Subtle dark scrim behind text area for crisp readability
         _fillPaint.Color = new SKColor(0x0E, 0x06, 0x22, 115);
         canvas.DrawRect(0, 0, w, horizonY, _fillPaint);
 
-        bool needsAnimation = true; // Floor grid scrolls smoothly
+        bool needsAnimation = media.IsPlaying;
 
         if (!isPortrait)
         {
@@ -651,12 +682,14 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             DrawNeonBoxGlow(canvas, artRect, SynthCyan, 6f, 8f);
             DrawAlbumArtSquare(canvas, artRect, SynthCyan, cornerRadius: 6f, drawBorder: true, borderWidth: 2f);
 
-            // Right: ▶ NOW PLAYING, title, artist, fuchsia->cyan EQ bars
+            // Right: vector Play/Pause icon + NOW PLAYING, title, artist, fuchsia->cyan real FFT EQ bars
             float textX = artRect.Right + 16f;
             float textMaxW = w - textX - 14f;
 
-            _textPaint.Color = media.IsPlaying ? SynthCyan : LemonVioletMuted;
-            canvas.DrawText(media.IsPlaying ? "▶ NOW PLAYING" : "❚❚ PAUSED", textX, 42f, SKTextAlign.Left, _fontTiny, _textPaint);
+            SKColor statusColor = media.IsPlaying ? SynthCyan : LemonVioletMuted;
+            DrawMiniPlayPauseIcon(canvas, textX, 34.5f, 7.5f, media.IsPlaying, statusColor);
+            _textPaint.Color = statusColor;
+            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, 42f, SKTextAlign.Left, _fontTiny, _textPaint);
 
             _textPaint.Color = new SKColor(255, 255, 255, 195);
             canvas.DrawText(DateTime.Now.ToString("HH:mm"), w - 14f, 42f, SKTextAlign.Right, _fontTiny, _textPaint);
@@ -666,12 +699,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             _textPaint.Color = new SKColor(0xE9, 0xD5, 0xFF);
             DrawEllipsizedText(canvas, media.Artist, textX, 88f, textMaxW, _fontBody, _textPaint);
 
-            DrawGradientEqBars(canvas, textX, artRect.Bottom - 2f, textMaxW, 34f, 14, media.IsPlaying, SynthFuchsia, SynthCyan, elapsed);
+            DrawGradientEqBars(canvas, textX, artRect.Bottom - 2f, textMaxW, 34f, SpectrumAnalyzer.BandCount, media.IsPlaying, SynthFuchsia, SynthCyan);
 
-            // Translucent progress bar over the animated floor grid
+            // Translucent real SMTC timeline bar over the floor grid
             var barRect = new SKRect(14f, 186f, w - 14f, 224f);
             DrawGlassBar(canvas, barRect, 8f, new SKColor(0x14, 0x07, 0x26, 188), SynthCyan.WithAlpha(155));
-            DrawOutrunProgressContent(canvas, barRect, media, elapsed);
+            DrawOutrunProgressContent(canvas, barRect, media);
         }
         else
         {
@@ -682,8 +715,10 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
             float textX = 16f;
             float textMaxW = w - 32f;
-            _textPaint.Color = media.IsPlaying ? SynthCyan : LemonVioletMuted;
-            canvas.DrawText(media.IsPlaying ? "▶ NOW PLAYING" : "❚❚ PAUSED", textX, artRect.Bottom + 20f, SKTextAlign.Left, _fontTiny, _textPaint);
+            SKColor statusColor = media.IsPlaying ? SynthCyan : LemonVioletMuted;
+            DrawMiniPlayPauseIcon(canvas, textX, artRect.Bottom + 12.5f, 7.5f, media.IsPlaying, statusColor);
+            _textPaint.Color = statusColor;
+            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, artRect.Bottom + 20f, SKTextAlign.Left, _fontTiny, _textPaint);
             _textPaint.Color = new SKColor(255, 255, 255, 195);
             canvas.DrawText(DateTime.Now.ToString("HH:mm"), w - 16f, artRect.Bottom + 20f, SKTextAlign.Right, _fontTiny, _textPaint);
 
@@ -691,11 +726,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             _textPaint.Color = new SKColor(0xE9, 0xD5, 0xFF);
             DrawEllipsizedText(canvas, media.Artist, textX, artRect.Bottom + 64f, textMaxW, _fontBody, _textPaint);
 
-            DrawGradientEqBars(canvas, textX, h - 54f, textMaxW, 28f, 14, media.IsPlaying, SynthFuchsia, SynthCyan, elapsed);
+            DrawGradientEqBars(canvas, textX, h - 54f, textMaxW, 28f, SpectrumAnalyzer.BandCount, media.IsPlaying, SynthFuchsia, SynthCyan);
 
             var barRect = new SKRect(14f, h - 44f, w - 14f, h - 10f);
             DrawGlassBar(canvas, barRect, 8f, new SKColor(0x14, 0x07, 0x26, 188), SynthCyan.WithAlpha(155));
-            DrawOutrunProgressContent(canvas, barRect, media, elapsed);
+            DrawOutrunProgressContent(canvas, barRect, media);
         }
 
         return needsAnimation;
@@ -725,25 +760,27 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             float radius = 56f;
             DrawSpinningVinylCover(canvas, cx, cy, radius, spinAngle, SynthFuchsia);
 
-            // Right: clean title, artist, cyan->fuchsia EQ bars
+            // Right: clean title, artist, cyan->fuchsia real FFT EQ bars
             float textX = 144f;
             float textMaxW = w - textX - 14f;
 
-            _textPaint.Color = media.IsPlaying ? SynthCyan : LemonVioletMuted;
-            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX, 46f, SKTextAlign.Left, _fontTiny, _textPaint);
+            SKColor statusColor = media.IsPlaying ? SynthCyan : LemonVioletMuted;
+            DrawMiniPlayPauseIcon(canvas, textX, 38.5f, 7.5f, media.IsPlaying, statusColor);
+            _textPaint.Color = statusColor;
+            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, 46f, SKTextAlign.Left, _fontTiny, _textPaint);
             _textPaint.Color = LemonVioletMuted;
             canvas.DrawText(DateTime.Now.ToString("HH:mm"), w - 14f, 46f, SKTextAlign.Right, _fontTiny, _textPaint);
 
-            if (DrawMarqueeText(canvas, media.Title, textX, 74f, textMaxW, _fontTitle, SKColors.White, elapsed))
+            if (DrawMarqueeText(canvas, media.Title, textX, 74f, textMaxW, _fontTitle, SKColors.White, elapsed) && media.IsPlaying)
                 needsAnimation = true;
 
             _textPaint.Color = new SKColor(0xD8, 0xB4, 0xFE);
             DrawEllipsizedText(canvas, media.Artist, textX, 95f, textMaxW, _fontBody, _textPaint);
 
-            DrawGradientEqBars(canvas, textX, 154f, textMaxW, 38f, 14, media.IsPlaying, SynthCyan, SynthFuchsia, elapsed);
+            DrawGradientEqBars(canvas, textX, 154f, textMaxW, 38f, SpectrumAnalyzer.BandCount, media.IsPlaying, SynthCyan, SynthFuchsia);
 
-            // Thin neon progress bar at bottom
-            DrawVaporProgressBar(canvas, 18f, 198f, w - 36f, media, elapsed);
+            // Thin neon real SMTC timeline bar at bottom
+            DrawVaporProgressBar(canvas, 18f, 196f, w - 36f, media);
         }
         else
         {
@@ -755,14 +792,14 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             float textX = 18f;
             float textMaxW = w - 36f;
 
-            if (DrawMarqueeText(canvas, media.Title, textX, 184f, textMaxW, _fontTitle, SKColors.White, elapsed))
+            if (DrawMarqueeText(canvas, media.Title, textX, 184f, textMaxW, _fontTitle, SKColors.White, elapsed) && media.IsPlaying)
                 needsAnimation = true;
 
             _textPaint.Color = new SKColor(0xD8, 0xB4, 0xFE);
             DrawEllipsizedText(canvas, media.Artist, textX, 206f, textMaxW, _fontBody, _textPaint);
 
-            DrawGradientEqBars(canvas, textX, 260f, textMaxW, 32f, 16, media.IsPlaying, SynthCyan, SynthFuchsia, elapsed);
-            DrawVaporProgressBar(canvas, 18f, 282f, w - 36f, media, elapsed);
+            DrawGradientEqBars(canvas, textX, 260f, textMaxW, 32f, SpectrumAnalyzer.BandCount, media.IsPlaying, SynthCyan, SynthFuchsia);
+            DrawVaporProgressBar(canvas, 18f, 280f, w - 36f, media);
         }
 
         return needsAnimation;
@@ -1663,113 +1700,210 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         canvas.DrawCircle(cx, cy, 4.5f, _strokePaint);
     }
 
+    private void DrawMiniPlayPauseIcon(SKCanvas canvas, float x, float y, float size, bool isPlaying, SKColor color)
+    {
+        _fillPaint.Color = color;
+        if (isPlaying)
+        {
+            _scratchPath.Reset();
+            _scratchPath.MoveTo(x, y);
+            _scratchPath.LineTo(x, y + size);
+            _scratchPath.LineTo(x + size * 0.88f, y + size * 0.5f);
+            _scratchPath.Close();
+            canvas.DrawPath(_scratchPath, _fillPaint);
+        }
+        else
+        {
+            float barW = MathF.Max(2f, size * 0.30f);
+            float gap = MathF.Max(1.6f, size * 0.24f);
+            canvas.DrawRoundRect(new SKRect(x, y, x + barW, y + size), 0.8f, 0.8f, _fillPaint);
+            canvas.DrawRoundRect(new SKRect(x + barW + gap, y, x + barW * 2f + gap, y + size), 0.8f, 0.8f, _fillPaint);
+        }
+    }
+
     private void DrawGradientEqBars(
         SKCanvas canvas, float x, float baselineY, float width, float maxHeight,
-        int bars, bool isPlaying, SKColor startColor, SKColor endColor, TimeSpan elapsed)
+        int bars, bool isPlaying, SKColor startColor, SKColor endColor)
     {
         float gap = 3f;
         float barW = Math.Max(2f, (width - gap * (bars - 1)) / bars);
+        const float minRestHeight = 3f;
 
         for (int i = 0; i < bars; i++)
         {
             float t = bars > 1 ? (float)i / (bars - 1) : 0f;
-            float wave = isPlaying
-                ? 0.22f + 0.78f * (float)Math.Abs(Math.Sin(elapsed.TotalSeconds * 4.4 + i * 0.62) * Math.Cos(elapsed.TotalSeconds * 1.9 + i * 0.27))
-                : 0.16f + 0.08f * (i % 3);
-            float bh = Math.Max(3f, maxHeight * wave);
+            int srcIdx = Math.Clamp(
+                bars == _spectrumBands.Length ? i : (int)Math.Round(t * (_spectrumBands.Length - 1)),
+                0,
+                _spectrumBands.Length - 1);
+
+            float level = Math.Clamp(_spectrumBands[srcIdx], 0f, 1f);
+            float bh = minRestHeight + (maxHeight - minRestHeight) * level;
             SKColor barColor = LerpColor(startColor, endColor, t);
 
-            _fillPaint.Color = barColor.WithAlpha(isPlaying ? (byte)235 : (byte)130);
+            byte alpha = isPlaying
+                ? (byte)(155 + (int)(90 * level))
+                : (byte)115;
+
+            _fillPaint.Color = barColor.WithAlpha(alpha);
             float bx = x + i * (barW + gap);
             canvas.DrawRoundRect(new SKRect(bx, baselineY - bh, bx + barW, baselineY), 1.5f, 1.5f, _fillPaint);
         }
     }
 
-    private void DrawCyberProgressFooter(
-        SKCanvas canvas, SKRect rect, bool isPlaying, SKColor startColor, SKColor endColor, TimeSpan elapsed)
+    private void DrawTimelineProgressRow(
+        SKCanvas canvas,
+        float left,
+        float right,
+        float centerY,
+        float barHeight,
+        float knobRadius,
+        MediaSnapshot media,
+        SKColor trackColor,
+        SKColor startColor,
+        SKColor endColor,
+        SKColor knobColor,
+        SKColor elapsedTimeColor,
+        SKColor totalTimeColor)
     {
-        // Play/Pause mini indicator on left
-        DrawPlaybackIndicator(canvas, rect.Left + 10f, rect.MidY - 8f, isPlaying, endColor);
+        float halfH = barHeight * 0.5f;
 
-        // Glowing synth progress track on right
-        float trackLeft = rect.Left + 92f;
-        float trackRight = rect.Right - 12f;
-        float trackY = rect.MidY;
-        if (trackRight <= trackLeft + 20f)
+        if (!media.HasValidTimeline)
+        {
+            // Player did not report EndTime: hide timers and draw a subtle static track without fake scrolling
+            _fillPaint.Color = trackColor;
+            canvas.DrawRoundRect(new SKRect(left, centerY - halfH, right, centerY + halfH), halfH, halfH, _fillPaint);
+            return;
+        }
+
+        DateTimeOffset nowUtc = _utcNowProvider();
+        TimeSpan currentPos = media.GetCurrentPosition(nowUtc);
+        TimeSpan totalDuration = media.TotalDuration;
+        float frac = (float)media.GetProgressFraction(nowUtc);
+
+        string elapsedStr = MediaSnapshot.FormatTrackTime(currentPos - media.StartTime);
+        string totalStr = MediaSnapshot.FormatTrackTime(totalDuration);
+
+        float textBaselineY = centerY + 3f;
+        _textPaint.Color = elapsedTimeColor;
+        canvas.DrawText(elapsedStr, left, textBaselineY, SKTextAlign.Left, _fontMicro, _textPaint);
+
+        _textPaint.Color = totalTimeColor;
+        canvas.DrawText(totalStr, right, textBaselineY, SKTextAlign.Right, _fontMicro, _textPaint);
+
+        float leftReserve = MathF.Max(24f, _fontMicro.MeasureText(elapsedStr) + 6f);
+        float rightReserve = MathF.Max(24f, _fontMicro.MeasureText(totalStr) + 6f);
+        float trackLeft = left + leftReserve;
+        float trackRight = right - rightReserve;
+        if (trackRight <= trackLeft + 16f)
             return;
 
-        _fillPaint.Color = LemonVioletTrack;
-        canvas.DrawRoundRect(new SKRect(trackLeft, trackY - 3f, trackRight, trackY + 3f), 3f, 3f, _fillPaint);
+        _fillPaint.Color = trackColor;
+        canvas.DrawRoundRect(new SKRect(trackLeft, centerY - halfH, trackRight, centerY + halfH), halfH, halfH, _fillPaint);
 
-        float fillFrac = isPlaying ? (float)(0.20 + 0.72 * ((elapsed.TotalSeconds * 0.12) % 1.0)) : 0.35f;
-        float fillRight = trackLeft + (trackRight - trackLeft) * fillFrac;
+        float fillRight = trackLeft + (trackRight - trackLeft) * frac;
+        if (fillRight > trackLeft + 1f)
+        {
+            using var shader = SKShader.CreateLinearGradient(
+                new SKPoint(trackLeft, centerY), new SKPoint(trackRight, centerY),
+                new[] { startColor, endColor }, SKShaderTileMode.Clamp);
+            _fillPaint.Shader = shader;
+            canvas.DrawRoundRect(new SKRect(trackLeft, centerY - halfH, fillRight, centerY + halfH), halfH, halfH, _fillPaint);
+            _fillPaint.Shader = null;
+        }
 
-        using var shader = SKShader.CreateLinearGradient(
-            new SKPoint(trackLeft, trackY), new SKPoint(trackRight, trackY),
-            new[] { startColor, endColor }, SKShaderTileMode.Clamp);
-        _fillPaint.Shader = shader;
-        canvas.DrawRoundRect(new SKRect(trackLeft, trackY - 3f, fillRight, trackY + 3f), 3f, 3f, _fillPaint);
-        _fillPaint.Shader = null;
-
-        _fillPaint.Color = SKColors.White;
-        canvas.DrawCircle(fillRight, trackY, 3.8f, _fillPaint);
+        // Soft glow + bright progress knob
+        _fillPaint.Color = knobColor.WithAlpha(75);
+        canvas.DrawCircle(fillRight, centerY, knobRadius + 2.2f, _fillPaint);
+        _fillPaint.Color = knobColor;
+        canvas.DrawCircle(fillRight, centerY, knobRadius, _fillPaint);
     }
 
-    private void DrawOutrunProgressContent(SKCanvas canvas, SKRect rect, MediaSnapshot media, TimeSpan elapsed)
+    private void DrawCyberProgressFooter(
+        SKCanvas canvas, SKRect rect, MediaSnapshot media, SKColor startColor, SKColor endColor)
+    {
+        // Top row: mini vector Play/Pause icon + Album (or source) left, status right
+        string label = !string.IsNullOrWhiteSpace(media.AlbumTitle)
+            ? media.AlbumTitle
+            : FormatMediaSourceTag(media.SourceAppName);
+        SKColor statusColor = media.IsPlaying ? endColor : LemonVioletMuted;
+
+        DrawMiniPlayPauseIcon(canvas, rect.Left + 10f, rect.Top + 6.5f, 7f, media.IsPlaying, statusColor);
+        _textPaint.Color = startColor;
+        DrawEllipsizedText(canvas, label, rect.Left + 21f, rect.Top + 13.5f, rect.Width - 82f, _fontMicro, _textPaint);
+
+        _textPaint.Color = statusColor;
+        canvas.DrawText(media.IsPlaying ? "PLAYING" : "PAUSED", rect.Right - 10f, rect.Top + 13.5f, SKTextAlign.Right, _fontMicro, _textPaint);
+
+        // Bottom row: real SMTC m:ss ━━●━━ m:ss timeline bar
+        DrawTimelineProgressRow(
+            canvas,
+            left: rect.Left + 10f,
+            right: rect.Right - 10f,
+            centerY: rect.Bottom - 9.5f,
+            barHeight: 4.5f,
+            knobRadius: 3.3f,
+            media: media,
+            trackColor: LemonVioletTrack,
+            startColor: startColor,
+            endColor: endColor,
+            knobColor: SKColors.White,
+            elapsedTimeColor: LemonVioletText,
+            totalTimeColor: LemonVioletMuted);
+    }
+
+    private void DrawOutrunProgressContent(SKCanvas canvas, SKRect rect, MediaSnapshot media)
     {
         string sub = !string.IsNullOrWhiteSpace(media.AlbumTitle)
             ? media.AlbumTitle
             : FormatMediaSourceTag(media.SourceAppName);
 
         _textPaint.Color = SynthCyan;
-        DrawEllipsizedText(canvas, sub, rect.Left + 12f, rect.Top + 14f, rect.Width - 24f, _fontMicro, _textPaint);
+        DrawEllipsizedText(canvas, sub, rect.Left + 12f, rect.Top + 13.5f, rect.Width - 24f, _fontMicro, _textPaint);
 
-        float trackLeft = rect.Left + 12f;
-        float trackRight = rect.Right - 12f;
-        float trackY = rect.Bottom - 11f;
-
-        _fillPaint.Color = new SKColor(0x2F, 0x16, 0x4E);
-        canvas.DrawRoundRect(new SKRect(trackLeft, trackY - 2.5f, trackRight, trackY + 2.5f), 2.5f, 2.5f, _fillPaint);
-
-        float fillFrac = media.IsPlaying ? (float)(0.18 + 0.74 * ((elapsed.TotalSeconds * 0.12) % 1.0)) : 0.30f;
-        float fillRight = trackLeft + (trackRight - trackLeft) * fillFrac;
-
-        using var shader = SKShader.CreateLinearGradient(
-            new SKPoint(trackLeft, trackY), new SKPoint(trackRight, trackY),
-            new[] { SynthFuchsia, SynthCyan }, SKShaderTileMode.Clamp);
-        _fillPaint.Shader = shader;
-        canvas.DrawRoundRect(new SKRect(trackLeft, trackY - 2.5f, fillRight, trackY + 2.5f), 2.5f, 2.5f, _fillPaint);
-        _fillPaint.Shader = null;
-
-        _fillPaint.Color = LemonYellow;
-        canvas.DrawCircle(fillRight, trackY, 3.5f, _fillPaint);
+        DrawTimelineProgressRow(
+            canvas,
+            left: rect.Left + 12f,
+            right: rect.Right - 12f,
+            centerY: rect.Bottom - 10.5f,
+            barHeight: 4.5f,
+            knobRadius: 3.4f,
+            media: media,
+            trackColor: new SKColor(0x2F, 0x16, 0x4E),
+            startColor: SynthFuchsia,
+            endColor: SynthCyan,
+            knobColor: LemonYellow,
+            elapsedTimeColor: SKColors.White,
+            totalTimeColor: LemonVioletMuted);
     }
 
-    private void DrawVaporProgressBar(SKCanvas canvas, float x, float y, float width, MediaSnapshot media, TimeSpan elapsed)
+    private void DrawVaporProgressBar(SKCanvas canvas, float x, float y, float width, MediaSnapshot media)
     {
         string source = FormatMediaSourceTag(media.SourceAppName);
         _textPaint.Color = LemonVioletMuted;
-        DrawEllipsizedText(canvas, string.IsNullOrWhiteSpace(media.AlbumTitle) ? source : media.AlbumTitle, x, y + 12f, width - 56f, _fontTiny, _textPaint);
+        DrawEllipsizedText(canvas, string.IsNullOrWhiteSpace(media.AlbumTitle) ? source : media.AlbumTitle, x, y + 12f, width - 64f, _fontTiny, _textPaint);
 
-        _textPaint.Color = media.IsPlaying ? SynthFuchsia : LemonVioletMuted;
-        canvas.DrawText(media.IsPlaying ? "▶ LIVE" : "❚❚", x + width, y + 12f, SKTextAlign.Right, _fontTiny, _textPaint);
+        SKColor badgeColor = media.IsPlaying ? SynthFuchsia : LemonVioletMuted;
+        string badgeText = media.IsPlaying ? "LIVE" : "PAUSED";
+        float badgeTextW = _fontTiny.MeasureText(badgeText);
+        DrawMiniPlayPauseIcon(canvas, x + width - badgeTextW - 11f, y + 4.5f, 7f, media.IsPlaying, badgeColor);
+        _textPaint.Color = badgeColor;
+        canvas.DrawText(badgeText, x + width, y + 12f, SKTextAlign.Right, _fontTiny, _textPaint);
 
-        float barY = y + 22f;
-        _fillPaint.Color = new SKColor(0x2C, 0x16, 0x45);
-        canvas.DrawRoundRect(new SKRect(x, barY - 2f, x + width, barY + 2f), 2f, 2f, _fillPaint);
-
-        float fillFrac = media.IsPlaying ? (float)(0.15 + 0.78 * ((elapsed.TotalSeconds * 0.11) % 1.0)) : 0.30f;
-        float fillEnd = x + width * fillFrac;
-
-        using var shader = SKShader.CreateLinearGradient(
-            new SKPoint(x, barY), new SKPoint(x + width, barY),
-            new[] { SynthCyan, SynthFuchsia }, SKShaderTileMode.Clamp);
-        _fillPaint.Shader = shader;
-        canvas.DrawRoundRect(new SKRect(x, barY - 2f, fillEnd, barY + 2f), 2f, 2f, _fillPaint);
-        _fillPaint.Shader = null;
-
-        _fillPaint.Color = SKColors.White;
-        canvas.DrawCircle(fillEnd, barY, 3.2f, _fillPaint);
+        DrawTimelineProgressRow(
+            canvas,
+            left: x,
+            right: x + width,
+            centerY: y + 26f,
+            barHeight: 4f,
+            knobRadius: 3.2f,
+            media: media,
+            trackColor: new SKColor(0x2C, 0x16, 0x45),
+            startColor: SynthCyan,
+            endColor: SynthFuchsia,
+            knobColor: SKColors.White,
+            elapsedTimeColor: SKColors.White,
+            totalTimeColor: LemonVioletMuted);
     }
 
     private static string FormatMediaSourceTag(string? sourceAppName)

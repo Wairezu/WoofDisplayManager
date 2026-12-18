@@ -24,6 +24,7 @@ public partial class App : Application
     private OpenRgbService? _openRgbService;
     private FpsMonitorService? _fpsService;
     private MediaSmtcService? _mediaService;
+    private AudioSpectrumService? _audioSpectrumService;
     private WeatherService? _weatherService;
     private UpdateService? _updateService;
     private IFrameRenderer? _renderer;
@@ -56,11 +57,12 @@ public partial class App : Application
         _fpsService = new FpsMonitorService(_configService);
         _fanControllerService = new FanControllerService(_configService, _hardwareService, () => _fpsService.Current);
         _mediaService = new MediaSmtcService();
+        _audioSpectrumService = new AudioSpectrumService();
         _weatherService = new WeatherService(_configService);
         _openRgbService = new OpenRgbService(_configService, _hardwareService, _mediaService);
         _updateService = new UpdateService();
 
-        _renderer = new LcdFrameRenderer(_hardwareService, _fpsService, _mediaService, _weatherService);
+        _renderer = new LcdFrameRenderer(_hardwareService, _fpsService, _mediaService, _weatherService, _audioSpectrumService);
         _displayService = new DisplayService(
             _configService,
             _renderer,
@@ -68,7 +70,9 @@ public partial class App : Application
                 _configService.Current,
                 _fpsService.Current,
                 _mediaService.Current,
-                DateTime.UtcNow));
+                DateTime.UtcNow),
+            isMusicPlayingProvider: () => _mediaService.Current.IsPlaying,
+            onAudioCaptureActiveChanged: active => _audioSpectrumService.SetCaptureActive(active));
 
         _mediaService.MediaChanged += (_, _) => _displayService.RequestImmediateRefresh();
         _weatherService.WeatherUpdated += (_, _) => _displayService.RequestImmediateRefresh();
@@ -334,6 +338,7 @@ public partial class App : Application
             _hardwareService.Dispose();
         }
 
+        _audioSpectrumService?.Dispose();
         _mediaService?.Dispose();
         _weatherService?.Dispose();
         _updateService?.Dispose();
