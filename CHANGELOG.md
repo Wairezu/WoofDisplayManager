@@ -8,6 +8,22 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.6.2] — 2026-12-18 *(Patch — Drag & Drop da Amministratore, Nuova Icona Pulita, Schermata Novità Ridisegnata & Tab Display a 3 Card)*
+### Novità & Miglioramenti
+- **Drag & Drop sfondi sempre funzionante (anche come Amministratore)**:
+  - Risolto il blocco di Windows che impediva di trascinare file da Esplora File quando l'app gira con privilegi elevati.
+  - Ora puoi trascinare direttamente immagini (`.png`, `.jpg`, `.bmp`, `.webp`), GIF (`.gif`) e mini-video (`.mp4`, `.webm`, `.mov`) nella finestra per applicarli subito allo schermo del dissipatore, con avviso chiaro se il formato non è supportato.
+- **Nuova icona ufficiale `WOOF DISPLAY HUB`**:
+  - Aggiornata l'icona con il nuovo design minimalista **Lemon & Violet** ad alta leggibilità (angoli arrotondati trasparenti su barra delle applicazioni, System Tray, finestra e logo più grande nella sidebar).
+- **Schermata "Novità della versione" completamente ridisegnata**:
+  - Testi formattati in modo pulito con titoli in **Giallo Lemon**, elenchi puntati ordinati, parole evidenziate in grassetto e badge compatti (niente più simboli Markdown grezzi), finestra più comoda e scorrimento sempre posizionato all'inizio.
+- **Tab `Display` più ordinata in 3 sezioni chiare**:
+  - **Modalità & Auto-Switch**: pulsanti rapidi per passare subito tra **Gaming Stats**, **Music** e **Ambient Weather** + regole Auto-Switch riordinabili.
+  - **Aspetto & Sfondi Schermo LCD**: stili grafici, **Colore Accento Schermo LCD** con spiegazione chiara (solo display del dissipatore, non modifica i LED ARGB del PC), luminosità, rotazione rapida (`0° / 90° / 180° / 270°`) e zona Sfondi con Drag & Drop.
+  - **Opzioni Avanzate & Diagnostica**: racchiuse in un pannello espandibile ordinato in fondo, con icone informative `ⓘ` e pulsante Test Pattern.
+
+---
+
 ## [0.6.1] — 2026-12-18 *(Patch — Barra Titolo Sottile, 3 Preset Custom ARGB & Griglia Dispositivi, Rinomina Modalità Display, Fix RAM in GB & Tooltip Informativi)*
 ### Miglioramenti Grafici & Correzioni
 - **Barra del titolo superiore sottile e integrata (`MainWindow` & `PatchNotesWindow`)**:

@@ -44,8 +44,7 @@ public partial class DisplayView : UserControl
 
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0 && DataContext is MainViewModel vm)
         {
-            string target = vm.IsDropTargetGaming ? "Gaming" : "Ambient";
-            vm.ApplyBackgroundFile(target, files[0]);
+            vm.ApplyDroppedFiles(files);
         }
 
         e.Handled = true;

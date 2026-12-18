@@ -1,3 +1,5 @@
+using WoofDisplayManager.Core.Models;
+
 namespace WoofDisplayManager.Core.Rendering;
 
 public enum BackgroundMediaKind
@@ -53,6 +55,50 @@ public static class BackgroundMediaHelper
             return new BackgroundMediaValidationResult(true, BackgroundMediaKind.MiniVideo, ext.ToLowerInvariant());
 
         return new BackgroundMediaValidationResult(false, BackgroundMediaKind.Unsupported, ext.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// Selects the first supported media file from a WM_DROPFILES / OLE FileDrop list.
+    /// If none are supported, returns the first non-empty file path so the UI can report
+    /// an informative unsupported-format message.
+    /// </summary>
+    public static string? PickDropCandidate(IEnumerable<string?>? droppedFiles)
+    {
+        if (droppedFiles is null)
+            return null;
+
+        string? firstNonEmpty = null;
+        foreach (string? raw in droppedFiles)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+
+            string trimmed = raw.Trim();
+            firstNonEmpty ??= trimmed;
+
+            if (ValidateFile(trimmed).IsSupported)
+                return trimmed;
+        }
+
+        return firstNonEmpty;
+    }
+
+    /// <summary>
+    /// Resolves whether a dropped background should apply to "Gaming" or "Ambient":
+    /// when on the Display tab, respects the user's radio selection unless they haven't switched away;
+    /// when dropped from another tab (or on Music mode), maps the active display mode cleanly.
+    /// </summary>
+    public static string ResolveDropTarget(DisplayMode activeMode, bool isDropTargetGaming, bool isOnDisplayTab)
+    {
+        if (isOnDisplayTab)
+            return isDropTargetGaming ? "Gaming" : "Ambient";
+
+        return activeMode switch
+        {
+            DisplayMode.GamingResources => "Gaming",
+            DisplayMode.AmbientWeather => "Ambient",
+            _ => isDropTargetGaming ? "Gaming" : "Ambient"
+        };
     }
 
     public static bool IsVideoFile(string? filePath)

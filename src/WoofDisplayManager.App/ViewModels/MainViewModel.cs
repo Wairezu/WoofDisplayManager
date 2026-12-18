@@ -101,7 +101,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.6.1";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.6.2";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -975,6 +975,19 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void SetRotation(string degreesText)
+    {
+        SelectedRotation = degreesText switch
+        {
+            "0" => DisplayRotation.Rotate0,
+            "90" => DisplayRotation.Rotate90,
+            "180" => DisplayRotation.Rotate180,
+            "270" => DisplayRotation.Rotate270,
+            _ => SelectedRotation
+        };
+    }
+
+    [RelayCommand]
     private void ToggleTestPattern()
     {
         bool active = _displayService.ToggleTestPattern(durationSeconds: 10);
@@ -996,6 +1009,29 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         ApplyBackgroundFile(target, dialog.FileName);
+    }
+
+    /// <summary>
+    /// Handles files received via elevated Win32 WM_DROPFILES or standard WPF Drag &amp; Drop.
+    /// Applies the background immediately to the active/selected display mode and surfaces clear UI feedback.
+    /// </summary>
+    public bool ApplyDroppedFiles(IReadOnlyList<string> droppedFiles)
+    {
+        string? candidate = BackgroundMediaHelper.PickDropCandidate(droppedFiles);
+        if (string.IsNullOrWhiteSpace(candidate))
+            return false;
+
+        bool isOnDisplayTab = SelectedSectionIndex == 0;
+        string target = BackgroundMediaHelper.ResolveDropTarget(ActiveDisplayMode, IsDropTargetGaming, isOnDisplayTab);
+
+        IsDropTargetGaming = string.Equals(target, "Gaming", StringComparison.OrdinalIgnoreCase);
+        IsDropTargetAmbient = !IsDropTargetGaming;
+
+        bool ok = ApplyBackgroundFile(target, candidate);
+        if (!isOnDisplayTab)
+            SelectedSectionIndex = 0;
+
+        return ok;
     }
 
     public bool ApplyBackgroundFile(string target, string filePath)
@@ -1033,8 +1069,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         string targetLabel = string.Equals(target, "Gaming", StringComparison.OrdinalIgnoreCase)
-            ? _localizationService.GetString("Str_DropTargetGaming", "Gaming")
-            : _localizationService.GetString("Str_DropTargetAmbient", "Ambient");
+            ? _localizationService.GetString("Str_DropTargetGaming", "Gaming Stats")
+            : _localizationService.GetString("Str_DropTargetAmbient", "Ambient Weather");
         string okFmt = _localizationService.GetString("Str_BgAppliedOk", "Sfondo {0} aggiornato: {1}");
         IsBackgroundFeedbackError = false;
         BackgroundFeedbackMessage = string.Format(okFmt, targetLabel, Path.GetFileName(filePath));

@@ -45,6 +45,15 @@
     <sys:String x:Key="Str_OverlayOpacity">Dark readability overlay</sys:String>
     <sys:String x:Key="Str_WeatherCity">Weather City (Open-Meteo)</sys:String>
     <sys:String x:Key="Str_Search">Search</sys:String>
+    <sys:String x:Key="Str_DisplayCardModes">Modes &amp; Auto-Switch</sys:String>
+    <sys:String x:Key="Str_DisplayCardAppearanceBg">LCD Screen Appearance &amp; Backgrounds</sys:String>
+    <sys:String x:Key="Str_DisplayCardAdvanced">Advanced Options &amp; Diagnostics</sys:String>
+    <sys:String x:Key="Str_QuickModeSelect">Quick mode selection</sys:String>
+    <sys:String x:Key="Str_ModeGamingStats">Gaming Stats</sys:String>
+    <sys:String x:Key="Str_ModeMusic">Music</sys:String>
+    <sys:String x:Key="Str_ModeAmbientWeather">Ambient Weather</sys:String>
+    <sys:String x:Key="Str_LcdRotationLabel">LCD screen rotation</sys:String>
+    <sys:String x:Key="Str_LcdBackgroundSection">LCD background (Image / GIF / Video)</sys:String>
     <sys:String x:Key="Str_ControlAndStyle">Control, Auto-Switch &amp; Style</sys:String>
     <sys:String x:Key="Str_AutoSwitch">Smart Auto-Switch (3 Priorities)</sys:String>
     <sys:String x:Key="Str_AutoSwitchPrio1">Priority 1: Active game → Gaming Stats</sys:String>
@@ -64,7 +73,9 @@
     <sys:String x:Key="Str_HudStyleCyberpunk">Gaming / Cyberpunk</sys:String>
     <sys:String x:Key="Str_LcdBrightness">LCD Brightness</sys:String>
     <sys:String x:Key="Str_GifFps">Animated GIF / Video FPS</sys:String>
-    <sys:String x:Key="Str_AccentColor">Accent color (HEX)</sys:String>
+    <sys:String x:Key="Str_AccentColor">LCD Screen Accent Color</sys:String>
+    <sys:String x:Key="Str_AccentColorHint">Changes the color of text, bars, and graphics on the cooler display (does not affect PC ARGB LEDs).</sys:String>
+    <sys:String x:Key="Str_TipLcdAccentColor">Changes the color of text, bars, and graphics on the cooler display (does not affect PC ARGB LEDs).</sys:String>
     <sys:String x:Key="Str_ShowRamGb">Show RAM in GB (instead of %)</sys:String>
     <sys:String x:Key="Str_RtssFallback">Read FPS fallback from RTSS Shared Memory (MSI Afterburner)</sys:String>
     <sys:String x:Key="Str_InvertRgb565">Invert RGB565 Byte Order (FBL 0x32 / 0x33 fallback)</sys:String>

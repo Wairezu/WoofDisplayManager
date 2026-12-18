@@ -45,6 +45,15 @@
     <sys:String x:Key="Str_OverlayOpacity">Overlay scuro leggibilità sfondo</sys:String>
     <sys:String x:Key="Str_WeatherCity">Città Meteo (Open-Meteo)</sys:String>
     <sys:String x:Key="Str_Search">Cerca</sys:String>
+    <sys:String x:Key="Str_DisplayCardModes">Modalità &amp; Auto-Switch</sys:String>
+    <sys:String x:Key="Str_DisplayCardAppearanceBg">Aspetto &amp; Sfondi Schermo LCD</sys:String>
+    <sys:String x:Key="Str_DisplayCardAdvanced">Opzioni Avanzate &amp; Diagnostica</sys:String>
+    <sys:String x:Key="Str_QuickModeSelect">Selezione rapida modalità</sys:String>
+    <sys:String x:Key="Str_ModeGamingStats">Gaming Stats</sys:String>
+    <sys:String x:Key="Str_ModeMusic">Music</sys:String>
+    <sys:String x:Key="Str_ModeAmbientWeather">Ambient Weather</sys:String>
+    <sys:String x:Key="Str_LcdRotationLabel">Rotazione schermo LCD</sys:String>
+    <sys:String x:Key="Str_LcdBackgroundSection">Sfondo schermo LCD (Immagine / GIF / Video)</sys:String>
     <sys:String x:Key="Str_ControlAndStyle">Controllo, Auto-Switch &amp; Stile</sys:String>
     <sys:String x:Key="Str_AutoSwitch">Auto-Switch intelligente (3 Priorità)</sys:String>
     <sys:String x:Key="Str_AutoSwitchPrio1">Priorità 1: Gioco attivo → Gaming Stats</sys:String>
@@ -64,7 +73,9 @@
     <sys:String x:Key="Str_HudStyleCyberpunk">Gaming / Cyberpunk</sys:String>
     <sys:String x:Key="Str_LcdBrightness">Luminosità LCD</sys:String>
     <sys:String x:Key="Str_GifFps">Frame rate GIF / Video</sys:String>
-    <sys:String x:Key="Str_AccentColor">Colore accento (HEX)</sys:String>
+    <sys:String x:Key="Str_AccentColor">Colore Accento Schermo LCD</sys:String>
+    <sys:String x:Key="Str_AccentColorHint">Cambia il colore di testi, barre e dettagli grafici sul display del dissipatore (non modifica i LED ARGB del PC).</sys:String>
+    <sys:String x:Key="Str_TipLcdAccentColor">Cambia il colore di testi, barre e dettagli grafici sul display del dissipatore (non modifica i LED ARGB del PC).</sys:String>
     <sys:String x:Key="Str_ShowRamGb">Mostra RAM in GB (invece di %)</sys:String>
     <sys:String x:Key="Str_RtssFallback">Fallback lettura FPS da RTSS Shared Memory (MSI Afterburner)</sys:String>
     <sys:String x:Key="Str_InvertRgb565">Inverti Byte Order RGB565 (fallback FBL 0x32 / 0x33)</sys:String>

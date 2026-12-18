@@ -60,7 +60,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left column: Live Preview + Backgrounds & Weather -->
+                <!-- Left column: Live Preview + Weather City -->
                 <StackPanel Grid.Column="0" Width="362">
                     <Border Background="{DynamicResource AppCardBrush}"
                             BorderBrush="{DynamicResource AppBorderBrush}"
@@ -108,10 +108,6 @@
                                            Icon="{ui:SymbolIcon ArrowRotateClockwise24}"
                                            Command="{Binding RotateDisplayNextCommand}"
                                            Margin="0,0,8,0" />
-                                <ui:Button Content="{Binding TestPatternButtonText}"
-                                           Icon="{ui:SymbolIcon Grid24}"
-                                           Command="{Binding ToggleTestPatternCommand}"
-                                           Margin="0,0,8,0" />
                                 <TextBlock Text="{Binding SelectedRotation}"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource AppMutedTextBrush}"
@@ -120,18 +116,489 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Backgrounds & Weather Card -->
+                    <!-- Weather Card (Open-Meteo) -->
                     <Border Background="{DynamicResource AppCardBrush}"
                             BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="12"
                             Padding="16">
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource Str_BgAndWeather}"
+                            <TextBlock Text="{DynamicResource Str_WeatherCity}"
                                        FontWeight="SemiBold"
                                        FontSize="14"
                                        Foreground="{DynamicResource AppTextBrush}"
                                        Margin="0,0,0,10" />
+                            <DockPanel Margin="0,0,0,8">
+                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource Str_Search}" Margin="6,0,0,0"
+                                           Command="{Binding SearchCityCommand}" />
+                                <TextBox Text="{Binding WeatherCityQuery, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+                            <ComboBox ItemsSource="{Binding CitySearchResults}"
+                                      SelectedItem="{Binding SelectedGeoCity}"
+                                      DisplayMemberPath="DisplayLabel"
+                                      Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding WeatherCurrentSummary}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppAccentBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Right column: 3 Well-Separated Logical Cards -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Top">
+
+                    <!-- CARD 1: Modalità & Auto-Switch -->
+                    <Border Background="{DynamicResource AppCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="18"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Str_DisplayCardModes}"
+                                       FontWeight="SemiBold"
+                                       FontSize="15"
+                                       Foreground="{DynamicResource AppTextBrush}"
+                                       Margin="0,0,0,10" />
+
+                            <TextBlock Text="{DynamicResource Str_QuickModeSelect}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       Margin="0,0,0,6" />
+                            <UniformGrid Columns="3" Margin="0,0,0,12">
+                                <ui:Button Content="{DynamicResource Str_ModeGamingStats}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="0,0,6,0"
+                                           Padding="8,7"
+                                           Command="{Binding SetQuickModeCommand}"
+                                           CommandParameter="GamingResources">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="GamingResources">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+
+                                <ui:Button Content="{DynamicResource Str_ModeMusic}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="3,0,3,0"
+                                           Padding="8,7"
+                                           Command="{Binding SetQuickModeCommand}"
+                                           CommandParameter="MusicNowPlaying">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="MusicNowPlaying">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+
+                                <ui:Button Content="{DynamicResource Str_ModeAmbientWeather}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="6,0,0,0"
+                                           Padding="8,7"
+                                           Command="{Binding SetQuickModeCommand}"
+                                           CommandParameter="AmbientWeather">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="AmbientWeather">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+                            </UniformGrid>
+
+                            <CheckBox Content="{DynamicResource Str_AutoSwitch}"
+                                      IsChecked="{Binding AutoSwitchEnabled}"
+                                      Margin="0,0,0,8" />
+
+                            <!-- Live Auto-Switch Status Pill -->
+                            <Border Background="{DynamicResource AppInnerCardBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,7"
+                                    Margin="0,0,0,10">
+                                <TextBlock Text="{Binding AutoSwitchLiveStatusText}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppAccentBrush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <!-- 3 Reorderable Priority Rules -->
+                            <StackPanel IsEnabled="{Binding AutoSwitchEnabled}" Margin="0,0,0,10">
+                                <ItemsControl ItemsSource="{Binding AutoSwitchRules}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource AppInnerCardBrush}"
+                                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="8,6"
+                                                    Margin="0,0,0,6">
+                                                <DockPanel>
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                        <ui:Button Icon="{ui:SymbolIcon ArrowUp24}"
+                                                                   Padding="6,4"
+                                                                   Margin="0,0,4,0"
+                                                                   IsEnabled="{Binding CanMoveUp}"
+                                                                   Command="{Binding DataContext.MoveAutoSwitchRuleUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                   CommandParameter="{Binding}" />
+                                                        <ui:Button Icon="{ui:SymbolIcon ArrowDown24}"
+                                                                   Padding="6,4"
+                                                                   IsEnabled="{Binding CanMoveDown}"
+                                                                   Command="{Binding DataContext.MoveAutoSwitchRuleDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                   CommandParameter="{Binding}" />
+                                                    </StackPanel>
+
+                                                    <Border DockPanel.Dock="Left"
+                                                            Background="{DynamicResource AppAccentBrush}"
+                                                            CornerRadius="5"
+                                                            Padding="6,2"
+                                                            VerticalAlignment="Center"
+                                                            Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding PriorityBadge}"
+                                                                   FontSize="11"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="{DynamicResource AppAccentForegroundBrush}" />
+                                                    </Border>
+
+                                                    <CheckBox Content="{Binding Title}"
+                                                              IsChecked="{Binding IsEnabled}"
+                                                              IsEnabled="{Binding IsToggleable}"
+                                                              VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+                                    <TextBlock Text="{DynamicResource Str_AutoSwitchDebounce}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}" />
+                                    <TextBlock Text="{Binding GameIdleGraceSeconds, StringFormat=': {0} s'}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AppTextBrush}" />
+                                </StackPanel>
+                                <Slider Minimum="0" Maximum="10"
+                                        Value="{Binding GameIdleGraceSeconds}"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        IsMoveToPointEnabled="True"
+                                        Margin="0,0,0,8" />
+
+                                <TextBlock Text="{DynamicResource Str_FallbackMode}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
+                                          SelectedItem="{Binding SelectedFallbackModeOption}"
+                                          DisplayMemberPath="DisplayName" />
+                            </StackPanel>
+
+                            <TextBlock Text="{DynamicResource Str_ManualMode}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
+                                      SelectedItem="{Binding SelectedManualModeOption}"
+                                      DisplayMemberPath="DisplayName" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- CARD 2: Aspetto & Sfondi Schermo LCD -->
+                    <Border Background="{DynamicResource AppCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="18"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Str_DisplayCardAppearanceBg}"
+                                       FontWeight="SemiBold"
+                                       FontSize="15"
+                                       Foreground="{DynamicResource AppTextBrush}"
+                                       Margin="0,0,0,12" />
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{DynamicResource Str_VisualPreset}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding AvailableHudStyles}"
+                                              SelectedItem="{Binding SelectedHudStyleOption}"
+                                              DisplayMemberPath="DisplayName" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{DynamicResource Str_MusicAmbientStyle}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding AvailableMusicAmbientStyles}"
+                                              SelectedItem="{Binding SelectedMusicAmbientStyleOption}"
+                                              DisplayMemberPath="DisplayName" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Clarified LCD Screen Accent Color -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,2">
+                                <TextBlock Text="{DynamicResource Str_AccentColor}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextBrush}"
+                                           VerticalAlignment="Center" />
+                                <Border Style="{StaticResource InfoBadgeBorderStyle}"
+                                        ToolTip="{DynamicResource Str_TipLcdAccentColor}">
+                                    <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource Str_AccentColorHint}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8" />
+
+                            <ItemsControl ItemsSource="{Binding PresetAccentColors}" Margin="0,0,0,8">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="26" Height="26"
+                                                Margin="0,0,6,6"
+                                                Padding="0"
+                                                BorderThickness="1"
+                                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                                Command="{Binding DataContext.SetAccentColorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Background>
+                                                <SolidColorBrush Color="{Binding}" />
+                                            </Button.Background>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBox Text="{Binding AccentColorHex, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0,0,0,12" />
+
+                            <!-- Brightness & Rotation -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock Text="{DynamicResource Str_LcdBrightness}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource AppMutedTextBrush}" />
+                                <TextBlock Text="{Binding BrightnessPercent, StringFormat=': {0}%'}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextBrush}" />
+                            </StackPanel>
+                            <Slider Minimum="0" Maximum="100"
+                                    Value="{Binding BrightnessPercent}"
+                                    TickFrequency="5"
+                                    IsSnapToTickEnabled="True"
+                                    IsMoveToPointEnabled="True"
+                                    Margin="0,0,0,12" />
+
+                            <TextBlock Text="{DynamicResource Str_LcdRotationLabel}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       Margin="0,0,0,6" />
+                            <UniformGrid Columns="4" Margin="0,0,0,12">
+                                <ui:Button Content="0°" HorizontalAlignment="Stretch" Margin="0,0,6,0" Padding="6,6"
+                                           Command="{Binding SetRotationCommand}" CommandParameter="0">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedRotation}" Value="Rotate0">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+                                <ui:Button Content="90°" HorizontalAlignment="Stretch" Margin="2,0,4,0" Padding="6,6"
+                                           Command="{Binding SetRotationCommand}" CommandParameter="90">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedRotation}" Value="Rotate90">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+                                <ui:Button Content="180°" HorizontalAlignment="Stretch" Margin="4,0,2,0" Padding="6,6"
+                                           Command="{Binding SetRotationCommand}" CommandParameter="180">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedRotation}" Value="Rotate180">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+                                <ui:Button Content="270°" HorizontalAlignment="Stretch" Margin="6,0,0,0" Padding="6,6"
+                                           Command="{Binding SetRotationCommand}" CommandParameter="270">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedRotation}" Value="Rotate270">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+                            </UniformGrid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock Text="{DynamicResource Str_GifFps}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource AppMutedTextBrush}" />
+                                <TextBlock Text="{Binding GifFps, StringFormat=': {0} FPS'}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextBrush}" />
+                            </StackPanel>
+                            <Slider Minimum="5" Maximum="20"
+                                    Value="{Binding GifFps}"
+                                    TickFrequency="1"
+                                    IsSnapToTickEnabled="True"
+                                    IsMoveToPointEnabled="True"
+                                    Margin="0,0,0,14" />
+
+                            <Separator Margin="0,0,0,12" />
+
+                            <!-- Background (Drag & Drop + Browse + Reset) -->
+                            <TextBlock Text="{DynamicResource Str_LcdBackgroundSection}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppTextBrush}"
+                                       Margin="0,0,0,8" />
+
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource Str_DropTargetLabel}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Content="{DynamicResource Str_DropTargetGaming}"
+                                                 IsChecked="{Binding IsDropTargetGaming}"
+                                                 GroupName="BgDropTarget"
+                                                 Margin="0,0,12,0" />
+                                    <RadioButton Content="{DynamicResource Str_DropTargetAmbient}"
+                                                 IsChecked="{Binding IsDropTargetAmbient}"
+                                                 GroupName="BgDropTarget" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Border x:Name="BgDropZone"
+                                    AllowDrop="True"
+                                    Background="{DynamicResource AppInnerCardBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="2"
+                                    CornerRadius="10"
+                                    Padding="12,14"
+                                    Margin="0,0,0,10"
+                                    PreviewDragEnter="OnBgDragOver"
+                                    PreviewDragOver="OnBgDragOver"
+                                    DragLeave="OnBgDragLeave"
+                                    Drop="OnBgDrop">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="ArrowUpload24"
+                                                   FontSize="22"
+                                                   Foreground="{DynamicResource AppAccentBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   Margin="0,0,0,4" />
+                                    <TextBlock x:Name="BgDropZoneText"
+                                               Text="{DynamicResource Str_DropZoneHint}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               TextAlignment="Center"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="{Binding BackgroundFeedbackMessage}"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding BackgroundFeedbackMessage}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsBackgroundFeedbackError}" Value="True">
+                                                <Setter Property="Foreground" Value="#F59E0B" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
 
                             <TextBlock Text="{DynamicResource Str_GamingBg}"
                                        FontSize="11"
@@ -155,357 +622,103 @@
                                 <TextBox Text="{Binding AmbientBackgroundPath, Mode=OneWay}" IsReadOnly="True" />
                             </DockPanel>
 
-                            <!-- Drag & Drop Zone (Images, GIFs & Mini-Videos) -->
-                            <DockPanel Margin="0,0,0,6">
-                                <TextBlock Text="{DynamicResource Str_DropTargetLabel}"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource AppMutedTextBrush}"
-                                           VerticalAlignment="Center"
-                                           Margin="0,0,8,0" />
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Content="{DynamicResource Str_DropTargetGaming}"
-                                                 IsChecked="{Binding IsDropTargetGaming}"
-                                                 GroupName="BgDropTarget"
-                                                 Margin="0,0,10,0" />
-                                    <RadioButton Content="{DynamicResource Str_DropTargetAmbient}"
-                                                 IsChecked="{Binding IsDropTargetAmbient}"
-                                                 GroupName="BgDropTarget" />
-                                </StackPanel>
-                            </DockPanel>
-
-                            <Border x:Name="BgDropZone"
-                                    AllowDrop="True"
-                                    Background="{DynamicResource AppInnerCardBrush}"
-                                    BorderBrush="{DynamicResource AppBorderBrush}"
-                                    BorderThickness="2"
-                                    CornerRadius="10"
-                                    Padding="12,14"
-                                    Margin="0,0,0,8"
-                                    PreviewDragEnter="OnBgDragOver"
-                                    PreviewDragOver="OnBgDragOver"
-                                    DragLeave="OnBgDragLeave"
-                                    Drop="OnBgDrop">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="ArrowUpload24"
-                                                   FontSize="22"
-                                                   Foreground="{DynamicResource AppAccentBrush}"
-                                                   HorizontalAlignment="Center"
-                                                   Margin="0,0,0,4" />
-                                    <TextBlock x:Name="BgDropZoneText"
-                                               Text="{DynamicResource Str_DropZoneHint}"
-                                               FontSize="11.5"
-                                               Foreground="{DynamicResource AppMutedTextBrush}"
-                                               TextAlignment="Center"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
-
-                            <TextBlock Text="{Binding BackgroundFeedbackMessage}"
-                                       FontSize="11"
-                                       TextWrapping="Wrap"
-                                       Margin="0,0,0,8">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
-                                        <Setter Property="Visibility" Value="Visible" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding BackgroundFeedbackMessage}" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsBackgroundFeedbackError}" Value="True">
-                                                <Setter Property="Foreground" Value="#F59E0B" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <TextBlock Text="{DynamicResource Str_OverlayOpacity}"
-                                           FontSize="11"
+                                           FontSize="11.5"
                                            Foreground="{DynamicResource AppMutedTextBrush}" />
                                 <TextBlock Text="{Binding BackgroundOverlayOpacity, StringFormat=': {0}%'}"
-                                           FontSize="11"
+                                           FontSize="11.5"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource AppTextBrush}" />
                             </StackPanel>
-                            <Slider Minimum="0" Maximum="85" Value="{Binding BackgroundOverlayOpacity}" IsMoveToPointEnabled="True" Margin="0,0,0,12" />
-
-                            <Separator Margin="0,2,0,10" />
-
-                            <TextBlock Text="{DynamicResource Str_WeatherCity}"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource AppMutedTextBrush}" />
-                            <DockPanel Margin="0,4,0,6">
-                                <ui:Button DockPanel.Dock="Right" Content="{DynamicResource Str_Search}" Margin="6,0,0,0"
-                                           Command="{Binding SearchCityCommand}" />
-                                <TextBox Text="{Binding WeatherCityQuery, UpdateSourceTrigger=PropertyChanged}" />
-                            </DockPanel>
-                            <ComboBox ItemsSource="{Binding CitySearchResults}"
-                                      SelectedItem="{Binding SelectedGeoCity}"
-                                      DisplayMemberPath="DisplayLabel"
-                                      Margin="0,0,0,6" />
-                            <TextBlock Text="{Binding WeatherCurrentSummary}"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource AppAccentBrush}"
-                                       TextWrapping="Wrap" />
+                            <Slider Minimum="0" Maximum="85" Value="{Binding BackgroundOverlayOpacity}" IsMoveToPointEnabled="True" />
                         </StackPanel>
                     </Border>
-                </StackPanel>
 
-                <!-- Right column: Controls Card -->
-                <Border Grid.Column="2"
-                        Background="{DynamicResource AppCardBrush}"
-                        BorderBrush="{DynamicResource AppBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="18"
-                        VerticalAlignment="Top">
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource Str_ControlAndStyle}"
-                                   FontWeight="SemiBold"
-                                   FontSize="15"
-                                   Foreground="{DynamicResource AppTextBrush}"
-                                   Margin="0,0,0,12" />
-
-                        <CheckBox Content="{DynamicResource Str_AutoSwitch}"
-                                  IsChecked="{Binding AutoSwitchEnabled}"
-                                  Margin="0,0,0,8" />
-
-                        <!-- Live Auto-Switch Status Pill -->
-                        <Border Background="{DynamicResource AppInnerCardBrush}"
-                                BorderBrush="{DynamicResource AppBorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="10,7"
-                                Margin="0,0,0,10">
-                            <TextBlock Text="{Binding AutoSwitchLiveStatusText}"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource AppAccentBrush}"
-                                       TextWrapping="Wrap" />
-                        </Border>
-
-                        <!-- 3 Reorderable Priority Rules -->
-                        <StackPanel IsEnabled="{Binding AutoSwitchEnabled}" Margin="0,0,0,10">
-                            <ItemsControl ItemsSource="{Binding AutoSwitchRules}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{DynamicResource AppInnerCardBrush}"
-                                                BorderBrush="{DynamicResource AppBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="8"
-                                                Padding="8,6"
-                                                Margin="0,0,0,6">
-                                            <DockPanel>
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                    <ui:Button Icon="{ui:SymbolIcon ArrowUp24}"
-                                                               Padding="6,4"
-                                                               Margin="0,0,4,0"
-                                                               IsEnabled="{Binding CanMoveUp}"
-                                                               Command="{Binding DataContext.MoveAutoSwitchRuleUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                               CommandParameter="{Binding}" />
-                                                    <ui:Button Icon="{ui:SymbolIcon ArrowDown24}"
-                                                               Padding="6,4"
-                                                               IsEnabled="{Binding CanMoveDown}"
-                                                               Command="{Binding DataContext.MoveAutoSwitchRuleDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                               CommandParameter="{Binding}" />
-                                                </StackPanel>
-
-                                                <Border DockPanel.Dock="Left"
-                                                        Background="{DynamicResource AppAccentBrush}"
-                                                        CornerRadius="5"
-                                                        Padding="6,2"
-                                                        VerticalAlignment="Center"
-                                                        Margin="0,0,8,0">
-                                                    <TextBlock Text="{Binding PriorityBadge}"
-                                                               FontSize="11"
-                                                               FontWeight="Bold"
-                                                               Foreground="{DynamicResource AppAccentForegroundBrush}" />
-                                                </Border>
-
-                                                <CheckBox Content="{Binding Title}"
-                                                          IsChecked="{Binding IsEnabled}"
-                                                          IsEnabled="{Binding IsToggleable}"
-                                                          VerticalAlignment="Center" />
-                                            </DockPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
-                                <TextBlock Text="{DynamicResource Str_AutoSwitchDebounce}"
-                                           FontSize="11.5"
-                                           Foreground="{DynamicResource AppMutedTextBrush}" />
-                                <TextBlock Text="{Binding GameIdleGraceSeconds, StringFormat=': {0} s'}"
-                                           FontSize="11.5"
+                    <!-- CARD 3: Opzioni Avanzate & Diagnostica (Expander pulito) -->
+                    <Border Background="{DynamicResource AppCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="4">
+                        <Expander IsExpanded="False"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Foreground="{DynamicResource AppTextBrush}">
+                            <Expander.Header>
+                                <TextBlock Text="{DynamicResource Str_DisplayCardAdvanced}"
                                            FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AppTextBrush}" />
+                                           FontSize="14.5"
+                                           Foreground="{DynamicResource AppTextBrush}"
+                                           Margin="4,2" />
+                            </Expander.Header>
+                            <StackPanel Margin="14,8,14,14">
+                                <!-- Option 1: Show RAM in GB + Info Badge -->
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding ShowRamInGb}">
+                                        <TextBlock Text="{DynamicResource Str_ShowRamGb}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                                    </CheckBox>
+                                    <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipShowRamGb}">
+                                        <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                                    </Border>
+                                </Grid>
+
+                                <!-- Option 2: RTSS FPS Fallback + Info Badge -->
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding EnableRtssFpsFallback}">
+                                        <TextBlock Text="{DynamicResource Str_RtssFallback}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                                    </CheckBox>
+                                    <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipRtssFallback}">
+                                        <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                                    </Border>
+                                </Grid>
+
+                                <Separator Margin="0,2,0,10" />
+
+                                <!-- Option 3: Invert RGB565 + Info Badge -->
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding InvertRgb565ByteOrder}">
+                                        <TextBlock Text="{DynamicResource Str_InvertRgb565}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                                    </CheckBox>
+                                    <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipInvertRgb565}">
+                                        <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                                    </Border>
+                                </Grid>
+
+                                <!-- Option 4: Mock / Display Simulator + Info Badge -->
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsMockMode}">
+                                        <TextBlock Text="{DynamicResource Str_MockMode}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                                    </CheckBox>
+                                    <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipMockMode}">
+                                        <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                                    </Border>
+                                </Grid>
+
+                                <ui:Button Content="{Binding TestPatternButtonText}"
+                                           Icon="{ui:SymbolIcon Grid24}"
+                                           Command="{Binding ToggleTestPatternCommand}"
+                                           HorizontalAlignment="Left" />
                             </StackPanel>
-                            <Slider Minimum="0" Maximum="10"
-                                    Value="{Binding GameIdleGraceSeconds}"
-                                    TickFrequency="1"
-                                    IsSnapToTickEnabled="True"
-                                    IsMoveToPointEnabled="True"
-                                    Margin="0,0,0,8" />
-
-                            <TextBlock Text="{DynamicResource Str_FallbackMode}"
-                                       FontSize="11.5"
-                                       Foreground="{DynamicResource AppMutedTextBrush}"
-                                       Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
-                                      SelectedItem="{Binding SelectedFallbackModeOption}"
-                                      DisplayMemberPath="DisplayName" />
-                        </StackPanel>
-
-                        <TextBlock Text="{DynamicResource Str_ManualMode}"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource AppMutedTextBrush}"
-                                   Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
-                                  SelectedItem="{Binding SelectedManualModeOption}"
-                                  DisplayMemberPath="DisplayName"
-                                  Margin="0,0,0,12" />
-
-                        <TextBlock Text="{DynamicResource Str_VisualPreset}"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource AppMutedTextBrush}"
-                                   Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding AvailableHudStyles}"
-                                  SelectedItem="{Binding SelectedHudStyleOption}"
-                                  DisplayMemberPath="DisplayName"
-                                  Margin="0,0,0,10" />
-
-                        <TextBlock Text="{DynamicResource Str_MusicAmbientStyle}"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource AppMutedTextBrush}"
-                                   Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding AvailableMusicAmbientStyles}"
-                                  SelectedItem="{Binding SelectedMusicAmbientStyleOption}"
-                                  DisplayMemberPath="DisplayName"
-                                  Margin="0,0,0,12" />
-
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <TextBlock Text="{DynamicResource Str_LcdBrightness}"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource AppMutedTextBrush}" />
-                            <TextBlock Text="{Binding BrightnessPercent, StringFormat=': {0}%'}"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource AppTextBrush}" />
-                        </StackPanel>
-                        <Slider Minimum="0" Maximum="100"
-                                Value="{Binding BrightnessPercent}"
-                                TickFrequency="5"
-                                IsSnapToTickEnabled="True"
-                                IsMoveToPointEnabled="True"
-                                Margin="0,0,0,12" />
-
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <TextBlock Text="{DynamicResource Str_GifFps}"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource AppMutedTextBrush}" />
-                            <TextBlock Text="{Binding GifFps, StringFormat=': {0} FPS'}"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource AppTextBrush}" />
-                        </StackPanel>
-                        <Slider Minimum="5" Maximum="20"
-                                Value="{Binding GifFps}"
-                                TickFrequency="1"
-                                IsSnapToTickEnabled="True"
-                                IsMoveToPointEnabled="True"
-                                Margin="0,0,0,14" />
-
-                        <TextBlock Text="{DynamicResource Str_AccentColor}"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource AppMutedTextBrush}"
-                                   Margin="0,0,0,6" />
-                        <ItemsControl ItemsSource="{Binding PresetAccentColors}" Margin="0,0,0,8">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Width="26" Height="26"
-                                            Margin="0,0,6,6"
-                                            Padding="0"
-                                            BorderThickness="1"
-                                            BorderBrush="{DynamicResource AppBorderBrush}"
-                                            Command="{Binding DataContext.SetAccentColorCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}">
-                                        <Button.Background>
-                                            <SolidColorBrush Color="{Binding}" />
-                                        </Button.Background>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBox Text="{Binding AccentColorHex, UpdateSourceTrigger=PropertyChanged}"
-                                 Margin="0,0,0,12" />
-
-                        <!-- Option 1: Show RAM in GB + Info Badge -->
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" IsChecked="{Binding ShowRamInGb}">
-                                <TextBlock Text="{DynamicResource Str_ShowRamGb}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
-                            </CheckBox>
-                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipShowRamGb}">
-                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
-                            </Border>
-                        </Grid>
-
-                        <!-- Option 2: RTSS FPS Fallback + Info Badge -->
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" IsChecked="{Binding EnableRtssFpsFallback}">
-                                <TextBlock Text="{DynamicResource Str_RtssFallback}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
-                            </CheckBox>
-                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipRtssFallback}">
-                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
-                            </Border>
-                        </Grid>
-
-                        <Separator Margin="0,2,0,10" />
-
-                        <!-- Option 3: Invert RGB565 + Info Badge -->
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" IsChecked="{Binding InvertRgb565ByteOrder}">
-                                <TextBlock Text="{DynamicResource Str_InvertRgb565}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
-                            </CheckBox>
-                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipInvertRgb565}">
-                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
-                            </Border>
-                        </Grid>
-
-                        <!-- Option 4: Mock / Display Simulator + Info Badge -->
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" IsChecked="{Binding IsMockMode}">
-                                <TextBlock Text="{DynamicResource Str_MockMode}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
-                            </CheckBox>
-                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipMockMode}">
-                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
-                            </Border>
-                        </Grid>
-                    </StackPanel>
-                </Border>
+                        </Expander>
+                    </Border>
+                </StackPanel>
             </Grid>
         </StackPanel>
     </ScrollViewer>

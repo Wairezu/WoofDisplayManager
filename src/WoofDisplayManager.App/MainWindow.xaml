@@ -234,8 +234,8 @@
                                 Margin="0,0,0,14">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Image Source="{Binding AppLogoImage}"
-                                       Width="34"
-                                       Height="34"
+                                       Width="46"
+                                       Height="46"
                                        RenderOptions.BitmapScalingMode="HighQuality"
                                        Margin="0,0,10,0" />
                                 <StackPanel VerticalAlignment="Center">
