@@ -9,6 +9,52 @@ using WoofDisplayManager.Core.Services;
 
 namespace WoofDisplayManager.App.ViewModels;
 
+/// <summary>
+/// Stable, in-place-updatable item model for a PWM fan channel so 1s RPM/PWM polling
+/// NEVER clears the ObservableCollection or resets ListBox selection / inline Rename focus.
+/// </summary>
+public sealed partial class FanChannelItemViewModel : ObservableObject
+{
+    public string ControlIdentifier { get; }
+
+    [ObservableProperty] private string _displayName;
+    [ObservableProperty] private string _originalName;
+    [ObservableProperty] private float _currentPwmPercent;
+    [ObservableProperty] private float _currentRpm;
+    [ObservableProperty] private float _targetPwmPercent;
+    [ObservableProperty] private float _sourceTempC;
+    [ObservableProperty] private bool _isControlled;
+    [ObservableProperty] private bool _isEmergencyOverride;
+    [ObservableProperty] private bool _isSimulated;
+
+    public FanChannelItemViewModel(FanChannelSnapshot snapshot)
+    {
+        ControlIdentifier = snapshot.ControlIdentifier;
+        _displayName = snapshot.DisplayName;
+        _originalName = snapshot.OriginalName;
+        _currentPwmPercent = snapshot.CurrentPwmPercent;
+        _currentRpm = snapshot.CurrentRpm;
+        _targetPwmPercent = snapshot.TargetPwmPercent;
+        _sourceTempC = snapshot.SourceTempC;
+        _isControlled = snapshot.IsControlled;
+        _isEmergencyOverride = snapshot.IsEmergencyOverride;
+        _isSimulated = snapshot.IsSimulated;
+    }
+
+    public void UpdateInPlace(FanChannelSnapshot snapshot)
+    {
+        DisplayName = snapshot.DisplayName;
+        OriginalName = snapshot.OriginalName;
+        CurrentPwmPercent = snapshot.CurrentPwmPercent;
+        CurrentRpm = snapshot.CurrentRpm;
+        TargetPwmPercent = snapshot.TargetPwmPercent;
+        SourceTempC = snapshot.SourceTempC;
+        IsControlled = snapshot.IsControlled;
+        IsEmergencyOverride = snapshot.IsEmergencyOverride;
+        IsSimulated = snapshot.IsSimulated;
+    }
+}
+
 public sealed partial class FansViewModel : ObservableObject
 {
     private readonly ConfigService _configService;
@@ -16,12 +62,14 @@ public sealed partial class FansViewModel : ObservableObject
     private readonly Dispatcher _dispatcher;
     private bool _isLoading;
 
-    public ObservableCollection<FanChannelSnapshot> Channels { get; } = new();
+    public ObservableCollection<FanChannelItemViewModel> Channels { get; } = new();
     public FanSensorSource[] AvailableSensorSources { get; } = Enum.GetValues<FanSensorSource>();
 
     [ObservableProperty] private bool _globalFanControlEnabled;
+    [ObservableProperty] private bool _isAutoSmartActive;
+    [ObservableProperty] private string _autoSmartStatusText = string.Empty;
     [ObservableProperty] private float _emergencyTemperatureC = 85f;
-    [ObservableProperty] private FanChannelSnapshot? _selectedChannel;
+    [ObservableProperty] private FanChannelItemViewModel? _selectedChannel;
     [ObservableProperty] private bool _selectedCurveEnabled;
     [ObservableProperty] private FanSensorSource _selectedSensorSource = FanSensorSource.Cpu;
     [ObservableProperty] private float _selectedHysteresisC = 2.0f;
@@ -31,11 +79,13 @@ public sealed partial class FansViewModel : ObservableObject
     [ObservableProperty] private double _liveCurrentPwm;
     [ObservableProperty] private string _statusBanner = "Rilevamento canali PWM scheda madre in corso...";
 
-    // Manual fan renaming state
+    // Manual fan renaming state (preserved cleanly across 1s RPM/PWM ticks!)
     [ObservableProperty] private bool _isRenamingChannel;
     [ObservableProperty] private string _renameDraft = string.Empty;
     [ObservableProperty] private bool _canResetChannelName;
     [ObservableProperty] private string _selectedChannelOriginalName = string.Empty;
+
+    public event EventHandler? RenameEditorOpened;
 
     public FansViewModel(ConfigService configService, FanControllerService fanController, Dispatcher dispatcher)
     {
@@ -45,9 +95,11 @@ public sealed partial class FansViewModel : ObservableObject
 
         _isLoading = true;
         GlobalFanControlEnabled = _configService.Current.Fans.Enabled;
+        IsAutoSmartActive = _configService.Current.Fans.Enabled && _configService.Current.Fans.AutoSmartEnabled;
         EmergencyTemperatureC = _configService.Current.Fans.EmergencyTemperatureC;
         _isLoading = false;
 
+        RefreshAutoSmartStatusText();
         _fanController.ChannelsUpdated += OnChannelsUpdated;
     }
 
@@ -55,56 +107,100 @@ public sealed partial class FansViewModel : ObservableObject
     {
         _dispatcher.BeginInvoke(() =>
         {
-            string? selectedId = SelectedChannel?.ControlIdentifier;
-            Channels.Clear();
-            foreach (var ch in snapshots)
-                Channels.Add(ch);
-
-            if (snapshots.Count == 0)
-            {
-                StatusBanner = "Nessun canale PWM rilevato. Avvia come Amministratore su Windows (o attiva Modalità Mock nella tab Display per testare l'editor).";
-                SelectedChannel = null;
-                return;
-            }
-
-            StatusBanner = snapshots[0].IsSimulated
-                ? "Canali virtuali ASUS TUF X670E-PLUS attivi (Modalità Simulatore)."
-                : $"Rilevati {snapshots.Count} canali PWM hardware — Fail-Safe BIOS attivo (emergenza ≥ {EmergencyTemperatureC:0}°C → 100%).";
-
-            var match = selectedId is not null
-                ? Channels.FirstOrDefault(c => c.ControlIdentifier == selectedId)
-                : Channels[0];
-
-            if (match is not null)
-            {
-                if (SelectedChannel?.ControlIdentifier != match.ControlIdentifier)
-                {
-                    SelectedChannel = match;
-                }
-                else
-                {
-                    // Keep SelectedChannel snapshot fresh (including renamed DisplayName) without resetting rename draft
-                    bool nameChanged = !string.Equals(SelectedChannel.DisplayName, match.DisplayName, StringComparison.Ordinal);
-                    if (nameChanged)
-                    {
-                        SelectedChannel = match;
-                    }
-                    else
-                    {
-                        LiveSourceTempC = match.SourceTempC;
-                        LiveCurrentPwm = match.CurrentPwmPercent;
-                    }
-                }
-            }
+            ApplyChannelSnapshotsInPlace(snapshots);
+            RefreshAutoSmartStatusText();
         }, DispatcherPriority.Background);
+    }
+
+    private void ApplyChannelSnapshotsInPlace(IReadOnlyList<FanChannelSnapshot> snapshots)
+    {
+        if (snapshots.Count == 0)
+        {
+            if (Channels.Count > 0)
+                Channels.Clear();
+            StatusBanner = Application.Current?.TryFindResource("Str_NoPwmHint") as string
+                ?? "Nessun canale PWM rilevato. Avvia come Amministratore su Windows (o attiva Modalità Mock nella tab Display).";
+            SelectedChannel = null;
+            return;
+        }
+
+        // Remove only channels that disappeared
+        var incomingIds = new HashSet<string>(snapshots.Select(s => s.ControlIdentifier), StringComparer.OrdinalIgnoreCase);
+        for (int i = Channels.Count - 1; i >= 0; i--)
+        {
+            if (!incomingIds.Contains(Channels[i].ControlIdentifier))
+                Channels.RemoveAt(i);
+        }
+
+        // Update existing channels IN-PLACE (zero ListBox selection loss, zero Rename TextBox focus loss!)
+        foreach (var snap in snapshots)
+        {
+            var existing = Channels.FirstOrDefault(
+                c => string.Equals(c.ControlIdentifier, snap.ControlIdentifier, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                existing.UpdateInPlace(snap);
+            }
+            else
+            {
+                Channels.Add(new FanChannelItemViewModel(snap));
+            }
+        }
+
+        StatusBanner = snapshots[0].IsSimulated
+            ? "Canali virtuali ASUS TUF X670E-PLUS attivi (Modalità Simulatore)."
+            : $"Rilevati {snapshots.Count} canali PWM hardware — Fail-Safe BIOS attivo (emergenza ≥ {EmergencyTemperatureC:0}°C → 100%).";
+
+        if (SelectedChannel is null && Channels.Count > 0)
+        {
+            SelectedChannel = Channels[0];
+        }
+        else if (SelectedChannel is not null)
+        {
+            LiveSourceTempC = SelectedChannel.SourceTempC;
+            LiveCurrentPwm = SelectedChannel.CurrentPwmPercent;
+            CanResetChannelName = FanPresets.HasCustomName(_configService.Current.Fans, SelectedChannel.ControlIdentifier);
+            SelectedChannelOriginalName = !string.IsNullOrWhiteSpace(SelectedChannel.OriginalName) && CanResetChannelName
+                ? SelectedChannel.OriginalName
+                : string.Empty;
+        }
+    }
+
+    private void RefreshAutoSmartStatusText()
+    {
+        IsAutoSmartActive = _configService.Current.Fans.Enabled && _configService.Current.Fans.AutoSmartEnabled;
+        if (!IsAutoSmartActive)
+        {
+            AutoSmartStatusText = string.Empty;
+            return;
+        }
+
+        if (_fanController.IsAutoSmartGamingActive)
+        {
+            string fmt = Application.Current?.TryFindResource("Str_AutoSmartStatusGaming") as string
+                ?? "Auto Smart: In Gioco (Performance)";
+            string proc = _fanController.ActiveGameProcessName;
+            AutoSmartStatusText = string.IsNullOrWhiteSpace(proc) ? fmt : $"{fmt} — {proc}";
+        }
+        else
+        {
+            AutoSmartStatusText = Application.Current?.TryFindResource("Str_AutoSmartStatusIdle") as string
+                ?? "Auto Smart: Idle (Silenziosa)";
+        }
     }
 
     partial void OnGlobalFanControlEnabledChanged(bool value)
     {
         if (_isLoading) return;
-        _configService.Update(c => c.Fans.Enabled = value);
+        _configService.Update(c =>
+        {
+            c.Fans.Enabled = value;
+            if (!value)
+                c.Fans.AutoSmartEnabled = false;
+        });
         if (!value)
             _fanController.RestoreDefaultFanControl();
+        RefreshAutoSmartStatusText();
     }
 
     partial void OnEmergencyTemperatureCChanged(float value)
@@ -113,7 +209,7 @@ public sealed partial class FansViewModel : ObservableObject
         _configService.Update(c => c.Fans.EmergencyTemperatureC = value);
     }
 
-    partial void OnSelectedChannelChanged(FanChannelSnapshot? value)
+    partial void OnSelectedChannelChanged(FanChannelItemViewModel? value)
     {
         IsRenamingChannel = false;
 
@@ -154,7 +250,8 @@ public sealed partial class FansViewModel : ObservableObject
 
     public void NotifyCurvePointsEdited()
     {
-        _configService.Save();
+        _configService.Update(c => c.Fans.AutoSmartEnabled = false);
+        RefreshAutoSmartStatusText();
     }
 
     private void UpdateSelectedCurve(Action<FanCurveConfig> mutator)
@@ -168,8 +265,11 @@ public sealed partial class FansViewModel : ObservableObject
     }
 
     // =========================================================================
-    // GLOBAL 1-CLICK PRESETS (ALL FANS TOGETHER)
+    // GLOBAL 1-CLICK PRESETS (ALL FANS TOGETHER, INCLUDING AUTO SMART)
     // =========================================================================
+    [RelayCommand]
+    private void ApplyGlobalAutoSmartPreset() => ApplyGlobalPresetCore(FanGlobalPreset.AutoSmart, "Str_PresetAutoSmart", "Auto Smart");
+
     [RelayCommand]
     private void ApplyGlobalSilentPreset() => ApplyGlobalPresetCore(FanGlobalPreset.Silent, "Str_PresetSilent", "Silenziosa");
 
@@ -207,6 +307,8 @@ public sealed partial class FansViewModel : ObservableObject
             _isLoading = false;
         }
 
+        RefreshAutoSmartStatusText();
+
         string label = Application.Current?.TryFindResource(labelKey) as string ?? fallbackLabel;
         string fmt = Application.Current?.TryFindResource("Str_FanGlobalApplied") as string
             ?? "Preset globale applicato a tutte le ventole: {0}";
@@ -224,6 +326,7 @@ public sealed partial class FansViewModel : ObservableObject
 
         RenameDraft = SelectedChannel.DisplayName;
         IsRenamingChannel = true;
+        RenameEditorOpened?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -284,8 +387,10 @@ public sealed partial class FansViewModel : ObservableObject
 
         var curve = _fanController.GetOrCreateCurveConfig(SelectedChannel.ControlIdentifier, SelectedChannel.DisplayName);
         curve.Points = preset;
+        _configService.Current.Fans.AutoSmartEnabled = false;
         SelectedCurvePoints = null;
         SelectedCurvePoints = curve.Points;
         _configService.Save();
+        RefreshAutoSmartStatusText();
     }
 }

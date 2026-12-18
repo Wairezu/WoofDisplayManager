@@ -141,6 +141,54 @@ public sealed class UpdateService : IDisposable
             StatusMessage: status);
     }
 
+    /// <summary>
+    /// Determines whether the post-update Patch Notes modal should be shown for the current app version.
+    /// </summary>
+    public static bool ShouldShowPatchNotesModal(string currentVersion, string? lastSeenVersion)
+    {
+        string normCurrent = NormalizeVersion(currentVersion);
+        if (normCurrent == "0.0.0")
+            return false;
+
+        if (string.IsNullOrWhiteSpace(lastSeenVersion))
+            return true;
+
+        return IsNewerVersion(lastSeenVersion, normCurrent);
+    }
+
+    /// <summary>
+    /// Fetches the GitHub Release body for a specific tag (e.g. "0.6.0" -> tags/v0.6.0)
+    /// to populate the post-update Patch Notes modal when no cached notes were stored prior to restart.
+    /// </summary>
+    public async Task<string?> FetchReleaseNotesForVersionAsync(string version, CancellationToken ct = default)
+    {
+        string normalized = NormalizeVersion(version);
+        if (normalized == "0.0.0")
+            return null;
+
+        try
+        {
+            string url = $"https://api.github.com/repos/{_owner}/{_repo}/releases/tags/v{normalized}";
+            using var resp = await _httpClient.GetAsync(url, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+                return null;
+
+            string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("body", out var bodyEl))
+            {
+                string body = bodyEl.GetString()?.Trim() ?? string.Empty;
+                return string.IsNullOrWhiteSpace(body) ? null : body;
+            }
+        }
+        catch
+        {
+            // Offline or rate-limited — caller will fall back gracefully
+        }
+
+        return null;
+    }
+
     public async Task<(bool Success, string Message)> DownloadAndLaunchUpdateAsync(
         string downloadUrl,
         IProgress<double>? progress = null,

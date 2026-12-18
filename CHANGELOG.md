@@ -8,6 +8,31 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.6.0] — 2026-12-18 *(Modifica principale — OpenRGB Post-Boot Re-Sync, System HUD y=128 & Clean Fix, Synthwave Meteo-Reattivo, Ventole Auto Smart, Footer 3 Icone & Modale Patch Notes)*
+### Nuove Funzionalità & Correzioni Critiche
+- **Fix OpenRGB dopo riavvio PC (`OpenRgbService` & `OpenRgbSdkClient`)**:
+  - Aggiunto **re-sync automatico post-boot / post-connessione / post-standby** (`+3s`, `+8s`, `+15s` + controllo periodico `controllerCount`): appena la scheda madre `ASUS TUF GAMING X670E-PLUS` termina l'enumerazione USB dopo le RAM, `WoofDisplayHub` aggiorna i controller, ridimensiona eventuali zone ARGB rimaste a `0` LED (`RESIZEZONE 1000`), forza la modalità **`Direct` (`SET_CUSTOM_MODE 1100`)** su **tutti** i dispositivi e riapplica istantaneamente l'ultimo effetto/colore salvato in `config.json`.
+  - Avvio automatico in background (`--minimized`) completamente sincronizzato con tutte le impostazioni salvate (LCD, curve ventole e LED ARGB).
+- **System HUD (Modalità 1 — 320×240) — Split `y = 128` & Fix `Clean & Modern`**:
+  - Spostata la linea di divisione orizzontale a **`y = 128`** (53% riga superiore GPU/CPU con semicerchi raggio `48px` / 47% riga inferiore FPS, RAM e Orario+Meteo+Data `DD/MM/YY` ben centrati).
+  - Risolto il cambio preset tra **`Clean & Modern`** (bordi arrotondati morbidi, archi continui puliti senza glow/tacche) e **`Gaming / Cyberpunk`** (card chamfered con tacche neon, archi e barra RAM segmentati con glow), con aggiornamento istantaneo dell'anteprima e del display LCD e separazione chiara da **Stile Musica & Ambient**.
+- **Sfondi Synthwave Reattivi al Meteo (Modalità 3 — Ambient & Meteo)**:
+  - Tutti e 3 i temi Synthwave (*Cyber Terminal*, *Outrun Sunset*, *Vapor Neon*) ora adattano la scena in tempo reale al codice WMO e giorno/notte di Open-Meteo (quando non è impostato uno sfondo personalizzato):
+    - **Sereno**: sole synthwave a righe di giorno / **luna crescente neon + stelle scintillanti** di notte.
+    - **Nuvoloso**: nuvole viola scuro con contorno neon fucsia/ciano.
+    - **Pioggia / Temporale**: cielo temporalesco, **pioggia neon ciano diagonale animata** e lampo/fulmine periodico in caso di temporale.
+    - **Neve**: cielo blu-viola freddo e **fiocchi di neve bianchi/ciano** animati.
+    - **Nebbia**: fasce di foschia viola/lavanda sull'orizzonte synthwave.
+- **Tab Ventole — Nuovo Preset Globale `Auto Smart` & Fix Bug Rinomina (`FansView` & `FanControllerService`)**:
+  - Aggiunto **`Auto Smart`** nella barra globale: silenzioso in Idle (~30–35% fino a 55°C con curva di sicurezza 65°C→60%, 75°C→85%, 85°C→100%), passa fluidamente in ~4s alla curva **Performance** quando viene rilevato un gioco attivo e torna silenzioso dopo un debounce di 10s all'uscita, con badge di stato live.
+  - **Fix definitivo rinomina ventole**: i valori RPM/PWM vengono ora aggiornati **in-place** senza ricreare la `ObservableCollection` (impedendo alla `TextBox` di chiudersi al tick successivo) con focus e selezione automatici.
+- **Pulizia UI Impostazioni, Footer Sidebar a 3 Icone & Recap Patch Notes**:
+  - Rimosso il selettore tema applicazione da Impostazioni (tema fisso **Lemon & Violet**) e spostata la sezione Aggiornamenti in fondo alla pagina Impostazioni.
+  - Sostituito il pulsante Impostazioni nel footer della sidebar con **3 bottoni-icona centrati** con tooltip ITA/ENG: `⚙️` Impostazioni, `🔄` Controlla aggiornamenti (con animazione di rotazione) e `⬇️` Aggiorna (spento quando aggiornato, acceso in **Giallo Lemon `#F4F738`** appena è disponibile una nuova versione).
+  - Aggiunta la finestra modale automatica **Patch Notes** in stile Lemon & Violet (*"Novità della versione vX.Y.Z"*) che appare una sola volta dopo ogni aggiornamento (tracciata tramite `LastSeenAppVersion` in `config.json`).
+
+---
+
 ## [0.5.0] — 2026-12-17 *(Modifica principale — Slider Click-to-Point, Drag & Drop Media/Video, 3 Stili Synthwave & Controllo Globale/Rinomina Ventole)*
 ### Nuove Funzionalità & Miglioramenti
 - **Click diretto su tutti gli Slider (`IsMoveToPointEnabled="True"`)**:

@@ -299,4 +299,120 @@ public sealed class OpenRgbAndStartupTests
         Assert.False(clean.HasAnyWarning);
         Assert.Empty(clean.ConflictingProcesses);
     }
+
+    [Fact]
+    public void OpenRgbSdkClient_BuildResizeZonePacket_EncodesCorrectHeaderAndPayload()
+    {
+        byte[] pkt = new byte[32];
+        int len = OpenRgbSdkClient.BuildResizeZonePacket(pkt, deviceIndex: 2, zoneIndex: 1, newSize: 40);
+
+        Assert.Equal(24, len);
+        Assert.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(pkt.AsSpan(4, 4)));
+        Assert.Equal(OpenRgbSdkClient.PacketResizeZone, BinaryPrimitives.ReadUInt32LittleEndian(pkt.AsSpan(8, 4)));
+        Assert.Equal(8u, BinaryPrimitives.ReadUInt32LittleEndian(pkt.AsSpan(12, 4)));
+        Assert.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(pkt.AsSpan(16, 4)));
+        Assert.Equal(40, BinaryPrimitives.ReadInt32LittleEndian(pkt.AsSpan(20, 4)));
+    }
+
+    [Fact]
+    public async Task OpenRgbService_PostBootResync_DetectsLateMotherboardControllerAndAppliesSavedColor()
+    {
+        string tempCfg = Path.Combine(Path.GetTempPath(), $"woof_orgb_resync_{Guid.NewGuid():N}", "config.json");
+        try
+        {
+            var cfg = new ConfigService(tempCfg);
+            cfg.Update(c =>
+            {
+                c.Argb.Enabled = true;
+                c.Argb.GlobalSync = true;
+                c.Argb.GlobalEffect = ArgbEffectMode.Static;
+                c.Argb.StaticColorHex = "#F4F738";
+                c.Argb.BrightnessPercent = 100;
+            });
+
+            var fakeClient = new FakeBootOpenRgbClient();
+            using var svc = new OpenRgbService(cfg, () => HardwareSnapshot.Empty, () => MediaSnapshot.Empty, fakeClient);
+
+            // Simulate initial post-boot connect when ONLY 2 RAM sticks are enumerated
+            await fakeClient.ConnectAsync("127.0.0.1", 6742);
+            bool initialResync = await svc.CheckAndResyncControllersAsync(forceRefresh: true);
+            Assert.True(initialResync);
+            Assert.Equal(2, svc.Devices.Count);
+
+            // 6 seconds after boot, ASUS TUF GAMING X670E-PLUS (120 LEDs, initially Rainbow) finishes enumerating!
+            fakeClient.AddLateMotherboardController();
+
+            // Next re-sync check detects count 2 -> 3, refreshes & forces Direct on all, and pushes #F4F738 to all 3 devices
+            bool lateResync = await svc.CheckAndResyncControllersAsync();
+            Assert.True(lateResync);
+            Assert.Equal(3, svc.Devices.Count);
+            Assert.Contains(svc.Devices, d => d.Name == "ASUS TUF GAMING X670E-PLUS" && d.IsDirectModeActive && d.LedCount == 120);
+            Assert.True(fakeClient.RefreshForceDirectCalls >= 2);
+            Assert.True(fakeClient.UpdatedLedCountsByDevice.TryGetValue(2, out int moboLeds) && moboLeds == 120);
+            Assert.Equal(new Rgb24(0xF4, 0xF7, 0x38), fakeClient.LastColorByDevice[2]);
+        }
+        finally
+        {
+            var dir = Path.GetDirectoryName(tempCfg);
+            if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                Directory.Delete(dir, true);
+        }
+    }
+
+    private sealed class FakeBootOpenRgbClient : IOpenRgbClient
+    {
+        private readonly List<OpenRgbDeviceInfo> _serverDevices =
+        [
+            new(0, "Kingston Fury RAM #1", "RAM", 12, DirectModeIndex: 0, ActiveModeIndex: 0, ActiveModeName: "Direct", ZoneCount: 1),
+            new(1, "Kingston Fury RAM #2", "RAM", 12, DirectModeIndex: 0, ActiveModeIndex: 0, ActiveModeName: "Direct", ZoneCount: 1)
+        ];
+
+        public bool IsConnected { get; private set; }
+        public uint NegotiatedProtocolVersion => 3;
+        public int RefreshForceDirectCalls { get; private set; }
+        public Dictionary<int, int> UpdatedLedCountsByDevice { get; } = new();
+        public Dictionary<int, Rgb24> LastColorByDevice { get; } = new();
+
+        public void AddLateMotherboardController()
+        {
+            _serverDevices.Add(new OpenRgbDeviceInfo(
+                2, "ASUS TUF GAMING X670E-PLUS", "Motherboard", 120,
+                DirectModeIndex: 1, ActiveModeIndex: 0, ActiveModeName: "Rainbow", ZoneCount: 3));
+        }
+
+        public Task<IReadOnlyList<OpenRgbDeviceInfo>> ConnectAsync(string host, int port, CancellationToken ct = default)
+        {
+            IsConnected = true;
+            return Task.FromResult<IReadOnlyList<OpenRgbDeviceInfo>>(_serverDevices.ToList());
+        }
+
+        public Task<int> RequestControllerCountAsync(CancellationToken ct = default)
+            => Task.FromResult(IsConnected ? _serverDevices.Count : -1);
+
+        public Task<IReadOnlyList<OpenRgbDeviceInfo>> RefreshControllersAsync(bool forceDirectOnAll = true, CancellationToken ct = default)
+        {
+            if (forceDirectOnAll) RefreshForceDirectCalls++;
+            var list = _serverDevices.Select(d => forceDirectOnAll
+                ? d with { ActiveModeIndex = d.DirectModeIndex >= 0 ? d.DirectModeIndex : 0, ActiveModeName = "Direct" }
+                : d).ToList();
+            return Task.FromResult<IReadOnlyList<OpenRgbDeviceInfo>>(list);
+        }
+
+        public Task<OpenRgbDeviceInfo> EnsureDirectModeAsync(OpenRgbDeviceInfo device, bool forceSend = false, CancellationToken ct = default)
+            => Task.FromResult(device with { ActiveModeIndex = device.DirectModeIndex >= 0 ? device.DirectModeIndex : 0, ActiveModeName = "Direct" });
+
+        public Task<bool> ResizeZoneAsync(int deviceIndex, int zoneIndex, int newSize, CancellationToken ct = default)
+            => Task.FromResult(true);
+
+        public Task<bool> UpdateDeviceLedsAsync(int deviceIndex, ReadOnlyMemory<Rgb24> colors, CancellationToken ct = default)
+        {
+            UpdatedLedCountsByDevice[deviceIndex] = colors.Length;
+            if (colors.Length > 0)
+                LastColorByDevice[deviceIndex] = colors.Span[0];
+            return Task.FromResult(true);
+        }
+
+        public void Disconnect() => IsConnected = false;
+        public void Dispose() => Disconnect();
+    }
 }

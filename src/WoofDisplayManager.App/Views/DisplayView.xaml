@@ -327,8 +327,18 @@
                                    FontSize="12"
                                    Foreground="{DynamicResource AppMutedTextBrush}"
                                    Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding AvailableStyles}"
-                                  SelectedItem="{Binding SelectedVisualStyle}"
+                        <ComboBox ItemsSource="{Binding AvailableHudStyles}"
+                                  SelectedItem="{Binding SelectedHudStyleOption}"
+                                  DisplayMemberPath="DisplayName"
+                                  Margin="0,0,0,10" />
+
+                        <TextBlock Text="{DynamicResource Str_MusicAmbientStyle}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                   Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding AvailableMusicAmbientStyles}"
+                                  SelectedItem="{Binding SelectedMusicAmbientStyleOption}"
+                                  DisplayMemberPath="DisplayName"
                                   Margin="0,0,0,12" />
 
                         <DockPanel Margin="0,0,0,4">

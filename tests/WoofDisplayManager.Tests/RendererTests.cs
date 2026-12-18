@@ -87,14 +87,20 @@ public sealed class RendererTests
         Assert.Equal(0x0E, cornerPx.Green);
         Assert.Equal(0x1B, cornerPx.Blue);
 
-        // Verify each of the 5 edge-to-edge cards has bright foreground/gauge pixels distinct from card background (#1C152B)
+        // Verify horizontal divider sits centered at y = 128 (gap y=126..130 shows #120E1B background)
+        var dividerPx = bitmap.GetPixel(100, 128);
+        Assert.Equal(0x12, dividerPx.Red);
+        Assert.Equal(0x0E, dividerPx.Green);
+        Assert.Equal(0x1B, dividerPx.Blue);
+
+        // Verify each of the 5 edge-to-edge cards (Row 1: y=4..126, Row 2: y=130..236) has bright foreground/gauge pixels
         SKRectI[] cards =
         [
-            new(4, 4, 158, 144),     // GPU
-            new(162, 4, 316, 144),   // CPU
-            new(4, 148, 86, 236),    // FPS
-            new(90, 148, 224, 236),  // RAM
-            new(228, 148, 316, 236)  // Clock / Weather / Date
+            new(4, 4, 158, 126),     // GPU
+            new(162, 4, 316, 126),   // CPU
+            new(4, 130, 86, 236),    // FPS
+            new(90, 130, 224, 236),  // RAM
+            new(228, 130, 316, 236)  // Clock / Weather / Date
         ];
 
         foreach (var card in cards)
@@ -111,6 +117,69 @@ public sealed class RendererTests
             }
             Assert.True(brightPixels >= 15, $"Expected visible HUD graphics inside card {card} for style {style}, found {brightPixels}.");
         }
+    }
+
+    [Fact]
+    public void LcdFrameRenderer_Mode1_CleanModernAndCyberpunkRenderDistinctPixels()
+    {
+        var hw = new HardwareSnapshot(61f, 52f, 68f, 84f, 19.2f, 32f, 60f, "Ryzen 7 7800X3D", "RTX 4080", true, DateTime.UtcNow);
+        var fps = new FpsSnapshot(true, 144, "Cyberpunk2077", "ETW", DateTime.UtcNow);
+        var weather = new WeatherSnapshot("Roma", 18.0, 2, "Parz. nuvoloso", true, true, DateTime.UtcNow);
+
+        static byte[] RenderHud(VisualStyle style, HardwareSnapshot h, FpsSnapshot f, WeatherSnapshot w)
+        {
+            var cfg = new AppConfig();
+            cfg.Display.Style = style;
+            using var r = new LcdFrameRenderer(() => h, () => f, () => MediaSnapshot.Empty, () => w);
+            using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+            using var canvas = new SKCanvas(bmp);
+            r.RenderFrame(canvas, 320, 240, cfg, DisplayMode.GamingResources, TimeSpan.FromSeconds(1));
+            return bmp.Bytes;
+        }
+
+        var cleanBytes = RenderHud(VisualStyle.CleanModern, hw, fps, weather);
+        var cyberBytes = RenderHud(VisualStyle.GamingCyberpunk, hw, fps, weather);
+        Assert.NotEqual(cleanBytes, cyberBytes);
+    }
+
+    [Theory]
+    [InlineData(MusicAmbientStyle.CyberTerminal)]
+    [InlineData(MusicAmbientStyle.OutrunSunset)]
+    [InlineData(MusicAmbientStyle.VaporNeon)]
+    public void LcdFrameRenderer_AmbientSynthwave_ReactsVisuallyToWeatherCodesAndDayNight(MusicAmbientStyle style)
+    {
+        static (byte[] Bytes, bool Animated) RenderWeather(MusicAmbientStyle st, int wmoCode, bool isDay)
+        {
+            var cfg = new AppConfig();
+            cfg.Display.MusicAmbientStyle = st;
+            var w = new WeatherSnapshot("Roma", 16.0, wmoCode, "Test", isDay, true, DateTime.UtcNow, 70, 14);
+            using var r = new LcdFrameRenderer(() => HardwareSnapshot.Empty, () => FpsSnapshot.Empty, () => MediaSnapshot.Empty, () => w);
+            using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+            using var canvas = new SKCanvas(bmp);
+            bool anim = r.RenderFrame(canvas, 320, 240, cfg, DisplayMode.AmbientWeather, TimeSpan.FromSeconds(2.95));
+            return (bmp.Bytes, anim);
+        }
+
+        var (clearDay, _) = RenderWeather(style, 0, true);
+        var (clearNight, animNight) = RenderWeather(style, 0, false);
+        var (cloudy, _) = RenderWeather(style, 3, true);
+        var (rain, animRain) = RenderWeather(style, 63, true);
+        var (storm, animStorm) = RenderWeather(style, 95, false);
+        var (snow, animSnow) = RenderWeather(style, 73, true);
+        var (fog, animFog) = RenderWeather(style, 45, true);
+
+        Assert.NotEqual(clearDay, clearNight);
+        Assert.NotEqual(clearDay, cloudy);
+        Assert.NotEqual(clearDay, rain);
+        Assert.NotEqual(rain, snow);
+        Assert.NotEqual(clearDay, fog);
+        Assert.NotEqual(rain, storm);
+
+        Assert.True(animNight);
+        Assert.True(animRain);
+        Assert.True(animStorm);
+        Assert.True(animSnow);
+        Assert.True(animFog);
     }
 
     [Fact]

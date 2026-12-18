@@ -156,11 +156,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
         if (!isPortrait)
         {
-            // Exact edge-to-edge 320x240 layout: outer pad 4px, inter-card gap 4px
-            // Row 1 (y: 4, h: 140): GPU (left 154x140) + CPU (right 154x140)
+            // Edge-to-edge 320x240 layout with horizontal divider centered at y = 128 (53% top / 47% bottom)
+            // Outer pad = 4px, gap = 4px -> Row 1: y = 4..126 (h = 122), Row 2: y = 130..236 (h = 106)
             const float pad = 4f;
             const float gap = 4f;
-            float topH = 140f;
+            float topH = 122f;
             float halfW = (w - pad * 2f - gap) / 2f; // 154px at w=320
 
             var gpuRect = new SKRect(pad, pad, pad + halfW, pad + topH);
@@ -168,15 +168,15 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
             DrawSemicircleGaugeCard(
                 canvas, gpuRect, "GPU", hw.GpuTempC, hw.GpuLoadPercent,
-                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 52f, strokeWidth: 11f);
+                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 48f, strokeWidth: 10f);
 
             DrawSemicircleGaugeCard(
                 canvas, cpuRect, "CPU", hw.CpuTempC, hw.CpuLoadPercent,
-                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 52f, strokeWidth: 11f);
+                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 48f, strokeWidth: 10f);
 
-            // Row 2 (y: 148, h: 88): FPS (82px) + RAM (134px) + Clock/Weather/Date (88px)
-            float bottomTop = pad + topH + gap; // 148
-            float bottomBottom = h - pad;       // 236 (h=88 at h=240)
+            // Row 2 (y: 130..236, h: 106): FPS (82px) + RAM (134px) + Clock/Weather/Date (88px)
+            float bottomTop = pad + topH + gap; // 130 (gap 126..130 centered at y = 128)
+            float bottomBottom = h - pad;       // 236 (h=106 at h=240)
             float fpsW = 82f;
             float ramW = 134f;
             float fpsRight = pad + fpsW;                     // 86
@@ -236,16 +236,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         DrawHudCardBackground(canvas, rect, accent, secondary, cardAlpha, cyberpunk);
 
         // Header: Label top-left, Usage % top-right
-        _textPaint.Color = secondary;
-        canvas.DrawText(label, rect.Left + 10f, rect.Top + 17f, SKTextAlign.Left, _fontSmall, _textPaint);
+        _textPaint.Color = cyberpunk ? secondary : LemonVioletMuted;
+        canvas.DrawText(label, rect.Left + 10f, rect.Top + 16f, SKTextAlign.Left, _fontSmall, _textPaint);
 
         _textPaint.Color = accent;
-        canvas.DrawText($"{Math.Clamp(loadPercent, 0f, 100f):0}%", rect.Right - 10f, rect.Top + 17f, SKTextAlign.Right, _fontSmall, _textPaint);
+        canvas.DrawText($"{Math.Clamp(loadPercent, 0f, 100f):0}%", rect.Right - 10f, rect.Top + 16f, SKTextAlign.Right, _fontSmall, _textPaint);
 
         // Large semicircle gauge: 165° to 375° (210° sweep across top)
         float cx = rect.MidX;
-        float cy = rect.Top + rect.Height * 0.625f;
-        float clampedRadius = Math.Min(radius, Math.Min(rect.Width * 0.5f - strokeWidth - 5f, cy - rect.Top - 22f));
+        float cy = rect.Top + rect.Height * 0.655f;
+        float clampedRadius = Math.Min(radius, Math.Min(rect.Width * 0.5f - strokeWidth - 5f, cy - rect.Top - 21f));
         var arcRect = new SKRect(cx - clampedRadius, cy - clampedRadius, cx + clampedRadius, cy + clampedRadius);
 
         const float startAngle = 165f;
@@ -255,7 +255,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
         if (cyberpunk)
         {
-            // Segmented arc gauge with neon glow
+            // Gaming / Cyberpunk: segmented 18-block arc gauge with neon glow
             const int segments = 18;
             const float segGapDeg = 3.2f;
             float segSpan = (totalSweep - segGapDeg * (segments - 1)) / segments;
@@ -270,8 +270,8 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
                 if (lit)
                 {
-                    _strokePaint.Color = fillColor.WithAlpha(65);
-                    _strokePaint.StrokeWidth = strokeWidth + 4f;
+                    _strokePaint.Color = fillColor.WithAlpha(72);
+                    _strokePaint.StrokeWidth = strokeWidth + 4.5f;
                     canvas.DrawArc(arcRect, a0, segSpan, false, _strokePaint);
 
                     _strokePaint.Color = fillColor;
@@ -290,34 +290,29 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         }
         else
         {
-            // Clean & Modern: thick smooth semicircle arc with rounded caps
+            // Clean & Modern: continuous smooth rounded arc with NO glow and NO segments
             _strokePaint.StrokeCap = SKStrokeCap.Round;
-            _strokePaint.StrokeWidth = strokeWidth;
+            _strokePaint.StrokeWidth = strokeWidth - 1f;
             _strokePaint.Color = LemonVioletTrack;
             canvas.DrawArc(arcRect, startAngle, totalSweep, false, _strokePaint);
 
             float activeSweep = totalSweep * fraction;
             if (activeSweep > 0.5f)
             {
-                // Soft violet/accent underglow
-                _strokePaint.Color = secondary.WithAlpha(48);
-                _strokePaint.StrokeWidth = strokeWidth + 3.5f;
-                canvas.DrawArc(arcRect, startAngle, activeSweep, false, _strokePaint);
-
                 _strokePaint.Color = fillColor;
-                _strokePaint.StrokeWidth = strokeWidth;
+                _strokePaint.StrokeWidth = strokeWidth - 1f;
                 canvas.DrawArc(arcRect, startAngle, activeSweep, false, _strokePaint);
             }
         }
 
         // Large bold temperature centered inside semicircle + "CELSIUS" sub-label
         string tempText = tempC > 0 ? $"{tempC:0}°" : "--°";
-        var tempFont = clampedRadius >= 46f ? _fontGaugeTemp : _fontMetric;
+        var tempFont = clampedRadius >= 44f ? _fontGaugeTemp : _fontMetric;
         _textPaint.Color = LemonVioletText;
-        canvas.DrawText(tempText, cx + 2f, cy + (clampedRadius >= 46f ? 8f : 6f), SKTextAlign.Center, tempFont, _textPaint);
+        canvas.DrawText(tempText, cx + 2f, cy + (clampedRadius >= 44f ? 7f : 5f), SKTextAlign.Center, tempFont, _textPaint);
 
         _textPaint.Color = LemonVioletMuted;
-        canvas.DrawText("CELSIUS", cx, cy + (clampedRadius >= 46f ? 22f : 18f), SKTextAlign.Center, _fontMicro, _textPaint);
+        canvas.DrawText("CELSIUS", cx, cy + (clampedRadius >= 44f ? 21f : 17f), SKTextAlign.Center, _fontMicro, _textPaint);
     }
 
     private void DrawHudFpsCard(
@@ -326,16 +321,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         bool active = fps.IsGameActive && fps.CurrentFps > 0;
         DrawHudCardBackground(canvas, rect, active ? accent : LemonVioletBorder, LemonVioletSecondary, cardAlpha, cyberpunk);
 
-        _textPaint.Color = active ? accent : LemonVioletSecondary;
-        canvas.DrawText("FPS", rect.MidX, rect.Top + 17f, SKTextAlign.Center, _fontSmall, _textPaint);
+        _textPaint.Color = active ? accent : (cyberpunk ? LemonVioletSecondary : LemonVioletMuted);
+        canvas.DrawText("FPS", rect.MidX, rect.Top + 20f, SKTextAlign.Center, _fontSmall, _textPaint);
 
         string fpsVal = active ? $"{fps.CurrentFps}" : "--";
         var numFont = fpsVal.Length >= 4 ? _fontMetric : _fontBig;
-        _textPaint.Color = active ? accent : LemonVioletMuted.WithAlpha(150);
+        _textPaint.Color = active ? accent : LemonVioletMuted.WithAlpha(155);
         canvas.DrawText(fpsVal, rect.MidX, rect.MidY + 11f, SKTextAlign.Center, numFont, _textPaint);
 
-        _textPaint.Color = active ? LemonVioletText.WithAlpha(180) : LemonVioletMuted.WithAlpha(125);
-        canvas.DrawText(active ? fps.Source.ToUpperInvariant() : "IDLE", rect.MidX, rect.Bottom - 9f, SKTextAlign.Center, _fontMicro, _textPaint);
+        _textPaint.Color = active ? LemonVioletText.WithAlpha(180) : LemonVioletMuted.WithAlpha(135);
+        canvas.DrawText(active ? fps.Source.ToUpperInvariant() : "IDLE", rect.MidX, rect.Bottom - 12f, SKTextAlign.Center, _fontMicro, _textPaint);
     }
 
     private void DrawHudRamCard(
@@ -344,18 +339,18 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         DrawHudCardBackground(canvas, rect, accent, LemonVioletSecondary, cardAlpha, cyberpunk);
 
         // Top-left: RAM, Top-right: GB used / total
-        _textPaint.Color = LemonVioletSecondary;
-        canvas.DrawText("RAM", rect.Left + 9f, rect.Top + 17f, SKTextAlign.Left, _fontSmall, _textPaint);
+        _textPaint.Color = cyberpunk ? LemonVioletSecondary : LemonVioletMuted;
+        canvas.DrawText("RAM", rect.Left + 9f, rect.Top + 20f, SKTextAlign.Left, _fontSmall, _textPaint);
 
         string gbText = hw.RamTotalGb > 0.1f
             ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}/{1:0} GB", hw.RamUsedGb, hw.RamTotalGb)
             : "-- GB";
         _textPaint.Color = LemonVioletText;
-        canvas.DrawText(gbText, rect.Right - 9f, rect.Top + 17f, SKTextAlign.Right, _fontTiny, _textPaint);
+        canvas.DrawText(gbText, rect.Right - 9f, rect.Top + 20f, SKTextAlign.Right, _fontTiny, _textPaint);
 
         // Center: thick horizontal rounded (Clean) or segmented (Cyberpunk) progress bar
-        float barTop = rect.Top + 32f;
-        float barH = 12f;
+        float barH = 13f;
+        float barTop = rect.MidY - barH * 0.5f - 3f;
         var trackRect = new SKRect(rect.Left + 9f, barTop, rect.Right - 9f, barTop + barH);
         float ramFrac = Math.Clamp(hw.RamLoadPercent / 100f, 0f, 1f);
 
@@ -386,7 +381,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         else
         {
             _fillPaint.Color = LemonVioletTrack;
-            canvas.DrawRoundRect(trackRect, 6f, 6f, _fillPaint);
+            canvas.DrawRoundRect(trackRect, 6.5f, 6.5f, _fillPaint);
 
             float fillW = trackRect.Width * ramFrac;
             if (fillW >= 2f)
@@ -394,16 +389,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 float clampedFillW = Math.Max(10f, fillW);
                 var fillRect = new SKRect(trackRect.Left, trackRect.Top, Math.Min(trackRect.Right, trackRect.Left + clampedFillW), trackRect.Bottom);
                 _fillPaint.Color = accent;
-                canvas.DrawRoundRect(fillRect, 6f, 6f, _fillPaint);
+                canvas.DrawRoundRect(fillRect, 6.5f, 6.5f, _fillPaint);
             }
         }
 
         // Bottom-left: large bold % usage
         _textPaint.Color = LemonVioletText;
-        canvas.DrawText($"{Math.Clamp(hw.RamLoadPercent, 0f, 100f):0}%", rect.Left + 9f, rect.Bottom - 11f, SKTextAlign.Left, _fontMetric, _textPaint);
+        canvas.DrawText($"{Math.Clamp(hw.RamLoadPercent, 0f, 100f):0}%", rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, _fontMetric, _textPaint);
 
         _textPaint.Color = LemonVioletMuted;
-        canvas.DrawText("MEM", rect.Right - 9f, rect.Bottom - 12f, SKTextAlign.Right, _fontMicro, _textPaint);
+        canvas.DrawText("MEM", rect.Right - 9f, rect.Bottom - 14f, SKTextAlign.Right, _fontMicro, _textPaint);
     }
 
     private void DrawHudClockWeatherDateCard(
@@ -420,14 +415,14 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
         // Top: Large readable Clock (HH:mm)
         _textPaint.Color = LemonVioletText;
-        canvas.DrawText(now.ToString("HH:mm", CultureInfo.InvariantCulture), rect.MidX, rect.Top + 26f, SKTextAlign.Center, _fontClockCompact, _textPaint);
+        canvas.DrawText(now.ToString("HH:mm", CultureInfo.InvariantCulture), rect.MidX, rect.Top + 30f, SKTextAlign.Center, _fontClockCompact, _textPaint);
 
         // Middle: Compact vector weather icon + temperature
         double tempVal = useFahrenheit ? weather.TemperatureC * 9.0 / 5.0 + 32.0 : weather.TemperatureC;
         string unit = useFahrenheit ? "°F" : "°C";
         string weatherText = weather.HasData ? $"{tempVal:0}{unit}" : "--°C";
 
-        float rowCy = rect.Top + 50f;
+        float rowCy = rect.MidY + 5f;
         float textW = _fontSmall.MeasureText(weatherText);
         float iconW = 18f;
         float totalW = iconW + 4f + textW;
@@ -445,7 +440,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         // Bottom: Date strictly in DD/MM/YY format (e.g. 17/12/26)
         string dateText = now.ToString("dd/MM/yy", CultureInfo.InvariantCulture);
         _textPaint.Color = LemonVioletMuted;
-        canvas.DrawText(dateText, rect.MidX, rect.Bottom - 10f, SKTextAlign.Center, _fontSmall, _textPaint);
+        canvas.DrawText(dateText, rect.MidX, rect.Bottom - 12f, SKTextAlign.Center, _fontSmall, _textPaint);
     }
 
     private void DrawHudCardBackground(
@@ -453,6 +448,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     {
         if (cyberpunk)
         {
+            // Sharp chamfered Cyberpunk card with glowing corner ticks
             const float cut = 7f;
             _scratchPath.Reset();
             _scratchPath.MoveTo(rect.Left + cut, rect.Top);
@@ -467,26 +463,27 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             canvas.DrawPath(_scratchPath, _fillPaint);
 
             _strokePaint.StrokeCap = SKStrokeCap.Square;
-            _strokePaint.Color = secondary.WithAlpha(155);
-            _strokePaint.StrokeWidth = 1.1f;
+            _strokePaint.Color = secondary.WithAlpha(165);
+            _strokePaint.StrokeWidth = 1.2f;
             canvas.DrawPath(_scratchPath, _strokePaint);
 
             // Glowing corner ticks
-            const float tick = 9f;
-            _strokePaint.Color = accent.WithAlpha(220);
-            _strokePaint.StrokeWidth = 1.8f;
+            const float tick = 10f;
+            _strokePaint.Color = accent.WithAlpha(235);
+            _strokePaint.StrokeWidth = 2f;
             canvas.DrawLine(rect.Left + cut, rect.Top, rect.Left + cut + tick, rect.Top, _strokePaint);
             canvas.DrawLine(rect.Right - cut - tick, rect.Bottom, rect.Right - cut, rect.Bottom, _strokePaint);
             _strokePaint.StrokeCap = SKStrokeCap.Round;
         }
         else
         {
+            // Clean & Modern: soft rounded card, subtle border, zero ticks/glow
             _fillPaint.Color = LemonVioletCard.WithAlpha(alpha);
-            canvas.DrawRoundRect(rect, 10f, 10f, _fillPaint);
+            canvas.DrawRoundRect(rect, 12f, 12f, _fillPaint);
 
-            _strokePaint.Color = LemonVioletBorder;
+            _strokePaint.Color = LemonVioletBorder.WithAlpha(180);
             _strokePaint.StrokeWidth = 1f;
-            canvas.DrawRoundRect(rect, 10f, 10f, _strokePaint);
+            canvas.DrawRoundRect(rect, 12f, 12f, _strokePaint);
         }
     }
 
@@ -784,18 +781,55 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         return bgAnimated || styleAnimated;
     }
 
+    private enum SynthWeatherScene
+    {
+        ClearDay,
+        ClearNight,
+        CloudyDay,
+        CloudyNight,
+        Rain,
+        Thunderstorm,
+        Snow,
+        Fog
+    }
+
+    private static SynthWeatherScene ClassifyWeatherScene(WeatherSnapshot weather)
+    {
+        if (!weather.HasData)
+            return weather.IsDay ? SynthWeatherScene.ClearDay : SynthWeatherScene.ClearNight;
+
+        int code = weather.WeatherCode;
+        if (code >= 95)
+            return SynthWeatherScene.Thunderstorm;
+        if (code is >= 71 and <= 77 or 85 or 86)
+            return SynthWeatherScene.Snow;
+        if (code is >= 51 and <= 67 or >= 80 and <= 82)
+            return SynthWeatherScene.Rain;
+        if (code is 45 or 48)
+            return SynthWeatherScene.Fog;
+        if (code is 2 or 3)
+            return weather.IsDay ? SynthWeatherScene.CloudyDay : SynthWeatherScene.CloudyNight;
+
+        return weather.IsDay ? SynthWeatherScene.ClearDay : SynthWeatherScene.ClearNight;
+    }
+
     private bool RenderAmbientCyberTerminal(
         SKCanvas canvas, int w, int h, AppConfig config, SKColor accent, bool hasCustomBg, TimeSpan elapsed)
     {
         var now = DateTime.Now;
         var weather = _weatherProvider();
         bool isPortrait = h > w;
+        var scene = ClassifyWeatherScene(weather);
+        bool weatherAnimated = false;
 
         if (!hasCustomBg)
         {
-            _fillPaint.Color = ParseColor(config.Display.AmbientBackgroundColorHex, LemonVioletBg);
-            canvas.DrawRect(0, 0, w, h, _fillPaint);
-            DrawPerspectiveGrid(canvas, w, h, h * 0.65f, LemonVioletSecondary.WithAlpha(72), elapsed, animated: false);
+            weatherAnimated = DrawWeatherReactiveSynthBackdrop(
+                canvas, w, h, h * 0.65f, scene, elapsed,
+                isOutrunStyle: false,
+                baseBgColor: ParseColor(config.Display.AmbientBackgroundColorHex, LemonVioletBg),
+                gridColor: LemonVioletSecondary.WithAlpha(88),
+                animateGrid: false);
         }
 
         // Top tech micro-header: ENV_HUD // CITY   DD/MM/YY
@@ -808,7 +842,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         string timeStr = now.ToString("HH:mm");
         string extendedDate = ItalianCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMMM", ItalianCulture));
         string tempText = FormatWeatherTemp(weather, config.Weather.UseFahrenheit);
-        byte cardAlpha = hasCustomBg ? (byte)195 : (byte)228;
+        byte cardAlpha = hasCustomBg ? (byte)195 : (byte)188;
 
         if (!isPortrait)
         {
@@ -872,8 +906,13 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             }
         }
 
+        if (!hasCustomBg)
+        {
+            DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: true);
+        }
+
         DrawCrtScanlines(canvas, w, h, alpha: 14);
-        return false;
+        return weatherAnimated;
     }
 
     private bool RenderAmbientOutrunSunset(
@@ -883,20 +922,27 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         var weather = _weatherProvider();
         bool isPortrait = h > w;
         float horizonY = isPortrait ? h * 0.62f : h * 0.64f;
+        var scene = ClassifyWeatherScene(weather);
 
-        // If user configured a custom background image/GIF/video, keep it visible without covering it with the opaque sun!
-        DrawOutrunBackdrop(
-            canvas, w, h, horizonY,
-            sunCx: w * 0.5f,
-            sunCy: horizonY - (isPortrait ? 58f : 44f),
-            sunRadius: isPortrait ? 60f : 56f,
-            elapsed,
-            drawSunAndSky: !hasCustomBg);
+        // If user configured a custom background image/GIF/video, keep it visible without covering it with the opaque sky/sun!
+        if (!hasCustomBg)
+        {
+            DrawWeatherReactiveSynthBackdrop(
+                canvas, w, h, horizonY, scene, elapsed,
+                isOutrunStyle: true,
+                baseBgColor: SynthSkyTop,
+                gridColor: SynthFuchsia.WithAlpha(185),
+                animateGrid: true);
+        }
+        else
+        {
+            DrawNeonHorizonLine(canvas, 0, w, horizonY, SynthCyan);
+        }
 
         string timeStr = now.ToString("HH:mm");
         string tempText = FormatWeatherTemp(weather, config.Weather.UseFahrenheit);
 
-        // Giant white clock with cyan glow centered in front of the sun
+        // Giant white clock with cyan glow centered in front of the sun/moon/clouds
         float clockY = isPortrait ? horizonY - 40f : horizonY - 30f;
         DrawGlowingText(canvas, timeStr, w * 0.5f, clockY, SKTextAlign.Center, _fontHuge, SKColors.White, SynthCyan, glowRadius: 9f, glowAlpha: 205);
 
@@ -918,7 +964,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _textPaint.Color = SynthCyan;
         canvas.DrawText(now.ToString("dd/MM/yy"), glassRect.Right - 12f, glassRect.MidY + 17f, SKTextAlign.Right, _fontSmall, _textPaint);
 
-        // Animated perspective grid when using built-in Outrun backdrop
+        if (!hasCustomBg)
+        {
+            DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: false);
+        }
+
+        // Animated perspective grid & weather particles when using built-in Outrun backdrop
         return !hasCustomBg;
     }
 
@@ -928,10 +979,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         var now = DateTime.Now;
         var weather = _weatherProvider();
         bool isPortrait = h > w;
+        var scene = ClassifyWeatherScene(weather);
+        bool weatherAnimated = false;
 
         if (!hasCustomBg)
         {
-            DrawVaporRadialBackdrop(canvas, w, h);
+            weatherAnimated = DrawVaporWeatherBackdrop(canvas, w, h, scene, elapsed);
         }
 
         string timeStr = now.ToString("HH:mm");
@@ -948,7 +1001,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
         // Neon fuchsia horizon line
         float horizonY = isPortrait ? 156f : 134f;
-        DrawNeonHorizonLine(canvas, 18f, w - 18f, horizonY, SynthFuchsia);
+        DrawNeonHorizonLine(canvas, 18f, w - 18f, horizonY, scene == SynthWeatherScene.Snow ? SynthCyan : SynthFuchsia);
 
         // Rounded pill card at bottom with weather icon, Lemon Yellow temp, and city
         var pillRect = isPortrait
@@ -956,7 +1009,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             : new SKRect(14f, 156f, w - 14f, 224f);
         float pillRadius = pillRect.Height * 0.5f;
 
-        DrawGlassBar(canvas, pillRect, pillRadius, new SKColor(0x1B, 0x0F, 0x2E, 222), SynthFuchsia.WithAlpha(170));
+        DrawGlassBar(canvas, pillRect, pillRadius, new SKColor(0x1B, 0x0F, 0x2E, 218), SynthFuchsia.WithAlpha(170));
 
         DrawWeatherIcon(canvas, pillRect.Left + 36f, pillRect.MidY, weather.WeatherCode, weather.IsDay, SynthCyan);
 
@@ -970,19 +1023,341 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _textPaint.Color = LemonVioletMuted;
         DrawEllipsizedText(canvas, weather.Description, pillRect.Right - 20f, pillRect.MidY + 16f, cityMaxW, _fontTiny, _textPaint, SKTextAlign.Right);
 
-        return false;
+        if (!hasCustomBg)
+        {
+            DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: false);
+        }
+
+        return weatherAnimated;
     }
 
     // =========================================================================
-    // SYNTHWAVE PRIMITIVES & MEDIA HELPERS
+    // SYNTHWAVE WEATHER-REACTIVE BACKDROPS & PRIMITIVES
     // =========================================================================
+    private bool DrawWeatherReactiveSynthBackdrop(
+        SKCanvas canvas, int w, int h, float horizonY, SynthWeatherScene scene, TimeSpan elapsed,
+        bool isOutrunStyle, SKColor baseBgColor, SKColor gridColor, bool animateGrid)
+    {
+        bool isPortrait = h > w;
+
+        // 1. Weather-matched sky gradient
+        SKColor[] skyColors = scene switch
+        {
+            SynthWeatherScene.ClearNight or SynthWeatherScene.CloudyNight =>
+                [new SKColor(0x06, 0x04, 0x16), new SKColor(0x14, 0x0B, 0x33), new SKColor(0x28, 0x10, 0x4E)],
+            SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm =>
+                [new SKColor(0x09, 0x05, 0x1E), new SKColor(0x1B, 0x0D, 0x3C), new SKColor(0x2F, 0x14, 0x52)],
+            SynthWeatherScene.Snow =>
+                [new SKColor(0x0A, 0x11, 0x2D), new SKColor(0x1B, 0x20, 0x4E), new SKColor(0x34, 0x29, 0x69)],
+            SynthWeatherScene.Fog =>
+                [new SKColor(0x15, 0x0F, 0x29), new SKColor(0x2D, 0x21, 0x4D), new SKColor(0x4A, 0x36, 0x6E)],
+            _ => isOutrunStyle
+                ? [SynthSkyTop, SynthSkyMid, new SKColor(0x52, 0x12, 0x5E)]
+                : [baseBgColor, new SKColor(0x1E, 0x12, 0x38), new SKColor(0x33, 0x16, 0x4D)]
+        };
+
+        using (var skyShader = SKShader.CreateLinearGradient(
+            new SKPoint(0, 0), new SKPoint(0, horizonY),
+            skyColors, new[] { 0f, 0.65f, 1f }, SKShaderTileMode.Clamp))
+        {
+            _fillPaint.Shader = skyShader;
+            canvas.DrawRect(0, 0, w, horizonY, _fillPaint);
+            _fillPaint.Shader = null;
+        }
+
+        // Occasional subtle sky lightning flash in Thunderstorm
+        if (scene == SynthWeatherScene.Thunderstorm)
+        {
+            double stormCycle = elapsed.TotalSeconds % 3.6;
+            if (stormCycle is > 2.85 and < 3.05)
+            {
+                _fillPaint.Color = new SKColor(0xC0, 0xF5, 0xFF, 48);
+                canvas.DrawRect(0, 0, w, horizonY, _fillPaint);
+            }
+        }
+
+        float cx = w * 0.5f;
+        float sunCy = horizonY - (isPortrait ? 58f : 44f);
+        float sunRadius = isOutrunStyle ? (isPortrait ? 60f : 56f) : (isPortrait ? 46f : 42f);
+
+        // 2. Celestial body (Sun or Night Crescent Moon + Stars)
+        if (scene is SynthWeatherScene.ClearNight or SynthWeatherScene.CloudyNight)
+        {
+            DrawSynthStars(canvas, w, horizonY, elapsed);
+            DrawSynthCrescentMoon(canvas, isOutrunStyle ? cx : w * 0.78f, isOutrunStyle ? sunCy - 8f : 48f, isOutrunStyle ? 34f : 22f);
+        }
+        else if (scene is SynthWeatherScene.ClearDay or SynthWeatherScene.CloudyDay)
+        {
+            DrawStripedSynthSun(canvas, w, horizonY, cx, sunCy, sunRadius, skyColors[1]);
+        }
+
+        // 3. Synthwave neon-rimmed clouds (Cloudy / Rain / Thunderstorm)
+        if (scene is SynthWeatherScene.CloudyDay or SynthWeatherScene.CloudyNight or SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm)
+        {
+            bool stormy = scene is SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm;
+            SKColor rimA = stormy ? SynthCyan : SynthFuchsia;
+            SKColor rimB = stormy ? LemonVioletSecondary : SynthCyan;
+            DrawSynthwaveCloud(canvas, w * 0.25f, horizonY - (isPortrait ? 92f : 74f), 42f, stormy, rimA);
+            DrawSynthwaveCloud(canvas, w * 0.74f, horizonY - (isPortrait ? 62f : 52f), 48f, stormy, rimB);
+            if (stormy)
+            {
+                DrawSynthwaveCloud(canvas, w * 0.48f, horizonY - (isPortrait ? 112f : 90f), 54f, true, SynthFuchsia);
+            }
+        }
+
+        // 4. Fog lavender mist bands over horizon
+        if (scene == SynthWeatherScene.Fog)
+        {
+            DrawSynthFogBands(canvas, w, horizonY, elapsed);
+        }
+
+        // 5. Dark floor + perspective grid
+        SKColor floorTop = scene == SynthWeatherScene.Snow ? new SKColor(0x16, 0x1A, 0x3D) : new SKColor(0x21, 0x0A, 0x38);
+        using (var floorShader = SKShader.CreateLinearGradient(
+            new SKPoint(0, horizonY), new SKPoint(0, h),
+            new[] { floorTop, SynthFloorDark }, SKShaderTileMode.Clamp))
+        {
+            _fillPaint.Shader = floorShader;
+            canvas.DrawRect(0, horizonY, w, h - horizonY, _fillPaint);
+            _fillPaint.Shader = null;
+        }
+
+        SKColor effectiveGrid = scene == SynthWeatherScene.Snow ? SynthCyan.WithAlpha(155) : gridColor;
+        DrawPerspectiveGrid(canvas, w, h, horizonY, effectiveGrid, elapsed, animated: animateGrid);
+
+        // Horizon neon glow line (for Outrun style or snowy/foggy horizon accent)
+        if (isOutrunStyle)
+        {
+            DrawNeonHorizonLine(canvas, 0, w, horizonY, scene == SynthWeatherScene.Fog ? LemonVioletSecondary : SynthCyan);
+        }
+
+        return animateGrid
+            || scene is SynthWeatherScene.ClearNight or SynthWeatherScene.CloudyNight
+                or SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm
+                or SynthWeatherScene.Snow or SynthWeatherScene.Fog;
+    }
+
+    private bool DrawVaporWeatherBackdrop(SKCanvas canvas, int w, int h, SynthWeatherScene scene, TimeSpan elapsed)
+    {
+        SKColor centerColor = scene switch
+        {
+            SynthWeatherScene.ClearNight or SynthWeatherScene.CloudyNight => new SKColor(0x22, 0x12, 0x4A),
+            SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm => new SKColor(0x24, 0x10, 0x45),
+            SynthWeatherScene.Snow => new SKColor(0x1D, 0x2B, 0x5C),
+            SynthWeatherScene.Fog => new SKColor(0x3D, 0x2C, 0x61),
+            _ => new SKColor(0x3E, 0x14, 0x57)
+        };
+
+        using (var radial = SKShader.CreateRadialGradient(
+            new SKPoint(w * 0.5f, h * 0.38f),
+            Math.Max(w, h) * 0.78f,
+            new[] { centerColor, new SKColor(0x1C, 0x0C, 0x32), new SKColor(0x0D, 0x07, 0x18) },
+            new[] { 0f, 0.55f, 1f },
+            SKShaderTileMode.Clamp))
+        {
+            _fillPaint.Shader = radial;
+            canvas.DrawRect(0, 0, w, h, _fillPaint);
+            _fillPaint.Shader = null;
+        }
+
+        float horizonY = h > w ? 156f : 134f;
+        if (scene is SynthWeatherScene.ClearNight or SynthWeatherScene.CloudyNight)
+        {
+            DrawSynthStars(canvas, w, horizonY, elapsed);
+            DrawSynthCrescentMoon(canvas, w - 42f, 34f, 18f);
+        }
+        else if (scene is SynthWeatherScene.ClearDay or SynthWeatherScene.CloudyDay)
+        {
+            DrawStripedSynthSun(canvas, w, horizonY, w * 0.5f, horizonY - 22f, 38f, centerColor);
+        }
+
+        if (scene is SynthWeatherScene.CloudyDay or SynthWeatherScene.CloudyNight or SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm)
+        {
+            bool stormy = scene is SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm;
+            DrawSynthwaveCloud(canvas, 56f, 44f, 32f, stormy, SynthFuchsia);
+            DrawSynthwaveCloud(canvas, w - 58f, 52f, 36f, stormy, SynthCyan);
+        }
+
+        if (scene == SynthWeatherScene.Fog)
+        {
+            DrawSynthFogBands(canvas, w, horizonY, elapsed);
+        }
+
+        return scene is SynthWeatherScene.ClearNight or SynthWeatherScene.CloudyNight
+            or SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm
+            or SynthWeatherScene.Snow or SynthWeatherScene.Fog;
+    }
+
+    private void DrawStripedSynthSun(SKCanvas canvas, int w, float horizonY, float sunCx, float sunCy, float sunRadius, SKColor stripeCutColor)
+    {
+        canvas.Save();
+        canvas.ClipRect(new SKRect(0, 0, w, horizonY));
+
+        using (var sunShader = SKShader.CreateLinearGradient(
+            new SKPoint(sunCx, sunCy - sunRadius),
+            new SKPoint(sunCx, sunCy + sunRadius),
+            new[] { SynthSunYellow, SynthSunOrange, SynthFuchsia },
+            new[] { 0f, 0.52f, 1f },
+            SKShaderTileMode.Clamp))
+        {
+            _fillPaint.Shader = sunShader;
+            canvas.DrawCircle(sunCx, sunCy, sunRadius, _fillPaint);
+            _fillPaint.Shader = null;
+        }
+
+        _fillPaint.Color = stripeCutColor;
+        float[] cutOffsets = [0.16f, 0.34f, 0.50f, 0.65f, 0.79f];
+        float[] cutHeights = [2.2f, 3.0f, 3.8f, 4.8f, 5.8f];
+        for (int i = 0; i < cutOffsets.Length; i++)
+        {
+            float y = sunCy + sunRadius * cutOffsets[i];
+            canvas.DrawRect(sunCx - sunRadius - 2f, y, sunRadius * 2f + 4f, cutHeights[i], _fillPaint);
+        }
+
+        canvas.Restore();
+    }
+
+    private void DrawSynthCrescentMoon(SKCanvas canvas, float cx, float cy, float radius)
+    {
+        using (var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 7f))
+        {
+            _fillPaint.MaskFilter = blur;
+            _fillPaint.Color = SynthCyan.WithAlpha(135);
+            canvas.DrawCircle(cx, cy, radius + 2f, _fillPaint);
+            _fillPaint.MaskFilter = null;
+        }
+
+        // Crescent drawn via even-odd difference path so the background shows through cleanly
+        canvas.SaveLayer(new SKRect(cx - radius - 4, cy - radius - 4, cx + radius + 4, cy + radius + 4), null);
+        _fillPaint.Color = new SKColor(0xE8, 0xF7, 0xFF);
+        canvas.DrawCircle(cx, cy, radius, _fillPaint);
+
+        _fillPaint.BlendMode = SKBlendMode.Clear;
+        canvas.DrawCircle(cx + radius * 0.42f, cy - radius * 0.24f, radius * 0.88f, _fillPaint);
+        _fillPaint.BlendMode = SKBlendMode.SrcOver;
+        canvas.Restore();
+    }
+
+    private void DrawSynthStars(SKCanvas canvas, int w, float maxY, TimeSpan elapsed)
+    {
+        // Deterministic starfield (zero allocations) with gentle twinkling
+        const int count = 24;
+        for (int i = 0; i < count; i++)
+        {
+            float sx = ((i * 73 + 19) % 100) / 100f * (w - 16f) + 8f;
+            float sy = ((i * 41 + 11) % 100) / 100f * Math.Max(20f, maxY - 22f) + 8f;
+            double twinkle = 0.45 + 0.55 * Math.Sin(elapsed.TotalSeconds * 2.2 + i * 1.37);
+            byte alpha = (byte)(95 + (int)(160 * twinkle));
+            _fillPaint.Color = (i % 4 == 0 ? SynthCyan : (i % 5 == 0 ? SynthFuchsia : SKColors.White)).WithAlpha(alpha);
+            float r = (i % 3 == 0) ? 1.6f : 1.0f;
+            canvas.DrawCircle(sx, sy, r, _fillPaint);
+        }
+    }
+
+    private void DrawSynthwaveCloud(SKCanvas canvas, float cx, float cy, float width, bool stormy, SKColor rimColor)
+    {
+        float r1 = width * 0.28f;
+        float r2 = width * 0.36f;
+        float r3 = width * 0.25f;
+
+        _scratchPath.Reset();
+        _scratchPath.AddCircle(cx - width * 0.26f, cy + 3f, r1);
+        _scratchPath.AddCircle(cx, cy - 5f, r2);
+        _scratchPath.AddCircle(cx + width * 0.28f, cy + 4f, r3);
+        _scratchPath.AddRoundRect(new SKRect(cx - width * 0.50f, cy + 2f, cx + width * 0.52f, cy + r1 + 6f), 6f, 6f);
+
+        _fillPaint.Color = stormy ? new SKColor(0x1A, 0x0D, 0x33, 225) : new SKColor(0x27, 0x13, 0x4A, 215);
+        canvas.DrawPath(_scratchPath, _fillPaint);
+
+        _strokePaint.Color = rimColor.WithAlpha(stormy ? (byte)165 : (byte)190);
+        _strokePaint.StrokeWidth = 1.4f;
+        canvas.DrawLine(cx - width * 0.46f, cy + r1 + 6f, cx + width * 0.48f, cy + r1 + 6f, _strokePaint);
+    }
+
+    private void DrawSynthFogBands(SKCanvas canvas, int w, float horizonY, TimeSpan elapsed)
+    {
+        float drift = (float)(Math.Sin(elapsed.TotalSeconds * 0.55) * 18.0);
+        SKColor[] bandColors =
+        [
+            new SKColor(0xC4, 0xB5, 0xFD, 42),
+            new SKColor(0xA7, 0x8B, 0xFA, 56),
+            new SKColor(0xDD, 0xD6, 0xFE, 36)
+        ];
+
+        for (int i = 0; i < bandColors.Length; i++)
+        {
+            float by = horizonY - 26f + i * 16f;
+            float offsetX = i % 2 == 0 ? drift : -drift;
+            _fillPaint.Color = bandColors[i];
+            canvas.DrawRoundRect(new SKRect(-24f + offsetX, by, w + 24f + offsetX, by + 11f), 6f, 6f, _fillPaint);
+        }
+    }
+
+    private void DrawSynthWeatherParticlesOverlay(
+        SKCanvas canvas, int w, int h, SynthWeatherScene scene, TimeSpan elapsed, bool subtle)
+    {
+        if (scene is SynthWeatherScene.Rain or SynthWeatherScene.Thunderstorm)
+        {
+            int dropCount = subtle ? 18 : 28;
+            byte alpha = subtle ? (byte)125 : (byte)195;
+            _strokePaint.StrokeWidth = 1.35f;
+
+            for (int i = 0; i < dropCount; i++)
+            {
+                double speed = 135.0 + (i % 5) * 28.0;
+                float startX = ((i * 53 + 7) % 100) / 100f * (w + 40f) - 10f;
+                float startY = (float)(((i * 37) + elapsed.TotalSeconds * speed) % (h + 24f)) - 12f;
+                float len = 9f + (i % 3) * 3f;
+                _strokePaint.Color = (i % 4 == 0 ? LemonVioletSecondary : SynthCyan).WithAlpha(alpha);
+                canvas.DrawLine(startX, startY, startX - len * 0.35f, startY + len, _strokePaint);
+            }
+
+            // Periodic neon lightning bolt during Thunderstorm
+            if (scene == SynthWeatherScene.Thunderstorm)
+            {
+                double stormCycle = elapsed.TotalSeconds % 3.6;
+                if (stormCycle is > 2.86 and < 3.04)
+                {
+                    float lx = w * 0.72f;
+                    _scratchPath.Reset();
+                    _scratchPath.MoveTo(lx, 12f);
+                    _scratchPath.LineTo(lx - 10f, 44f);
+                    _scratchPath.LineTo(lx - 2f, 44f);
+                    _scratchPath.LineTo(lx - 14f, 84f);
+                    _scratchPath.LineTo(lx + 4f, 40f);
+                    _scratchPath.LineTo(lx - 4f, 40f);
+                    _scratchPath.Close();
+
+                    _fillPaint.Color = new SKColor(0xE0, 0xFF, 0xFF, 235);
+                    canvas.DrawPath(_scratchPath, _fillPaint);
+                }
+            }
+        }
+        else if (scene == SynthWeatherScene.Snow)
+        {
+            int flakeCount = subtle ? 22 : 34;
+            byte alpha = subtle ? (byte)155 : (byte)220;
+
+            for (int i = 0; i < flakeCount; i++)
+            {
+                double fallSpeed = 24.0 + (i % 4) * 9.0;
+                float baseX = ((i * 67 + 13) % 100) / 100f * w;
+                float sway = (float)(Math.Sin(elapsed.TotalSeconds * 1.6 + i * 0.9) * 8.0);
+                float fx = (baseX + sway + w) % w;
+                float fy = (float)(((i * 29) + elapsed.TotalSeconds * fallSpeed) % (h + 12f)) - 6f;
+                float r = 1.4f + (i % 3) * 0.75f;
+                _fillPaint.Color = (i % 3 == 0 ? SynthCyan : SKColors.White).WithAlpha(alpha);
+                canvas.DrawCircle(fx, fy, r, _fillPaint);
+            }
+        }
+    }
+
     private void DrawOutrunBackdrop(
         SKCanvas canvas, int w, int h, float horizonY, float sunCx, float sunCy, float sunRadius,
         TimeSpan elapsed, bool drawSunAndSky)
     {
         if (drawSunAndSky)
         {
-            // Deep violet sky gradient
             using (var skyShader = SKShader.CreateLinearGradient(
                 new SKPoint(0, 0), new SKPoint(0, horizonY),
                 new[] { SynthSkyTop, SynthSkyMid, new SKColor(0x52, 0x12, 0x5E) },
@@ -994,35 +1369,8 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 _fillPaint.Shader = null;
             }
 
-            // Striped Synthwave Sun (yellow -> orange -> fuchsia) clipped above horizon
-            canvas.Save();
-            canvas.ClipRect(new SKRect(0, 0, w, horizonY));
+            DrawStripedSynthSun(canvas, w, horizonY, sunCx, sunCy, sunRadius, new SKColor(0x3D, 0x10, 0x56));
 
-            using (var sunShader = SKShader.CreateLinearGradient(
-                new SKPoint(sunCx, sunCy - sunRadius),
-                new SKPoint(sunCx, sunCy + sunRadius),
-                new[] { SynthSunYellow, SynthSunOrange, SynthFuchsia },
-                new[] { 0f, 0.52f, 1f },
-                SKShaderTileMode.Clamp))
-            {
-                _fillPaint.Shader = sunShader;
-                canvas.DrawCircle(sunCx, sunCy, sunRadius, _fillPaint);
-                _fillPaint.Shader = null;
-            }
-
-            // Classic horizontal sky cut-lines across the lower half of the sun
-            _fillPaint.Color = new SKColor(0x3D, 0x10, 0x56);
-            float[] cutOffsets = [0.16f, 0.34f, 0.50f, 0.65f, 0.79f];
-            float[] cutHeights = [2.2f, 3.0f, 3.8f, 4.8f, 5.8f];
-            for (int i = 0; i < cutOffsets.Length; i++)
-            {
-                float y = sunCy + sunRadius * cutOffsets[i];
-                canvas.DrawRect(sunCx - sunRadius - 2f, y, sunRadius * 2f + 4f, cutHeights[i], _fillPaint);
-            }
-
-            canvas.Restore();
-
-            // Dark floor below horizon
             using (var floorShader = SKShader.CreateLinearGradient(
                 new SKPoint(0, horizonY), new SKPoint(0, h),
                 new[] { new SKColor(0x21, 0x0A, 0x38), SynthFloorDark },
@@ -1033,11 +1381,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 _fillPaint.Shader = null;
             }
 
-            // Animated fuchsia perspective floor grid
             DrawPerspectiveGrid(canvas, w, h, horizonY, SynthFuchsia.WithAlpha(185), elapsed, animated: true);
         }
 
-        // Cyan horizon glow line
         DrawNeonHorizonLine(canvas, 0, w, horizonY, SynthCyan);
     }
 

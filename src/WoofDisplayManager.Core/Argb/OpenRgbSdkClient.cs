@@ -59,6 +59,8 @@ public readonly record struct Rgb24(byte R, byte G, byte B)
     public string ToHex() => $"#{R:X2}{G:X2}{B:X2}";
 }
 
+public sealed record OpenRgbZoneCandidate(int ZoneIndex, int LedsMax);
+
 public sealed record OpenRgbDeviceInfo(
     int DeviceIndex,
     string Name,
@@ -68,7 +70,8 @@ public sealed record OpenRgbDeviceInfo(
     int ActiveModeIndex = -1,
     string ActiveModeName = "Unknown",
     byte[]? DirectModeRawBytes = null,
-    int ZoneCount = 0
+    int ZoneCount = 0,
+    IReadOnlyList<OpenRgbZoneCandidate>? UnconfiguredZones = null
 )
 {
     public bool IsDirectModeActive =>
@@ -78,14 +81,27 @@ public sealed record OpenRgbDeviceInfo(
     public string IndexedDisplayName => $"[#{DeviceIndex}] {Name}";
 }
 
+public interface IOpenRgbClient : IDisposable
+{
+    bool IsConnected { get; }
+    uint NegotiatedProtocolVersion { get; }
+    Task<IReadOnlyList<OpenRgbDeviceInfo>> ConnectAsync(string host, int port, CancellationToken ct = default);
+    Task<int> RequestControllerCountAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<OpenRgbDeviceInfo>> RefreshControllersAsync(bool forceDirectOnAll = true, CancellationToken ct = default);
+    Task<OpenRgbDeviceInfo> EnsureDirectModeAsync(OpenRgbDeviceInfo device, bool forceSend = false, CancellationToken ct = default);
+    Task<bool> ResizeZoneAsync(int deviceIndex, int zoneIndex, int newSize, CancellationToken ct = default);
+    Task<bool> UpdateDeviceLedsAsync(int deviceIndex, ReadOnlyMemory<Rgb24> colors, CancellationToken ct = default);
+    void Disconnect();
+}
+
 /// <summary>
 /// Lightweight, zero-dependency OpenRGB SDK binary TCP client (explicitly negotiates Protocol v3,
 /// with parser support for v0..v5, default 127.0.0.1:6742).
 /// Automatically activates Direct mode via NET_PACKET_ID_RGBCONTROLLER_SETCUSTOMMODE (1100, empty payload)
-/// and NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE (1101) so ASUS Aura X670E and DDR5 RAM controllers
-/// reliably accept NET_PACKET_ID_RGBCONTROLLER_UPDATELEDS (1050).
+/// and NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE (1101), resizes unconfigured 0-LED addressable zones via
+/// NET_PACKET_ID_RGBCONTROLLER_RESIZEZONE (1000), and supports live controller re-enumeration after boot.
 /// </summary>
-public sealed class OpenRgbSdkClient : IDisposable
+public sealed class OpenRgbSdkClient : IOpenRgbClient
 {
     public const int HeaderSize = 16;
     public const uint PacketRequestControllerCount = 0;
@@ -93,11 +109,13 @@ public sealed class OpenRgbSdkClient : IDisposable
     public const uint PacketRequestProtocolVersion = 40;
     public const uint PacketSetClientName = 50;
     public const uint PacketDeviceListUpdated = 100;
+    public const uint PacketResizeZone = 1000;
     public const uint PacketUpdateLeds = 1050;
     public const uint PacketSetCustomMode = 1100;
     public const uint PacketUpdateMode = 1101;
     public const uint PacketSaveMode = 1102;
     public const uint SupportedProtocolVersion = 3;
+    public const int DefaultUnconfiguredZoneSize = 40;
 
     private readonly SemaphoreSlim _ioLock = new(1, 1);
     private TcpClient? _tcpClient;
@@ -130,6 +148,22 @@ public sealed class OpenRgbSdkClient : IDisposable
 
         WriteHeader(packetBuffer[..HeaderSize], deviceIndex, PacketSetCustomMode, payloadSize: 0);
         return HeaderSize;
+    }
+
+    /// <summary>
+    /// Builds a binary NET_PACKET_ID_RGBCONTROLLER_RESIZEZONE (1000) packet (16-byte header + int32 zoneIdx + int32 newSize).
+    /// </summary>
+    public static int BuildResizeZonePacket(Span<byte> packetBuffer, uint deviceIndex, int zoneIndex, int newSize)
+    {
+        const int payloadSize = 8;
+        const int totalSize = HeaderSize + payloadSize;
+        if (packetBuffer.Length < totalSize)
+            throw new ArgumentException("Packet buffer too small for ResizeZone payload.", nameof(packetBuffer));
+
+        WriteHeader(packetBuffer[..HeaderSize], deviceIndex, PacketResizeZone, payloadSize);
+        BinaryPrimitives.WriteInt32LittleEndian(packetBuffer.Slice(HeaderSize, 4), zoneIndex);
+        BinaryPrimitives.WriteInt32LittleEndian(packetBuffer.Slice(HeaderSize + 4, 4), newSize);
+        return totalSize;
     }
 
     public static int BuildUpdateLedsPacket(Span<byte> packetBuffer, uint deviceIndex, ReadOnlySpan<Rgb24> colors)
@@ -208,33 +242,8 @@ public sealed class OpenRgbSdkClient : IDisposable
             byte[] nameBytes = Encoding.UTF8.GetBytes("WoofDisplayHub\0");
             await SendPacketUnlockedAsync(0, PacketSetClientName, nameBytes, ct).ConfigureAwait(false);
 
-            // 3. Query controller count
-            await SendPacketUnlockedAsync(0, PacketRequestControllerCount, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
-            var (_, _, countResp) = await ReadExpectedPacketUnlockedAsync(PacketRequestControllerCount, ct).ConfigureAwait(false);
-            uint count = countResp.Length >= 4 ? BinaryPrimitives.ReadUInt32LittleEndian(countResp) : 0;
-
-            var devices = new List<OpenRgbDeviceInfo>((int)Math.Min(count, 64));
-            byte[] protoArg = new byte[4];
-            BinaryPrimitives.WriteUInt32LittleEndian(protoArg, _negotiatedVersion);
-
-            for (uint i = 0; i < count && i < 64; i++)
-            {
-                await SendPacketUnlockedAsync(
-                    i,
-                    PacketRequestControllerData,
-                    _negotiatedVersion >= 1 ? protoArg : ReadOnlyMemory<byte>.Empty,
-                    ct).ConfigureAwait(false);
-
-                var (_, _, data) = await ReadExpectedPacketUnlockedAsync(PacketRequestControllerData, ct).ConfigureAwait(false);
-                var parsed = ParseControllerData((int)i, data, _negotiatedVersion);
-                if (parsed is not null)
-                {
-                    var activated = await ActivateDirectModeUnlockedAsync(parsed, ct).ConfigureAwait(false);
-                    devices.Add(activated);
-                }
-            }
-
-            return devices;
+            // 3. Query & activate all currently enumerated controllers
+            return await EnumerateControllersUnlockedAsync(forceDirectOnAll: true, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -247,9 +256,140 @@ public sealed class OpenRgbSdkClient : IDisposable
         }
     }
 
-    public async Task<OpenRgbDeviceInfo> EnsureDirectModeAsync(OpenRgbDeviceInfo device, CancellationToken ct = default)
+    public async Task<int> RequestControllerCountAsync(CancellationToken ct = default)
     {
-        if (!IsConnected || device.IsDirectModeActive)
+        if (!IsConnected)
+            return -1;
+
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_stream is null)
+                return -1;
+
+            await SendPacketUnlockedAsync(0, PacketRequestControllerCount, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
+            var (_, _, countResp) = await ReadExpectedPacketUnlockedAsync(PacketRequestControllerCount, ct).ConfigureAwait(false);
+            return countResp.Length >= 4 ? (int)BinaryPrimitives.ReadUInt32LittleEndian(countResp) : 0;
+        }
+        catch
+        {
+            DisconnectUnlocked();
+            return -1;
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<OpenRgbDeviceInfo>> RefreshControllersAsync(bool forceDirectOnAll = true, CancellationToken ct = default)
+    {
+        if (!IsConnected)
+            return Array.Empty<OpenRgbDeviceInfo>();
+
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_stream is null)
+                return Array.Empty<OpenRgbDeviceInfo>();
+
+            return await EnumerateControllersUnlockedAsync(forceDirectOnAll, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            DisconnectUnlocked();
+            return Array.Empty<OpenRgbDeviceInfo>();
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    private async Task<IReadOnlyList<OpenRgbDeviceInfo>> EnumerateControllersUnlockedAsync(bool forceDirectOnAll, CancellationToken ct)
+    {
+        await SendPacketUnlockedAsync(0, PacketRequestControllerCount, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
+        var (_, _, countResp) = await ReadExpectedPacketUnlockedAsync(PacketRequestControllerCount, ct).ConfigureAwait(false);
+        uint count = countResp.Length >= 4 ? BinaryPrimitives.ReadUInt32LittleEndian(countResp) : 0;
+
+        var devices = new List<OpenRgbDeviceInfo>((int)Math.Min(count, 64));
+        byte[] protoArg = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(protoArg, _negotiatedVersion);
+
+        for (uint i = 0; i < count && i < 64; i++)
+        {
+            var parsed = await FetchSingleControllerUnlockedAsync(i, protoArg, ct).ConfigureAwait(false);
+            if (parsed is null)
+                continue;
+
+            // If an addressable zone came up with 0 LEDs after boot, resize it so the header becomes addressable
+            if (parsed.UnconfiguredZones is { Count: > 0 } && _stream is not null)
+            {
+                bool resizedAny = false;
+                foreach (var z in parsed.UnconfiguredZones)
+                {
+                    int targetSize = Math.Clamp(DefaultUnconfiguredZoneSize, 1, Math.Max(1, z.LedsMax));
+                    int resizeLen = BuildResizeZonePacket(_sendBuffer, i, z.ZoneIndex, targetSize);
+                    await _stream.WriteAsync(_sendBuffer.AsMemory(0, resizeLen), ct).ConfigureAwait(false);
+                    resizedAny = true;
+                }
+
+                if (resizedAny)
+                {
+                    var refreshed = await FetchSingleControllerUnlockedAsync(i, protoArg, ct).ConfigureAwait(false);
+                    if (refreshed is not null)
+                        parsed = refreshed;
+                }
+            }
+
+            var activated = await ActivateDirectModeUnlockedAsync(parsed, forceSend: forceDirectOnAll, ct).ConfigureAwait(false);
+            devices.Add(activated);
+        }
+
+        return devices;
+    }
+
+    private async Task<OpenRgbDeviceInfo?> FetchSingleControllerUnlockedAsync(uint deviceIndex, byte[] protoArg, CancellationToken ct)
+    {
+        await SendPacketUnlockedAsync(
+            deviceIndex,
+            PacketRequestControllerData,
+            _negotiatedVersion >= 1 ? protoArg : ReadOnlyMemory<byte>.Empty,
+            ct).ConfigureAwait(false);
+
+        var (_, _, data) = await ReadExpectedPacketUnlockedAsync(PacketRequestControllerData, ct).ConfigureAwait(false);
+        return ParseControllerData((int)deviceIndex, data, _negotiatedVersion);
+    }
+
+    public async Task<bool> ResizeZoneAsync(int deviceIndex, int zoneIndex, int newSize, CancellationToken ct = default)
+    {
+        if (!IsConnected || newSize <= 0)
+            return false;
+
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_stream is null)
+                return false;
+
+            int len = BuildResizeZonePacket(_sendBuffer, (uint)deviceIndex, zoneIndex, newSize);
+            await _stream.WriteAsync(_sendBuffer.AsMemory(0, len), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch
+        {
+            DisconnectUnlocked();
+            return false;
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    public async Task<OpenRgbDeviceInfo> EnsureDirectModeAsync(OpenRgbDeviceInfo device, bool forceSend = false, CancellationToken ct = default)
+    {
+        if (!IsConnected || (!forceSend && device.IsDirectModeActive))
             return device;
 
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
@@ -257,7 +397,7 @@ public sealed class OpenRgbSdkClient : IDisposable
         {
             if (_stream is null)
                 return device;
-            return await ActivateDirectModeUnlockedAsync(device, ct).ConfigureAwait(false);
+            return await ActivateDirectModeUnlockedAsync(device, forceSend, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -270,9 +410,9 @@ public sealed class OpenRgbSdkClient : IDisposable
         }
     }
 
-    private async Task<OpenRgbDeviceInfo> ActivateDirectModeUnlockedAsync(OpenRgbDeviceInfo dev, CancellationToken ct)
+    private async Task<OpenRgbDeviceInfo> ActivateDirectModeUnlockedAsync(OpenRgbDeviceInfo dev, bool forceSend, CancellationToken ct)
     {
-        if (_stream is null || dev.IsDirectModeActive)
+        if (_stream is null || (!forceSend && dev.IsDirectModeActive))
             return dev;
 
         // 1. Always send standard NET_PACKET_ID_RGBCONTROLLER_SETCUSTOMMODE (1100, empty payload)
@@ -468,14 +608,21 @@ public sealed class OpenRgbSdkClient : IDisposable
 
             ushort numZones = ReadU16(data, ref pos);
             int totalZoneLeds = 0;
+            List<OpenRgbZoneCandidate>? unconfiguredZones = null;
             for (int z = 0; z < numZones; z++)
             {
                 _ = ReadLenString(data, ref pos); // zone name
-                _ = ReadU32(data, ref pos);       // zone type
+                uint zoneType = ReadU32(data, ref pos); // 0=Single, 1=Linear, 2=Matrix
                 _ = ReadU32(data, ref pos);       // leds_min
-                _ = ReadU32(data, ref pos);       // leds_max
+                uint ledsMax = ReadU32(data, ref pos); // leds_max
                 uint zoneLeds = ReadU32(data, ref pos); // leds_count
                 totalZoneLeds += (int)zoneLeds;
+
+                if (zoneLeds == 0 && ledsMax > 0 && zoneType == 1)
+                {
+                    unconfiguredZones ??= new List<OpenRgbZoneCandidate>();
+                    unconfiguredZones.Add(new OpenRgbZoneCandidate(z, (int)Math.Min(ledsMax, 512)));
+                }
 
                 ushort matrixLen = ReadU16(data, ref pos);
                 pos += matrixLen;
@@ -526,7 +673,8 @@ public sealed class OpenRgbSdkClient : IDisposable
                 activeModeIdx,
                 activeModeName,
                 directModeRaw,
-                numZones);
+                numZones,
+                unconfiguredZones);
         }
         catch
         {

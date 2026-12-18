@@ -48,13 +48,13 @@ public partial class App : Application
         _localizationService = new LocalizationService();
         _themeService = new ThemeService();
 
-        // Apply saved language & theme before creating the main window
+        // Apply saved language and fixed Lemon & Violet theme before creating the main window
         _localizationService.ApplyLanguage(_configService.Current.General.Language);
-        _themeService.ApplyTheme(_configService.Current.General.Theme);
+        _themeService.ApplyTheme(WoofDisplayManager.Core.Models.AppTheme.LemonViolet);
 
         _hardwareService = new HardwareMonitorService(() => _configService.Current.General.SensorPollIntervalMs);
-        _fanControllerService = new FanControllerService(_configService, _hardwareService);
         _fpsService = new FpsMonitorService(_configService);
+        _fanControllerService = new FanControllerService(_configService, _hardwareService, () => _fpsService.Current);
         _mediaService = new MediaSmtcService();
         _weatherService = new WeatherService(_configService);
         _openRgbService = new OpenRgbService(_configService, _hardwareService, _mediaService);
@@ -96,8 +96,8 @@ public partial class App : Application
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         _hardwareService.Start();
-        _fanControllerService.Start();
         _fpsService.Start();
+        _fanControllerService.Start();
         _weatherService.Start();
         await _mediaService.StartAsync();
         _openRgbService.Start();
@@ -114,6 +114,7 @@ public partial class App : Application
         else
         {
             ShowMainWindow();
+            _ = TryShowPostUpdatePatchNotesAsync();
         }
 
         if (_configService.Current.General.AutoCheckUpdates)
@@ -127,6 +128,70 @@ public partial class App : Application
                 }
             });
         }
+    }
+
+    private bool _patchNotesCheckedThisSession;
+
+    private async Task TryShowPostUpdatePatchNotesAsync()
+    {
+        if (_patchNotesCheckedThisSession || _configService is null || _mainViewModel is null || _updateService is null || _localizationService is null)
+            return;
+
+        string currentVersion = _mainViewModel.AppVersionRaw;
+        string lastSeen = _configService.Current.General.LastSeenAppVersion;
+
+        if (!UpdateService.ShouldShowPatchNotesModal(currentVersion, lastSeen))
+        {
+            _patchNotesCheckedThisSession = true;
+            return;
+        }
+
+        _patchNotesCheckedThisSession = true;
+
+        // 1. Prefer release notes saved locally right before auto-update restart
+        string? notes = null;
+        if (string.Equals(
+                UpdateService.NormalizeVersion(_configService.Current.General.PendingPatchNotesVersion),
+                UpdateService.NormalizeVersion(currentVersion),
+                StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(_configService.Current.General.PendingPatchNotes))
+        {
+            notes = _configService.Current.General.PendingPatchNotes;
+        }
+
+        // 2. Fallback: fetch the exact tag's GitHub Release notes (e.g. first upgrade from v0.5.0)
+        if (string.IsNullOrWhiteSpace(notes))
+        {
+            notes = await _updateService.FetchReleaseNotesForVersionAsync(currentVersion);
+        }
+
+        if (string.IsNullOrWhiteSpace(notes))
+        {
+            notes = _localizationService.GetString(
+                "Str_PatchNotesFallback",
+                "Aggiornamento completato con successo! Consulta il CHANGELOG o GitHub Releases per tutti i dettagli.");
+        }
+
+        if (_isExiting || _mainWindow is null || !_mainWindow.IsVisible)
+            return;
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            string titleFmt = _localizationService.GetString("Str_PatchNotesTitleFormat", "Novità della versione v{0}");
+            string title = string.Format(titleFmt, currentVersion);
+            var modal = new PatchNotesWindow(currentVersion, title, notes)
+            {
+                Owner = _mainWindow
+            };
+            modal.ShowDialog();
+
+            _configService.Update(c =>
+            {
+                c.General.LastSeenAppVersion = currentVersion;
+                c.General.PendingPatchNotes = string.Empty;
+                c.General.PendingPatchNotesVersion = string.Empty;
+            });
+        });
     }
 
     private void InitializeTrayIcon()
@@ -205,6 +270,11 @@ public partial class App : Application
 
         _mainWindow.Activate();
         _displayService.IsPreviewActive = true;
+
+        if (!_patchNotesCheckedThisSession)
+        {
+            _ = TryShowPostUpdatePatchNotesAsync();
+        }
     }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)

@@ -64,4 +64,17 @@ public sealed class UpdateServiceTests
         Assert.Contains("start \"\" \"C:\\Apps\\WoofDisplayManager\\WoofDisplayManager.exe\"", script);
         Assert.Contains("rmdir /S /Q \"C:\\Temp\\staging\"", script);
     }
+
+    [Theory]
+    [InlineData("0.6.0", "", true)]
+    [InlineData("0.6.0", "0.5.0", true)]
+    [InlineData("0.6.0", "v0.5.9", true)]
+    [InlineData("0.6.0", "0.6.0", false)]
+    [InlineData("0.6.0", "0.7.0", false)]
+    [InlineData("0.0.0", "", false)]
+    public void ShouldShowPatchNotesModal_TriggersOnlyWhenVersionIsNewerOrUnseen(
+        string currentVersion, string lastSeenVersion, bool expectedShow)
+    {
+        Assert.Equal(expectedShow, UpdateService.ShouldShowPatchNotesModal(currentVersion, lastSeenVersion));
+    }
 }

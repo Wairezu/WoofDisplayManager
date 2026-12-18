@@ -73,33 +73,112 @@
                     BorderThickness="0,1,1,0"
                     Padding="12,14">
                 <DockPanel>
-                    <!-- Bottom Anchor: Dedicated Settings Button + USB Status Pill -->
+                    <!-- Bottom Anchor: 3 Centered Icon Actions (Settings / Check Updates / Install Update) + USB Status Pill -->
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                         <Separator Margin="0,0,0,10" Opacity="0.35" />
 
-                        <ui:Button Content="{DynamicResource Str_NavSettings}"
-                                   Icon="{ui:SymbolIcon Settings24}"
-                                   HorizontalAlignment="Stretch"
-                                   HorizontalContentAlignment="Left"
-                                   Margin="0,0,0,10"
-                                   Command="{Binding SelectSectionCommand}"
-                                   CommandParameter="3">
-                            <ui:Button.Style>
-                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                    <Setter Property="Appearance" Value="Secondary" />
-                                    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="3">
-                                            <Setter Property="Appearance" Value="Primary" />
-                                            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
-                                            <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
-                                            <Setter Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ui:Button.Style>
-                        </ui:Button>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Button 1: Settings (Gear) -->
+                            <ui:Button Grid.Column="0"
+                                       Height="38"
+                                       HorizontalAlignment="Stretch"
+                                       HorizontalContentAlignment="Center"
+                                       VerticalContentAlignment="Center"
+                                       Padding="0"
+                                       ToolTip="{DynamicResource Str_TooltipSettings}"
+                                       Command="{Binding SelectSectionCommand}"
+                                       CommandParameter="3">
+                                <ui:Button.Style>
+                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="Appearance" Value="Secondary" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="3">
+                                                <Setter Property="Appearance" Value="Primary" />
+                                                <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                                <ui:SymbolIcon Symbol="Settings24" FontSize="18" />
+                            </ui:Button>
+
+                            <!-- Button 2: Check for Updates (Spinning Sync Icon) -->
+                            <ui:Button Grid.Column="2"
+                                       Height="38"
+                                       HorizontalAlignment="Stretch"
+                                       HorizontalContentAlignment="Center"
+                                       VerticalContentAlignment="Center"
+                                       Padding="0"
+                                       Appearance="Secondary"
+                                       Foreground="{DynamicResource AppTextBrush}"
+                                       ToolTip="{DynamicResource Str_TooltipCheckUpdates}"
+                                       Command="{Binding CheckForUpdatesCommand}">
+                                <ui:SymbolIcon Symbol="ArrowSync24" FontSize="18" RenderTransformOrigin="0.5,0.5">
+                                    <ui:SymbolIcon.RenderTransform>
+                                        <RotateTransform Angle="0" />
+                                    </ui:SymbolIcon.RenderTransform>
+                                    <ui:SymbolIcon.Style>
+                                        <Style TargetType="ui:SymbolIcon">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsCheckingUpdates}" Value="True">
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard x:Name="SpinUpdateIconStoryboard">
+                                                            <Storyboard RepeatBehavior="Forever">
+                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                 From="0" To="360" Duration="0:0:0.9" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                    <DataTrigger.ExitActions>
+                                                        <StopStoryboard BeginStoryboardName="SpinUpdateIconStoryboard" />
+                                                    </DataTrigger.ExitActions>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:SymbolIcon.Style>
+                                </ui:SymbolIcon>
+                            </ui:Button>
+
+                            <!-- Button 3: Install Update (Off/Disabled when up-to-date, glows Lemon Yellow #F4F738 when update ready) -->
+                            <ui:Button Grid.Column="4"
+                                       Height="38"
+                                       HorizontalAlignment="Stretch"
+                                       HorizontalContentAlignment="Center"
+                                       VerticalContentAlignment="Center"
+                                       Padding="0"
+                                       IsEnabled="{Binding IsUpdateAvailable}"
+                                       ToolTip="{DynamicResource Str_TooltipInstallUpdate}"
+                                       Command="{Binding InstallUpdateCommand}">
+                                <ui:Button.Style>
+                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="Appearance" Value="Secondary" />
+                                        <Setter Property="Opacity" Value="0.42" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsUpdateAvailable}" Value="True">
+                                                <Setter Property="Appearance" Value="Primary" />
+                                                <Setter Property="Opacity" Value="1.0" />
+                                                <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                                <ui:SymbolIcon Symbol="ArrowDownload24" FontSize="18" />
+                            </ui:Button>
+                        </Grid>
 
                         <Border Background="{DynamicResource AppCardBrush}"
                                 BorderBrush="{DynamicResource AppBorderBrush}"

@@ -188,4 +188,61 @@ public sealed class FanCurveEvaluatorTests
                 Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void AutoSmartFanState_TransitionsSmoothlyBetweenIdleSilentAndGamingPerformanceWithDebounce()
+    {
+        var state = new AutoSmartFanState();
+        var t0 = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+
+        // 1. Idle: stays on Silent safety curve (~34% at 50°C, 60% at 65°C, 85% at 75°C, 100% at 85°C)
+        state.Update(isGameActive: false, t0, out bool inGame0);
+        Assert.False(inGame0);
+        Assert.InRange(state.EvaluateTargetPwm(50f, 85f, out bool em0), 30f, 36f);
+        Assert.False(em0);
+        Assert.Equal(60f, state.EvaluateTargetPwm(65f, 85f, out _), 1);
+        Assert.Equal(85f, state.EvaluateTargetPwm(75f, 85f, out _), 1);
+        Assert.Equal(100f, state.EvaluateTargetPwm(85f, 85f, out bool emHit), 1);
+        Assert.True(emHit);
+
+        // 2. Game starts: transitions smoothly over 4s toward Performance (~70% at 50°C)
+        state.Update(isGameActive: true, t0.AddSeconds(2), out bool inGameMid);
+        Assert.True(inGameMid);
+        float midPwm = state.EvaluateTargetPwm(50f, 85f, out _);
+        Assert.InRange(midPwm, 45f, 65f); // Smoothly halfway between Silent (~34%) and Performance (70%)
+
+        state.Update(isGameActive: true, t0.AddSeconds(5), out bool inGameFull);
+        Assert.True(inGameFull);
+        Assert.Equal(70f, state.EvaluateTargetPwm(50f, 85f, out _), 1);
+
+        // 3. Game exits: holds Performance during 10s debounce (at +6s still Gaming)
+        state.Update(isGameActive: false, t0.AddSeconds(11), out bool stillDebouncing);
+        Assert.True(stillDebouncing);
+        Assert.Equal(70f, state.EvaluateTargetPwm(50f, 85f, out _), 1);
+
+        // 4. After 10s debounce passes (+11s after game last active) + 4s ramp down -> back to Silent (~34%)
+        state.Update(isGameActive: false, t0.AddSeconds(16), out bool backToIdle1);
+        Assert.False(backToIdle1);
+        state.Update(isGameActive: false, t0.AddSeconds(21), out bool backToIdle2);
+        Assert.False(backToIdle2);
+        Assert.InRange(state.EvaluateTargetPwm(50f, 85f, out _), 30f, 36f);
+    }
+
+    [Fact]
+    public void FanPresets_ApplyGlobalPreset_AutoSmartPersistsAutoSmartFlag()
+    {
+        var cfg = new FanConfig();
+        var channels = new (string Id, string Name)[]
+        {
+            ("/lpc/nct6798d/control/0", "Fan #1"),
+            ("/lpc/nct6798d/control/1", "Fan #2")
+        };
+
+        FanPresets.ApplyGlobalPreset(cfg, channels, FanGlobalPreset.AutoSmart);
+        Assert.True(cfg.Enabled);
+        Assert.True(cfg.AutoSmartEnabled);
+        Assert.Equal("AutoSmart", cfg.ActiveGlobalPreset);
+        Assert.Equal(2, cfg.Curves.Count);
+        Assert.All(cfg.Curves, c => Assert.True(c.Enabled));
+    }
 }

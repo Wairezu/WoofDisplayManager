@@ -8,14 +8,112 @@ public enum FanGlobalPreset
     Balanced = 1,
     Performance = 2,
     FullSpeed = 3,
-    BiosAuto = 4
+    BiosAuto = 4,
+    AutoSmart = 5
 }
 
 /// <summary>
-/// Pure helper for global 1-click fan presets and custom fan display name persistence.
+/// Stateful smooth transition controller for the Auto Smart global fan preset:
+/// - Idle (no active game): Silent curve (~30-35% up to 55°C, ramping safely at 65°C->60%, 75°C->85%, 85°C->100%)
+/// - In-Game (FpsMonitorService detects active game): smoothly blends (4s) into Performance curve
+/// - Game Exit: holds Performance for 10s debounce, then smoothly blends back (4s) into Silent curve.
+/// </summary>
+public sealed class AutoSmartFanState
+{
+    public const double GameExitDebounceSeconds = 10.0;
+    public const double TransitionDurationSeconds = 4.0;
+
+    private static readonly List<FanCurvePoint> IdlePoints = FanPresets.CreateAutoSmartIdlePoints();
+    private static readonly List<FanCurvePoint> GamingPoints = FanPresets.CreateAutoSmartGamingPoints();
+
+    private DateTime _lastTickUtc = DateTime.MinValue;
+    private DateTime _lastGameSeenUtc = DateTime.MinValue;
+    private float _gamingBlend; // 0 = Idle (Silent), 1 = Gaming (Performance)
+
+    public bool IsGamingProfileActive { get; private set; }
+    public float GamingBlend => _gamingBlend;
+
+    public void Reset()
+    {
+        _lastTickUtc = DateTime.MinValue;
+        _lastGameSeenUtc = DateTime.MinValue;
+        _gamingBlend = 0f;
+        IsGamingProfileActive = false;
+    }
+
+    public float Update(bool isGameActive, DateTime utcNow, out bool isGamingProfileActive)
+    {
+        double dt = _lastTickUtc == DateTime.MinValue
+            ? 0.0
+            : Math.Clamp((utcNow - _lastTickUtc).TotalSeconds, 0.0, 5.0);
+        _lastTickUtc = utcNow;
+
+        if (isGameActive)
+        {
+            _lastGameSeenUtc = utcNow;
+            IsGamingProfileActive = true;
+        }
+        else if (_lastGameSeenUtc != DateTime.MinValue
+            && (utcNow - _lastGameSeenUtc).TotalSeconds < GameExitDebounceSeconds)
+        {
+            // Hold Performance during 10s post-game debounce to avoid oscillation on Alt+Tab/loading
+            IsGamingProfileActive = true;
+        }
+        else
+        {
+            IsGamingProfileActive = false;
+        }
+
+        float step = dt > 0 ? (float)(dt / TransitionDurationSeconds) : 0.25f;
+        float target = IsGamingProfileActive ? 1f : 0f;
+
+        if (_gamingBlend < target)
+            _gamingBlend = Math.Min(target, _gamingBlend + step);
+        else if (_gamingBlend > target)
+            _gamingBlend = Math.Max(target, _gamingBlend - step);
+
+        isGamingProfileActive = IsGamingProfileActive;
+        return _gamingBlend;
+    }
+
+    public float EvaluateTargetPwm(float temperatureC, float emergencyTemperatureC, out bool isEmergency)
+    {
+        if (temperatureC >= emergencyTemperatureC)
+        {
+            isEmergency = true;
+            return 100f;
+        }
+
+        isEmergency = false;
+        float idlePwm = FanCurveEvaluator.InterpolateSpeed(IdlePoints, temperatureC);
+        float gamingPwm = FanCurveEvaluator.InterpolateSpeed(GamingPoints, temperatureC);
+        float blended = idlePwm + (gamingPwm - idlePwm) * _gamingBlend;
+        return Math.Clamp(blended, 0f, 100f);
+    }
+}
+
+/// <summary>
+/// Pure helper for global 1-click fan presets (including Auto Smart) and custom fan display name persistence.
 /// </summary>
 public static class FanPresets
 {
+    public static List<FanCurvePoint> CreateAutoSmartIdlePoints() => new()
+    {
+        new(30f, 30f),
+        new(55f, 35f),
+        new(65f, 60f),
+        new(75f, 85f),
+        new(85f, 100f)
+    };
+
+    public static List<FanCurvePoint> CreateAutoSmartGamingPoints() => new()
+    {
+        new(30f, 55f),
+        new(50f, 70f),
+        new(68f, 88f),
+        new(78f, 100f)
+    };
+
     public static List<FanCurvePoint> CreatePresetPoints(FanGlobalPreset preset) => preset switch
     {
         FanGlobalPreset.Silent => new List<FanCurvePoint>
@@ -32,13 +130,7 @@ public static class FanPresets
             new(70f, 75f),
             new(82f, 85f)
         },
-        FanGlobalPreset.Performance => new List<FanCurvePoint>
-        {
-            new(30f, 55f),
-            new(50f, 70f),
-            new(68f, 88f),
-            new(78f, 100f)
-        },
+        FanGlobalPreset.Performance => CreateAutoSmartGamingPoints(),
         FanGlobalPreset.FullSpeed => new List<FanCurvePoint>
         {
             new(20f, 100f),
@@ -46,6 +138,7 @@ public static class FanPresets
             new(80f, 100f),
             new(100f, 100f)
         },
+        FanGlobalPreset.AutoSmart => CreateAutoSmartIdlePoints(),
         _ => new List<FanCurvePoint>
         {
             new(30f, 40f),
@@ -111,13 +204,16 @@ public static class FanPresets
     }
 
     /// <summary>
-    /// Applies a global 1-click preset across all detected fan channels (plus any previously saved curves).
+    /// Applies a global 1-click preset (including Auto Smart) across all detected fan channels (plus any previously saved curves).
     /// </summary>
     public static void ApplyGlobalPreset(
         FanConfig config,
         IEnumerable<(string ControlIdentifier, string DisplayName)> channels,
         FanGlobalPreset preset)
     {
+        config.ActiveGlobalPreset = preset.ToString();
+        config.AutoSmartEnabled = preset == FanGlobalPreset.AutoSmart;
+
         if (preset == FanGlobalPreset.BiosAuto)
         {
             config.Enabled = false;

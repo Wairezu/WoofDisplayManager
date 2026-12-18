@@ -7,16 +7,24 @@ namespace WoofDisplayManager.Core.Services;
 
 /// <summary>
 /// Manages OpenRGB SDK TCP connectivity (127.0.0.1:6742), automatic reconnection,
+/// post-boot / post-resume controller re-sync (+3s, +8s, +15s + periodic count watch),
 /// global sync or per-device overrides, and low-overhead effect updates.
 /// </summary>
 public sealed class OpenRgbService : IDisposable
 {
     private static readonly TimeSpan ReconnectInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan PeriodicCountCheckInterval = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan[] PostConnectResyncDelays =
+    [
+        TimeSpan.FromSeconds(3),
+        TimeSpan.FromSeconds(8),
+        TimeSpan.FromSeconds(15)
+    ];
 
     private readonly ConfigService _configService;
-    private readonly HardwareMonitorService _hardwareService;
-    private readonly MediaSmtcService _mediaService;
-    private readonly OpenRgbSdkClient _client = new();
+    private readonly Func<HardwareSnapshot> _hardwareProvider;
+    private readonly Func<MediaSnapshot> _mediaProvider;
+    private readonly IOpenRgbClient _client;
     private readonly ArgbEffectEngine _effectEngine = new();
     private readonly Dictionary<int, Rgb24[]> _deviceLedBuffers = new();
 
@@ -29,6 +37,11 @@ public sealed class OpenRgbService : IDisposable
     private volatile int _testingDeviceIndex = -1;
     private bool _autoLaunchAttempted;
     private bool _disposed;
+
+    // Post-connect / post-boot re-sync schedule (+3s, +8s, +15s) to catch late-enumerating USB motherboard controllers (e.g. ASUS X670E)
+    private DateTime _connectedAtUtc = DateTime.MinValue;
+    private int _nextPostConnectCheckIndex = PostConnectResyncDelays.Length;
+    private DateTime _lastCountCheckUtc = DateTime.MinValue;
 
     public bool IsConnected => _client.IsConnected;
     public uint NegotiatedProtocolVersion => _client.NegotiatedProtocolVersion;
@@ -43,14 +56,25 @@ public sealed class OpenRgbService : IDisposable
     public OpenRgbService(
         ConfigService configService,
         HardwareMonitorService hardwareService,
-        MediaSmtcService mediaService)
+        MediaSmtcService mediaService,
+        IOpenRgbClient? client = null)
+        : this(configService, () => hardwareService.Current, () => mediaService.Current, client)
+    {
+        mediaService.MediaChanged += (_, _) => RequestImmediateUpdate();
+    }
+
+    public OpenRgbService(
+        ConfigService configService,
+        Func<HardwareSnapshot> hardwareProvider,
+        Func<MediaSnapshot> mediaProvider,
+        IOpenRgbClient? client = null)
     {
         _configService = configService;
-        _hardwareService = hardwareService;
-        _mediaService = mediaService;
+        _hardwareProvider = hardwareProvider;
+        _mediaProvider = mediaProvider;
+        _client = client ?? new OpenRgbSdkClient();
 
         _configService.ConfigChanged += (_, _) => RequestImmediateUpdate();
-        _mediaService.MediaChanged += (_, _) => RequestImmediateUpdate();
     }
 
     public void Start()
@@ -79,10 +103,56 @@ public sealed class OpenRgbService : IDisposable
     }
 
     public void HandleSystemSuspend() => _isSuspended = true;
+
     public void HandleSystemResume()
     {
         _isSuspended = false;
         _forceReconnect = true;
+        RequestImmediateUpdate();
+    }
+
+    /// <summary>
+    /// Checks OpenRGB's live controller count and, if new devices appeared after boot/resume
+    /// (e.g. ASUS TUF X670E-PLUS enumerating 4-10s after RAM), refreshes all controllers,
+    /// switches all of them into Direct mode (SET_CUSTOM_MODE 1100), and immediately re-applies
+    /// the saved LED color/effect. Returns true if a re-sync occurred.
+    /// </summary>
+    public async Task<bool> CheckAndResyncControllersAsync(bool forceRefresh = false, CancellationToken ct = default)
+    {
+        if (!_client.IsConnected)
+            return false;
+
+        int remoteCount = await _client.RequestControllerCountAsync(ct).ConfigureAwait(false);
+        if (remoteCount < 0)
+        {
+            if (!_client.IsConnected)
+                UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
+            return false;
+        }
+
+        bool countChanged = remoteCount != Devices.Count;
+        bool anyNotDirect = Devices.Any(d => !d.IsDirectModeActive || d.LedCount <= 0);
+
+        if (!forceRefresh && !countChanged && !anyNotDirect)
+            return false;
+
+        var refreshed = await _client.RefreshControllersAsync(forceDirectOnAll: true, ct).ConfigureAwait(false);
+        if (!_client.IsConnected)
+            return false;
+
+        UpdateDevices(refreshed);
+        UpdateStatus($"Connesso a OpenRGB SDK v{_client.NegotiatedProtocolVersion} ({refreshed.Count} dispositivi)");
+
+        // Immediately push saved LED color/effect onto all controllers (including newly enumerated motherboard headers)
+        await PushCurrentEffectToAllDevicesAsync(
+            _configService.Current.Argb,
+            nowSec: 0,
+            deltaSec: 0.05,
+            forceDirect: true,
+            ct).ConfigureAwait(false);
+
+        _forceUpdate = true;
+        return true;
     }
 
     /// <summary>
@@ -102,7 +172,7 @@ public sealed class OpenRgbService : IDisposable
         {
             if (!dev.IsDirectModeActive)
             {
-                var updated = await _client.EnsureDirectModeAsync(dev, ct).ConfigureAwait(false);
+                var updated = await _client.EnsureDirectModeAsync(dev, forceSend: true, ct).ConfigureAwait(false);
                 ReplaceDeviceInfo(updated);
             }
 
@@ -201,12 +271,39 @@ public sealed class OpenRgbService : IDisposable
                     }
                 }
 
+                // Post-connect / post-boot re-sync wave (+3s, +8s, +15s) + periodic controller count watch
+                if (_client.IsConnected && _testingDeviceIndex < 0)
+                {
+                    var utcNow = DateTime.UtcNow;
+                    bool shouldCheckCount = false;
+
+                    if (_nextPostConnectCheckIndex < PostConnectResyncDelays.Length
+                        && utcNow - _connectedAtUtc >= PostConnectResyncDelays[_nextPostConnectCheckIndex])
+                    {
+                        _nextPostConnectCheckIndex++;
+                        shouldCheckCount = true;
+                    }
+                    else if (utcNow - _lastCountCheckUtc >= PeriodicCountCheckInterval)
+                    {
+                        shouldCheckCount = true;
+                    }
+
+                    if (shouldCheckCount)
+                    {
+                        _lastCountCheckUtc = utcNow;
+                        if (await CheckAndResyncControllersAsync(forceRefresh: false, ct).ConfigureAwait(false))
+                        {
+                            lastStaticSignature = string.Empty;
+                        }
+                    }
+                }
+
                 double nowSec = sw.Elapsed.TotalSeconds;
                 double deltaSec = Math.Clamp(nowSec - lastSec, 0.01, 0.5);
                 lastSec = nowSec;
 
-                var hw = _hardwareService.Current;
-                var media = _mediaService.Current;
+                var hw = _hardwareProvider();
+                var media = _mediaProvider();
                 float tempC = FanCurveEvaluator.SelectSourceTemperature(cfg.TempReactiveSource, hw);
 
                 var previewColor = _effectEngine.ComputeBaseColor(
@@ -233,86 +330,13 @@ public sealed class OpenRgbService : IDisposable
                 string overridesSig = cfg.GlobalSync
                     ? string.Empty
                     : string.Join(";", cfg.DeviceOverrides.OrderBy(k => k.Key).Select(kv => $"{kv.Key}:{kv.Value.Enabled}:{kv.Value.Effect}:{kv.Value.StaticColorHex}"));
-                string staticSig = $"{cfg.GlobalSync}|{cfg.GlobalEffect}|{cfg.StaticColorHex}|{cfg.BrightnessPercent}|{previewHex}|{overridesSig}";
+                string staticSig = $"{cfg.GlobalSync}|{cfg.GlobalEffect}|{cfg.StaticColorHex}|{cfg.BrightnessPercent}|{previewHex}|{overridesSig}|{Devices.Count}";
 
                 if (_client.IsConnected && (hasAnimatedEffect || _forceUpdate || staticSig != lastStaticSignature))
                 {
                     _forceUpdate = false;
                     lastStaticSignature = staticSig;
-
-                    // Snapshot device list so iterating 0..Count-1 is immune to collection swaps during EnsureDirectModeAsync
-                    var deviceSnapshot = Devices;
-                    for (int i = 0; i < deviceSnapshot.Count; i++)
-                    {
-                        var dev = deviceSnapshot[i];
-                        if (dev.LedCount <= 0 || dev.DeviceIndex == _testingDeviceIndex)
-                            continue;
-
-                        try
-                        {
-                            ArgbEffectMode devEffect = cfg.GlobalEffect;
-                            string devHex = cfg.StaticColorHex;
-
-                            if (!cfg.GlobalSync && cfg.DeviceOverrides.TryGetValue(dev.Name, out var ov))
-                            {
-                                if (!ov.Enabled)
-                                    devEffect = ArgbEffectMode.Off;
-                                else
-                                {
-                                    devEffect = ov.Effect;
-                                    devHex = ov.StaticColorHex;
-                                }
-                            }
-
-                            if (!dev.IsDirectModeActive)
-                            {
-                                var switched = await _client.EnsureDirectModeAsync(dev, ct).ConfigureAwait(false);
-                                ReplaceDeviceInfo(switched);
-                            }
-
-                            if (!_deviceLedBuffers.TryGetValue(dev.DeviceIndex, out var buf) || buf.Length != dev.LedCount)
-                            {
-                                buf = new Rgb24[dev.LedCount];
-                                _deviceLedBuffers[dev.DeviceIndex] = buf;
-                            }
-
-                            _effectEngine.FillDeviceLedBuffer(
-                                buf,
-                                devEffect,
-                                devHex,
-                                cfg.BrightnessPercent,
-                                cfg.EffectSpeed,
-                                tempC,
-                                cfg.TempColdC,
-                                cfg.TempWarmC,
-                                cfg.TempHotC,
-                                media.DominantColorHex,
-                                nowSec,
-                                deltaSec);
-
-                            if (!await _client.UpdateDeviceLedsAsync(dev.DeviceIndex, buf, ct).ConfigureAwait(false))
-                            {
-                                if (!_client.IsConnected)
-                                {
-                                    UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
-                                    break;
-                                }
-                            }
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            throw;
-                        }
-                        catch
-                        {
-                            // Isolate per-controller failure so remaining devices still receive UpdateLeds
-                            if (!_client.IsConnected)
-                            {
-                                UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
-                                break;
-                            }
-                        }
-                    }
+                    await PushCurrentEffectToAllDevicesAsync(cfg, nowSec, deltaSec, forceDirect: false, ct).ConfigureAwait(false);
                 }
 
                 int delayMs = hasAnimatedEffect ? 55 : 400;
@@ -329,14 +353,105 @@ public sealed class OpenRgbService : IDisposable
         }
     }
 
+    private async Task PushCurrentEffectToAllDevicesAsync(
+        ArgbConfig cfg, double nowSec, double deltaSec, bool forceDirect, CancellationToken ct)
+    {
+        var hw = _hardwareProvider();
+        var media = _mediaProvider();
+        float tempC = FanCurveEvaluator.SelectSourceTemperature(cfg.TempReactiveSource, hw);
+
+        // Snapshot device list so iterating 0..Count-1 is immune to collection swaps during EnsureDirectModeAsync
+        var deviceSnapshot = Devices;
+        for (int i = 0; i < deviceSnapshot.Count; i++)
+        {
+            var dev = deviceSnapshot[i];
+            if (dev.LedCount <= 0 || dev.DeviceIndex == _testingDeviceIndex)
+                continue;
+
+            try
+            {
+                ArgbEffectMode devEffect = cfg.GlobalEffect;
+                string devHex = cfg.StaticColorHex;
+
+                if (!cfg.GlobalSync && cfg.DeviceOverrides.TryGetValue(dev.Name, out var ov))
+                {
+                    if (!ov.Enabled)
+                        devEffect = ArgbEffectMode.Off;
+                    else
+                    {
+                        devEffect = ov.Effect;
+                        devHex = ov.StaticColorHex;
+                    }
+                }
+
+                if (forceDirect || !dev.IsDirectModeActive)
+                {
+                    var switched = await _client.EnsureDirectModeAsync(dev, forceSend: forceDirect, ct).ConfigureAwait(false);
+                    ReplaceDeviceInfo(switched);
+                }
+
+                if (!_deviceLedBuffers.TryGetValue(dev.DeviceIndex, out var buf) || buf.Length != dev.LedCount)
+                {
+                    buf = new Rgb24[dev.LedCount];
+                    _deviceLedBuffers[dev.DeviceIndex] = buf;
+                }
+
+                _effectEngine.FillDeviceLedBuffer(
+                    buf,
+                    devEffect,
+                    devHex,
+                    cfg.BrightnessPercent,
+                    cfg.EffectSpeed,
+                    tempC,
+                    cfg.TempColdC,
+                    cfg.TempWarmC,
+                    cfg.TempHotC,
+                    media.DominantColorHex,
+                    nowSec,
+                    deltaSec);
+
+                if (!await _client.UpdateDeviceLedsAsync(dev.DeviceIndex, buf, ct).ConfigureAwait(false))
+                {
+                    if (!_client.IsConnected)
+                    {
+                        UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Isolate per-controller failure so remaining devices still receive UpdateLeds
+                if (!_client.IsConnected)
+                {
+                    UpdateStatus("Connessione OpenRGB persa — riconnessione automatica...");
+                    break;
+                }
+            }
+        }
+    }
+
+    private void SchedulePostConnectResyncWave()
+    {
+        _connectedAtUtc = DateTime.UtcNow;
+        _lastCountCheckUtc = _connectedAtUtc;
+        _nextPostConnectCheckIndex = 0;
+    }
+
     private async Task TryConnectAsync(ArgbConfig cfg, CancellationToken ct)
     {
         try
         {
             UpdateStatus($"Connessione a OpenRGB SDK ({cfg.Host}:{cfg.Port})...");
             var devices = await _client.ConnectAsync(cfg.Host, cfg.Port, ct).ConfigureAwait(false);
+            SchedulePostConnectResyncWave();
             UpdateDevices(devices);
             UpdateStatus($"Connesso a OpenRGB SDK v{_client.NegotiatedProtocolVersion} ({devices.Count} dispositivi)");
+            _forceUpdate = true;
             return;
         }
         catch
@@ -352,8 +467,10 @@ public sealed class OpenRgbService : IDisposable
                     {
                         await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
                         var devices = await _client.ConnectAsync(cfg.Host, cfg.Port, ct).ConfigureAwait(false);
+                        SchedulePostConnectResyncWave();
                         UpdateDevices(devices);
                         UpdateStatus($"Connesso a OpenRGB SDK v{_client.NegotiatedProtocolVersion} ({devices.Count} dispositivi)");
+                        _forceUpdate = true;
                         return;
                     }
                     catch

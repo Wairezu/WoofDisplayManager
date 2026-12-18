@@ -108,6 +108,8 @@ public sealed class WeatherConfig
 public sealed class FanConfig
 {
     public bool Enabled { get; set; } = false;
+    public bool AutoSmartEnabled { get; set; } = false;
+    public string ActiveGlobalPreset { get; set; } = "BiosAuto";
     public float EmergencyTemperatureC { get; set; } = 85f;
     public int PollIntervalMs { get; set; } = 1500;
     public List<FanCurveConfig> Curves { get; set; } = new();
@@ -194,4 +196,7 @@ public sealed class GeneralConfig
     public bool ClearDisplayOnExit { get; set; } = true;
     public bool ClearDisplayOnSleep { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
+    public string LastSeenAppVersion { get; set; } = string.Empty;
+    public string PendingPatchNotes { get; set; } = string.Empty;
+    public string PendingPatchNotesVersion { get; set; } = string.Empty;
 }

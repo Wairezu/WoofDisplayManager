@@ -43,38 +43,77 @@
                 CornerRadius="10"
                 Padding="14,10"
                 Margin="0,0,0,10">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Left"
-                           Text="{DynamicResource Str_FansGlobalControl}"
-                           FontWeight="SemiBold"
-                           FontSize="13"
-                           Foreground="{DynamicResource AppTextBrush}"
-                           VerticalAlignment="Center"
-                           Margin="0,0,14,0" />
-                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <ui:Button Content="{DynamicResource Str_PresetSilent}"
-                               Command="{Binding ApplyGlobalSilentPresetCommand}"
-                               Margin="0,0,6,0" />
-                    <ui:Button Content="{DynamicResource Str_PresetBalanced}"
-                               Command="{Binding ApplyGlobalBalancedPresetCommand}"
-                               Margin="0,0,6,0" />
-                    <ui:Button Content="{DynamicResource Str_PresetPerformance}"
-                               Command="{Binding ApplyGlobalPerformancePresetCommand}"
-                               Margin="0,0,6,0" />
-                    <ui:Button Content="{DynamicResource Str_PresetFullSpeed}"
-                               Appearance="Primary"
-                               Background="{DynamicResource AppAccentBrush}"
-                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
-                               Foreground="{DynamicResource AppAccentForegroundBrush}"
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left"
+                               Text="{DynamicResource Str_FansGlobalControl}"
                                FontWeight="SemiBold"
-                               Command="{Binding ApplyGlobalFullSpeedPresetCommand}"
-                               Margin="0,0,6,0" />
-                    <ui:Button Content="{DynamicResource Str_PresetBiosAuto}"
-                               Icon="{ui:SymbolIcon Shield24}"
-                               Appearance="Caution"
-                               Command="{Binding ApplyGlobalBiosAutoPresetCommand}" />
-                </WrapPanel>
-            </DockPanel>
+                               FontSize="13"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0" />
+                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <ui:Button Content="{DynamicResource Str_PresetAutoSmart}"
+                                   Icon="{ui:SymbolIcon Sparkle24}"
+                                   Command="{Binding ApplyGlobalAutoSmartPresetCommand}"
+                                   Margin="0,0,6,0">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Secondary" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAutoSmartActive}" Value="True">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                            <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
+                        <ui:Button Content="{DynamicResource Str_PresetSilent}"
+                                   Command="{Binding ApplyGlobalSilentPresetCommand}"
+                                   Margin="0,0,6,0" />
+                        <ui:Button Content="{DynamicResource Str_PresetBalanced}"
+                                   Command="{Binding ApplyGlobalBalancedPresetCommand}"
+                                   Margin="0,0,6,0" />
+                        <ui:Button Content="{DynamicResource Str_PresetPerformance}"
+                                   Command="{Binding ApplyGlobalPerformancePresetCommand}"
+                                   Margin="0,0,6,0" />
+                        <ui:Button Content="{DynamicResource Str_PresetFullSpeed}"
+                                   Command="{Binding ApplyGlobalFullSpeedPresetCommand}"
+                                   Margin="0,0,6,0" />
+                        <ui:Button Content="{DynamicResource Str_PresetBiosAuto}"
+                                   Icon="{ui:SymbolIcon Shield24}"
+                                   Appearance="Caution"
+                                   Command="{Binding ApplyGlobalBiosAutoPresetCommand}" />
+                    </WrapPanel>
+                </DockPanel>
+
+                <!-- Live Auto Smart Status Pill -->
+                <Border Background="{DynamicResource AppInnerCardBrush}"
+                        BorderBrush="{DynamicResource AppAccentBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,5"
+                        Margin="0,8,0,0">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAutoSmartActive}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding AutoSmartStatusText}"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppAccentBrush}" />
+                </Border>
+            </StackPanel>
         </Border>
 
         <!-- Global Fail-Safe Bar -->

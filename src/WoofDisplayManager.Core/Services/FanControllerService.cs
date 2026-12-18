@@ -13,6 +13,8 @@ public sealed class FanControllerService : IDisposable
 {
     private readonly ConfigService _configService;
     private readonly HardwareMonitorService _hardwareService;
+    private readonly Func<FpsSnapshot> _fpsProvider;
+    private readonly AutoSmartFanState _autoSmartState = new();
     private readonly Dictionary<string, FanCurveEvaluator> _evaluators = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _softwareControlledIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _stateLock = new();
@@ -23,13 +25,20 @@ public sealed class FanControllerService : IDisposable
     private bool _disposed;
 
     public IReadOnlyList<FanChannelSnapshot> Channels { get; private set; } = Array.Empty<FanChannelSnapshot>();
+    public bool IsAutoSmartEnabled => _configService.Current.Fans.Enabled && _configService.Current.Fans.AutoSmartEnabled;
+    public bool IsAutoSmartGamingActive { get; private set; }
+    public string ActiveGameProcessName { get; private set; } = string.Empty;
 
     public event EventHandler<IReadOnlyList<FanChannelSnapshot>>? ChannelsUpdated;
 
-    public FanControllerService(ConfigService configService, HardwareMonitorService hardwareService)
+    public FanControllerService(
+        ConfigService configService,
+        HardwareMonitorService hardwareService,
+        Func<FpsSnapshot>? fpsProvider = null)
     {
         _configService = configService;
         _hardwareService = hardwareService;
+        _fpsProvider = fpsProvider ?? (() => FpsSnapshot.Empty);
 
         // Safety net: restore BIOS fan control if process exits abnormally
         AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
@@ -108,7 +117,7 @@ public sealed class FanControllerService : IDisposable
     }
 
     /// <summary>
-    /// Applies a global 1-click preset (Silent, Balanced, Performance, FullSpeed, BiosAuto)
+    /// Applies a global 1-click preset (Silent, Balanced, Performance, FullSpeed, BiosAuto, AutoSmart)
     /// to all detected fan channels and immediately refreshes hardware state.
     /// </summary>
     public void ApplyGlobalPreset(FanGlobalPreset preset)
@@ -126,7 +135,7 @@ public sealed class FanControllerService : IDisposable
             FanPresets.ApplyGlobalPreset(cfg.Fans, targets, preset);
         });
 
-        // Reset evaluators so the new preset takes effect cleanly without stale smoothing state
+        _autoSmartState.Reset();
         foreach (var ev in _evaluators.Values)
             ev.Reset();
 
@@ -204,7 +213,21 @@ public sealed class FanControllerService : IDisposable
     {
         var config = _configService.Current;
         var hwSnapshot = _hardwareService.Current;
+        var fpsSnapshot = _fpsProvider();
         var results = new List<FanChannelSnapshot>();
+
+        bool autoSmartActive = config.Fans.Enabled && config.Fans.AutoSmartEnabled;
+        if (autoSmartActive)
+        {
+            _autoSmartState.Update(fpsSnapshot.IsGameActive, DateTime.UtcNow, out bool inGame);
+            IsAutoSmartGamingActive = inGame;
+            ActiveGameProcessName = fpsSnapshot.IsGameActive ? fpsSnapshot.ActiveProcessName : string.Empty;
+        }
+        else
+        {
+            IsAutoSmartGamingActive = false;
+            ActiveGameProcessName = string.Empty;
+        }
 
         bool hardwareFound = false;
 
@@ -227,16 +250,23 @@ public sealed class FanControllerService : IDisposable
                         float currentRpm = entry.RpmSensor?.Value ?? 0f;
                         float sourceTemp = curve is not null
                             ? FanCurveEvaluator.SelectSourceTemperature(curve.SensorSource, hwSnapshot)
-                            : hwSnapshot.CpuTempC;
+                            : FanCurveEvaluator.SelectSourceTemperature(FanSensorSource.MaxCpuGpu, hwSnapshot);
 
-                        bool shouldControl = config.Fans.Enabled && curve is { Enabled: true };
+                        bool shouldControl = config.Fans.Enabled && (autoSmartActive || curve is { Enabled: true });
                         float targetPwm = currentPwm;
                         bool isEmergency = false;
 
-                        if (shouldControl && curve is not null && entry.ControlSensor.Control is not null)
+                        if (shouldControl && entry.ControlSensor.Control is not null)
                         {
-                            var evaluator = GetEvaluator(entry.Id);
-                            targetPwm = evaluator.EvaluateNext(curve, sourceTemp, config.Fans.EmergencyTemperatureC, out isEmergency);
+                            if (autoSmartActive)
+                            {
+                                targetPwm = _autoSmartState.EvaluateTargetPwm(sourceTemp, config.Fans.EmergencyTemperatureC, out isEmergency);
+                            }
+                            else if (curve is not null)
+                            {
+                                var evaluator = GetEvaluator(entry.Id);
+                                targetPwm = evaluator.EvaluateNext(curve, sourceTemp, config.Fans.EmergencyTemperatureC, out isEmergency);
+                            }
 
                             try
                             {
@@ -281,7 +311,7 @@ public sealed class FanControllerService : IDisposable
         // expose 3 virtual ASUS TUF X670E-PLUS headers so the curve editor can be tested interactively.
         if (!hardwareFound && config.Display.UseMockDisplay)
         {
-            results.AddRange(BuildSimulatedChannels(config, hwSnapshot));
+            results.AddRange(BuildSimulatedChannels(config, hwSnapshot, autoSmartActive));
         }
 
         lock (_stateLock)
@@ -292,7 +322,7 @@ public sealed class FanControllerService : IDisposable
         ChannelsUpdated?.Invoke(this, results);
     }
 
-    private List<FanChannelSnapshot> BuildSimulatedChannels(AppConfig config, HardwareSnapshot hw)
+    private List<FanChannelSnapshot> BuildSimulatedChannels(AppConfig config, HardwareSnapshot hw, bool autoSmartActive)
     {
         (string id, string name, float maxRpm)[] virtualFans =
         [
@@ -313,13 +343,20 @@ public sealed class FanControllerService : IDisposable
                 ? FanCurveEvaluator.SelectSourceTemperature(curve.SensorSource, hw)
                 : fallbackTemp;
 
-            bool shouldControl = config.Fans.Enabled && curve is { Enabled: true };
+            bool shouldControl = config.Fans.Enabled && (autoSmartActive || curve is { Enabled: true });
             float pwm = 40f;
             bool isEmergency = false;
 
-            if (shouldControl && curve is not null)
+            if (shouldControl)
             {
-                pwm = GetEvaluator(id).EvaluateNext(curve, sourceTemp, config.Fans.EmergencyTemperatureC, out isEmergency);
+                if (autoSmartActive)
+                {
+                    pwm = _autoSmartState.EvaluateTargetPwm(sourceTemp, config.Fans.EmergencyTemperatureC, out isEmergency);
+                }
+                else if (curve is not null)
+                {
+                    pwm = GetEvaluator(id).EvaluateNext(curve, sourceTemp, config.Fans.EmergencyTemperatureC, out isEmergency);
+                }
             }
 
             string resolvedName = FanPresets.ResolveDisplayName(config.Fans, id, name);

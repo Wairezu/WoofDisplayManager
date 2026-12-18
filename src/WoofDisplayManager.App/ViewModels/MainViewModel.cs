@@ -19,6 +19,7 @@ namespace WoofDisplayManager.App.ViewModels;
 
 public sealed record LanguageOption(string Code, string DisplayName);
 public sealed record ThemeOption(AppTheme Theme, string DisplayName);
+public sealed record HudStyleOption(VisualStyle Style, string DisplayName);
 public sealed record MusicAmbientStyleOption(MusicAmbientStyle Style, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
 
@@ -83,6 +84,7 @@ public sealed partial class MainViewModel : ObservableObject
     private volatile bool _previewUpdatePending;
     private bool _isLoadingConfig;
     private string? _pendingUpdateDownloadUrl;
+    private string? _pendingUpdateVersion;
     private DisplayDeviceInfo _lastDeviceInfo = DisplayDeviceInfo.Disconnected();
 
     [ObservableProperty] private WriteableBitmap _previewImage;
@@ -98,7 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.5.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.6.0";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -108,6 +110,7 @@ public sealed partial class MainViewModel : ObservableObject
     ];
 
     public ObservableCollection<ThemeOption> AvailableThemes { get; } = new();
+    public ObservableCollection<HudStyleOption> AvailableHudStyles { get; } = new();
     public ObservableCollection<MusicAmbientStyleOption> AvailableMusicAmbientStyles { get; } = new();
 
     public ObservableCollection<PollIntervalOption> AvailableSensorIntervals { get; } =
@@ -121,6 +124,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
+    [ObservableProperty] private HudStyleOption? _selectedHudStyleOption;
     [ObservableProperty] private MusicAmbientStyleOption? _selectedMusicAmbientStyleOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
 
@@ -244,6 +248,7 @@ public sealed partial class MainViewModel : ObservableObject
         _previewImage = _previewPortraitBitmap;
 
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
+        RebuildLocalizedHudStyleOptions(_configService.Current.Display.Style);
         RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
         LoadFromConfig(_configService.Current);
         RefreshLocalizedDynamicStrings();
@@ -282,6 +287,28 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void RebuildLocalizedHudStyleOptions(VisualStyle selectedStyle)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableHudStyles.Clear();
+            AvailableHudStyles.Add(new HudStyleOption(
+                VisualStyle.CleanModern,
+                _localizationService.GetString("Str_HudStyleClean", "Clean & Modern")));
+            AvailableHudStyles.Add(new HudStyleOption(
+                VisualStyle.GamingCyberpunk,
+                _localizationService.GetString("Str_HudStyleCyberpunk", "Gaming / Cyberpunk")));
+
+            SelectedHudStyleOption = AvailableHudStyles.FirstOrDefault(s => s.Style == selectedStyle)
+                ?? AvailableHudStyles[0];
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
     private void RebuildLocalizedMusicAmbientStyleOptions(MusicAmbientStyle selectedStyle)
     {
         _isLoadingConfig = true;
@@ -310,6 +337,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
+        RebuildLocalizedHudStyleOptions(_configService.Current.Display.Style);
         RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
         RebuildAutoSwitchRules(_configService.Current.AutoSwitch);
         RefreshLocalizedDynamicStrings();
@@ -504,6 +532,8 @@ public sealed partial class MainViewModel : ObservableObject
                 l => l.Code.Equals(cfg.General.Language, StringComparison.OrdinalIgnoreCase)) ?? AvailableLanguages[0];
             SelectedThemeOption = AvailableThemes.FirstOrDefault(
                 t => t.Theme == cfg.General.Theme) ?? AvailableThemes[0];
+            SelectedHudStyleOption = AvailableHudStyles.FirstOrDefault(
+                s => s.Style == cfg.Display.Style) ?? AvailableHudStyles[0];
             SelectedMusicAmbientStyleOption = AvailableMusicAmbientStyles.FirstOrDefault(
                 s => s.Style == cfg.Display.MusicAmbientStyle) ?? AvailableMusicAmbientStyles[0];
             SelectedSensorIntervalOption = AvailableSensorIntervals.FirstOrDefault(
@@ -641,6 +671,14 @@ public sealed partial class MainViewModel : ObservableObject
         _themeService.ApplyTheme(value.Theme);
     }
 
+    partial void OnSelectedHudStyleOptionChanged(HudStyleOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        SelectedVisualStyle = value.Style;
+        UpdateConfig(c => c.Display.Style = value.Style);
+        _displayService.RequestImmediateRefresh();
+    }
+
     partial void OnSelectedMusicAmbientStyleOptionChanged(MusicAmbientStyleOption? value)
     {
         if (_isLoadingConfig || value is null) return;
@@ -659,8 +697,19 @@ public sealed partial class MainViewModel : ObservableObject
     {
         UpdateConfig(c => c.Display.ManualMode = value);
         RefreshAutoSwitchLiveStatus();
+        _displayService.RequestImmediateRefresh();
     }
-    partial void OnSelectedVisualStyleChanged(VisualStyle value) => UpdateConfig(c => c.Display.Style = value);
+    partial void OnSelectedVisualStyleChanged(VisualStyle value)
+    {
+        UpdateConfig(c => c.Display.Style = value);
+        if (!_isLoadingConfig)
+        {
+            var match = AvailableHudStyles.FirstOrDefault(s => s.Style == value);
+            if (match is not null && !Equals(SelectedHudStyleOption, match))
+                SelectedHudStyleOption = match;
+            _displayService.RequestImmediateRefresh();
+        }
+    }
     partial void OnAccentColorHexChanged(string value)
     {
         if (!string.IsNullOrWhiteSpace(value))
@@ -780,6 +829,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var result = await _updateService.CheckForUpdatesAsync(AppVersionRaw);
             _pendingUpdateDownloadUrl = result.DownloadUrl;
+            _pendingUpdateVersion = result.LatestVersion;
             IsUpdateAvailable = result.IsUpdateAvailable;
             UpdateStatusText = result.StatusMessage;
             UpdateReleaseNotes = result.ReleaseNotes;
@@ -806,6 +856,16 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
+            // Persist release notes before restart so the Patch Notes modal displays them immediately after launch
+            if (!string.IsNullOrWhiteSpace(_pendingUpdateVersion))
+            {
+                _configService.Update(c =>
+                {
+                    c.General.PendingPatchNotesVersion = _pendingUpdateVersion;
+                    c.General.PendingPatchNotes = UpdateReleaseNotes;
+                });
+            }
+
             var progress = new Progress<double>(pct =>
             {
                 UpdateDownloadProgress = pct;

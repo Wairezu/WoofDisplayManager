@@ -1,14 +1,43 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using WoofDisplayManager.App.ViewModels;
 
 namespace WoofDisplayManager.App.Views;
 
 public partial class FansView : UserControl
 {
+    private FansViewModel? _wiredFansVm;
+
     public FansView()
     {
         InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
+    }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_wiredFansVm is not null)
+        {
+            _wiredFansVm.RenameEditorOpened -= OnRenameEditorOpened;
+            _wiredFansVm = null;
+        }
+
+        if (DataContext is MainViewModel mainVm)
+        {
+            _wiredFansVm = mainVm.Fans;
+            _wiredFansVm.RenameEditorOpened += OnRenameEditorOpened;
+        }
+    }
+
+    private void OnRenameEditorOpened(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            FanRenameTextBox.Focus();
+            FanRenameTextBox.SelectAll();
+        }, DispatcherPriority.Input);
     }
 
     private void OnCurveModified(object? sender, EventArgs e)

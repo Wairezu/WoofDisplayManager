@@ -1,0 +1,100 @@
+<ui:FluentWindow x:Class="WoofDisplayManager.App.PatchNotesWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Width="560"
+                 Height="500"
+                 MinWidth="460"
+                 MinHeight="380"
+                 WindowStartupLocation="CenterOwner"
+                 ResizeMode="CanResize"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 Background="{DynamicResource AppSurfaceBrush}"
+                 Foreground="{DynamicResource AppTextBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     x:Name="ModalTitleBar"
+                     ShowMaximize="False"
+                     ShowMinimize="False" />
+
+        <Grid Grid.Row="1" Margin="22,12,22,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header with Lemon Yellow Version Badge -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource AppAccentBrush}"
+                            CornerRadius="6"
+                            Padding="8,3"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="VersionBadgeText"
+                                   Text="v0.6.0"
+                                   FontWeight="Bold"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AppAccentForegroundBrush}" />
+                    </Border>
+                    <TextBlock x:Name="HeaderTitleText"
+                               Text="{DynamicResource Str_PatchNotesHeader}"
+                               FontSize="19"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{DynamicResource Str_PatchNotesSubtitle}"
+                           FontSize="12"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
+                           Margin="0,6,0,0" />
+            </StackPanel>
+
+            <!-- Scrollable Release Notes Card -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <TextBox x:Name="NotesBodyTextBox"
+                             IsReadOnly="True"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             Foreground="{DynamicResource AppTextBrush}"
+                             FontSize="13"
+                             TextWrapping="Wrap"
+                             AcceptsReturn="True"
+                             Padding="0" />
+                </ScrollViewer>
+            </Border>
+
+            <!-- Footer Primary Button -->
+            <DockPanel Grid.Row="2" Margin="0,16,0,0">
+                <ui:Button DockPanel.Dock="Right"
+                           Content="{DynamicResource Str_PatchNotesClose}"
+                           Icon="{ui:SymbolIcon Checkmark24}"
+                           Appearance="Primary"
+                           Background="{DynamicResource AppAccentBrush}"
+                           MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                           Foreground="{DynamicResource AppAccentForegroundBrush}"
+                           FontWeight="SemiBold"
+                           Padding="18,8"
+                           Click="OnCloseClicked" />
+                <TextBlock Text="WoofDisplayHub"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

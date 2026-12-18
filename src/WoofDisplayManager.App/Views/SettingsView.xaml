@@ -13,7 +13,7 @@
                        Foreground="{DynamicResource AppMutedTextBrush}"
                        Margin="0,4,0,18" />
 
-            <!-- Card 1: Appearance & Language -->
+            <!-- Card 1: Language & Display Styles (Application Theme fixed to Lemon & Violet) -->
             <Border Background="{DynamicResource AppCardBrush}"
                     BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
@@ -27,6 +27,17 @@
                                Foreground="{DynamicResource AppTextBrush}"
                                Margin="0,0,0,12" />
 
+                    <TextBlock Text="{DynamicResource Str_Language}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableLanguages}"
+                              SelectedItem="{Binding SelectedLanguageOption}"
+                              DisplayMemberPath="DisplayName"
+                              Width="260"
+                              HorizontalAlignment="Left"
+                              Margin="0,0,0,14" />
+
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -35,39 +46,29 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="{DynamicResource Str_Language}"
+                            <TextBlock Text="{DynamicResource Str_VisualPreset}"
                                        FontSize="12"
                                        Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableLanguages}"
-                                      SelectedItem="{Binding SelectedLanguageOption}"
+                            <ComboBox ItemsSource="{Binding AvailableHudStyles}"
+                                      SelectedItem="{Binding SelectedHudStyleOption}"
                                       DisplayMemberPath="DisplayName" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="{DynamicResource Str_AppTheme}"
+                            <TextBlock Text="{DynamicResource Str_MusicAmbientStyle}"
                                        FontSize="12"
                                        Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableThemes}"
-                                      SelectedItem="{Binding SelectedThemeOption}"
+                            <ComboBox ItemsSource="{Binding AvailableMusicAmbientStyles}"
+                                      SelectedItem="{Binding SelectedMusicAmbientStyleOption}"
                                       DisplayMemberPath="DisplayName" />
                         </StackPanel>
                     </Grid>
-
-                    <TextBlock Text="{DynamicResource Str_MusicAmbientStyle}"
-                               FontSize="12"
-                               Foreground="{DynamicResource AppMutedTextBrush}"
-                               Margin="0,14,0,4" />
-                    <ComboBox ItemsSource="{Binding AvailableMusicAmbientStyles}"
-                              SelectedItem="{Binding SelectedMusicAmbientStyleOption}"
-                              DisplayMemberPath="DisplayName"
-                              Width="340"
-                              HorizontalAlignment="Left" />
                 </StackPanel>
             </Border>
 
-            <!-- Card 2: System, Sensors & Auto-Updater -->
+            <!-- Card 2: System & Sensors -->
             <Border Background="{DynamicResource AppCardBrush}"
                     BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
@@ -101,10 +102,84 @@
                               SelectedItem="{Binding SelectedSensorIntervalOption}"
                               DisplayMemberPath="DisplayName"
                               Width="220"
-                              HorizontalAlignment="Left"
-                              Margin="0,0,0,14" />
+                              HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
 
-                    <Separator Margin="0,0,0,12" />
+            <!-- Card 3: Display Hardware & Diagnostics -->
+            <Border Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Str_CardDisplayDiag}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Margin="0,0,0,12" />
+
+                    <TextBlock Text="{DynamicResource Str_DefaultRotation}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableRotations}"
+                              SelectedItem="{Binding SelectedRotation}"
+                              Width="220"
+                              HorizontalAlignment="Left"
+                              Margin="0,0,0,12" />
+
+                    <CheckBox Content="{DynamicResource Str_InvertRgb565}"
+                              IsChecked="{Binding InvertRgb565ByteOrder}"
+                              Margin="0,0,0,8" />
+                    <CheckBox Content="{DynamicResource Str_SwapWireAxes}"
+                              IsChecked="{Binding SwapWireAxes}"
+                              Margin="0,0,0,8" />
+                    <CheckBox Content="{DynamicResource Str_ClearOnExit}"
+                              IsChecked="{Binding ClearDisplayOnExit}"
+                              Margin="0,0,0,8" />
+                    <CheckBox Content="{DynamicResource Str_ClearOnSleep}"
+                              IsChecked="{Binding ClearDisplayOnSleep}"
+                              Margin="0,0,0,12" />
+
+                    <TextBlock Text="{Binding HardwareProtocolBarText}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppAccentBrush}"
+                               Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding DiagnosticsSummary}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,12" />
+
+                    <TextBlock Text="{DynamicResource Str_ConfigPath}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <DockPanel>
+                        <ui:Button DockPanel.Dock="Right"
+                                   Content="{DynamicResource Str_OpenConfigFolder}"
+                                   Icon="{ui:SymbolIcon FolderOpen24}"
+                                   Command="{Binding OpenConfigFolderCommand}"
+                                   Margin="8,0,0,0" />
+                        <TextBox Text="{Binding ConfigFilePath, Mode=OneWay}"
+                                 IsReadOnly="True" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Card 4 (Bottom): Updates, About WoofDisplayHub & Clean Exit -->
+            <Border Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Str_CardUpdates}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Margin="0,0,0,12" />
 
                     <DockPanel Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -175,104 +250,37 @@
                             </Style>
                         </TextBox.Style>
                     </TextBox>
-                </StackPanel>
-            </Border>
 
-            <!-- Card 3: Display Hardware & Diagnostics -->
-            <Border Background="{DynamicResource AppCardBrush}"
-                    BorderBrush="{DynamicResource AppBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="18"
-                    Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource Str_CardDisplayDiag}"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource AppTextBrush}"
-                               Margin="0,0,0,12" />
+                    <Separator Margin="0,14,0,14" />
 
-                    <TextBlock Text="{DynamicResource Str_DefaultRotation}"
-                               FontSize="12"
-                               Foreground="{DynamicResource AppMutedTextBrush}"
-                               Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding AvailableRotations}"
-                              SelectedItem="{Binding SelectedRotation}"
-                              Width="220"
-                              HorizontalAlignment="Left"
-                              Margin="0,0,0,12" />
-
-                    <CheckBox Content="{DynamicResource Str_InvertRgb565}"
-                              IsChecked="{Binding InvertRgb565ByteOrder}"
-                              Margin="0,0,0,8" />
-                    <CheckBox Content="{DynamicResource Str_SwapWireAxes}"
-                              IsChecked="{Binding SwapWireAxes}"
-                              Margin="0,0,0,8" />
-                    <CheckBox Content="{DynamicResource Str_ClearOnExit}"
-                              IsChecked="{Binding ClearDisplayOnExit}"
-                              Margin="0,0,0,8" />
-                    <CheckBox Content="{DynamicResource Str_ClearOnSleep}"
-                              IsChecked="{Binding ClearDisplayOnSleep}"
-                              Margin="0,0,0,12" />
-
-                    <TextBlock Text="{Binding HardwareProtocolBarText}"
-                               FontSize="12"
-                               Foreground="{DynamicResource AppAccentBrush}"
-                               Margin="0,0,0,4" />
-                    <TextBlock Text="{Binding DiagnosticsSummary}"
-                               FontSize="11.5"
-                               Foreground="{DynamicResource AppMutedTextBrush}"
-                               Margin="0,0,0,12" />
-
-                    <TextBlock Text="{DynamicResource Str_ConfigPath}"
-                               FontSize="12"
-                               Foreground="{DynamicResource AppMutedTextBrush}"
-                               Margin="0,0,0,4" />
                     <DockPanel>
                         <ui:Button DockPanel.Dock="Right"
-                                   Content="{DynamicResource Str_OpenConfigFolder}"
-                                   Icon="{ui:SymbolIcon FolderOpen24}"
-                                   Command="{Binding OpenConfigFolderCommand}"
-                                   Margin="8,0,0,0" />
-                        <TextBox Text="{Binding ConfigFilePath, Mode=OneWay}"
-                                 IsReadOnly="True" />
+                                   Content="{DynamicResource Str_ExitCompletely}"
+                                   Icon="{ui:SymbolIcon Power24}"
+                                   Appearance="Danger"
+                                   Command="{Binding ExitAppCommand}"
+                                   VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Image Source="{Binding AppLogoImage}"
+                                   Width="44"
+                                   Height="44"
+                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                   Margin="0,0,14,0" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding AppVersionDisplay}"
+                                           FontSize="15.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextBrush}" />
+                                <TextBlock Text="{DynamicResource Str_AboutSubtitle}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           TextWrapping="Wrap"
+                                           MaxWidth="520"
+                                           Margin="0,3,0,0" />
+                            </StackPanel>
+                        </StackPanel>
                     </DockPanel>
                 </StackPanel>
-            </Border>
-
-            <!-- Card 4: About WoofDisplayHub & Clean Exit -->
-            <Border Background="{DynamicResource AppCardBrush}"
-                    BorderBrush="{DynamicResource AppBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="18">
-                <DockPanel>
-                    <ui:Button DockPanel.Dock="Right"
-                               Content="{DynamicResource Str_ExitCompletely}"
-                               Icon="{ui:SymbolIcon Power24}"
-                               Appearance="Danger"
-                               Command="{Binding ExitAppCommand}"
-                               VerticalAlignment="Center" />
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="{Binding AppLogoImage}"
-                               Width="44"
-                               Height="44"
-                               RenderOptions.BitmapScalingMode="HighQuality"
-                               Margin="0,0,14,0" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding AppVersionDisplay}"
-                                       FontSize="15.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource AppTextBrush}" />
-                            <TextBlock Text="{DynamicResource Str_AboutSubtitle}"
-                                       FontSize="11.5"
-                                       Foreground="{DynamicResource AppMutedTextBrush}"
-                                       TextWrapping="Wrap"
-                                       MaxWidth="520"
-                                       Margin="0,3,0,0" />
-                        </StackPanel>
-                    </StackPanel>
-                </DockPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>
