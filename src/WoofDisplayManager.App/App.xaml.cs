@@ -228,15 +228,15 @@ public partial class App : Application
         autoItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("Auto");
         contextMenu.Items.Add(autoItem);
 
-        var gamingItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeGaming", "Modalità: Gaming & Risorse") };
+        var gamingItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeGaming", "Modalità: Gaming Stats") };
         gamingItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("GamingResources");
         contextMenu.Items.Add(gamingItem);
 
-        var musicItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeMusic", "Modalità: Musica (Now Playing)") };
+        var musicItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeMusic", "Modalità: Music") };
         musicItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("MusicNowPlaying");
         contextMenu.Items.Add(musicItem);
 
-        var ambientItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAmbient", "Modalità: Ambient & Meteo") };
+        var ambientItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAmbient", "Modalità: Ambient Weather") };
         ambientItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("AmbientWeather");
         contextMenu.Items.Add(ambientItem);
 

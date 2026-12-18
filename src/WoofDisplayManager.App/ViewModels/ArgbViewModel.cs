@@ -35,6 +35,9 @@ public sealed partial class ArgbViewModel : ObservableObject
     [ObservableProperty] private bool _globalSync = true;
     [ObservableProperty] private ArgbEffectMode _globalEffect = ArgbEffectMode.Static;
     [ObservableProperty] private string _staticColorHex = "#F4F738";
+    [ObservableProperty] private string _customPreset1Hex = "#F4F738";
+    [ObservableProperty] private string _customPreset2Hex = "#9D4EDD";
+    [ObservableProperty] private string _customPreset3Hex = "#00F0FF";
     [ObservableProperty] private int _colorRed = 244;
     [ObservableProperty] private int _colorGreen = 247;
     [ObservableProperty] private int _colorBlue = 56;
@@ -94,6 +97,10 @@ public sealed partial class ArgbViewModel : ObservableObject
             GlobalSync = cfg.GlobalSync;
             GlobalEffect = cfg.GlobalEffect;
             StaticColorHex = cfg.StaticColorHex;
+            var customPresets = cfg.EnsureCustomColorPresets();
+            CustomPreset1Hex = customPresets[0];
+            CustomPreset2Hex = customPresets[1];
+            CustomPreset3Hex = customPresets[2];
             SyncSlidersFromHex(cfg.StaticColorHex);
             BrightnessPercent = cfg.BrightnessPercent;
             EffectSpeed = cfg.EffectSpeed;
@@ -255,6 +262,46 @@ public sealed partial class ArgbViewModel : ObservableObject
             StaticColorHex = hex;
         else
             SelectedDeviceColorHex = hex;
+    }
+
+    [RelayCommand]
+    private void ApplyCustomPreset(string? slotParameter)
+    {
+        string hex = slotParameter switch
+        {
+            "1" => CustomPreset1Hex,
+            "2" => CustomPreset2Hex,
+            "3" => CustomPreset3Hex,
+            _ => string.Empty
+        };
+
+        if (!string.IsNullOrWhiteSpace(hex))
+            SetPresetColor(hex);
+    }
+
+    [RelayCommand]
+    private void SaveCustomPreset(string? slotParameter)
+    {
+        if (!int.TryParse(slotParameter, out int slot) || slot < 1 || slot > 3)
+            return;
+
+        string currentHex = new Rgb24(
+            (byte)Math.Clamp(ColorRed, 0, 255),
+            (byte)Math.Clamp(ColorGreen, 0, 255),
+            (byte)Math.Clamp(ColorBlue, 0, 255)).ToHex();
+
+        switch (slot)
+        {
+            case 1: CustomPreset1Hex = currentHex; break;
+            case 2: CustomPreset2Hex = currentHex; break;
+            case 3: CustomPreset3Hex = currentHex; break;
+        }
+
+        _configService.Update(c =>
+        {
+            var presets = c.Argb.EnsureCustomColorPresets();
+            presets[slot - 1] = currentHex;
+        });
     }
 
     [RelayCommand]

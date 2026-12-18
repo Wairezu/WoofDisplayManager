@@ -180,6 +180,60 @@ public sealed class BrandingThemeLocalizationTests
         Assert.Contains("WoofDisplayHub", xml);
     }
 
+    [Fact]
+    public void ConfigService_PersistsAndNormalizesThreeArgbCustomColorPresets()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"wdh_argb_presets_{Guid.NewGuid():N}");
+        string cfgFile = Path.Combine(tempRoot, "config.json");
+
+        try
+        {
+            var svc = new ConfigService(cfgFile);
+            var defaults = svc.Current.Argb.EnsureCustomColorPresets();
+            Assert.Equal(["#F4F738", "#9D4EDD", "#00F0FF"], defaults);
+
+            svc.Update(c =>
+            {
+                var p = c.Argb.EnsureCustomColorPresets();
+                p[0] = "#FF1122";
+                p[1] = "#33CC44";
+                p[2] = "#5566FF";
+            });
+
+            var reloaded = new ConfigService(cfgFile);
+            Assert.Equal(["#FF1122", "#33CC44", "#5566FF"], reloaded.Current.Argb.EnsureCustomColorPresets());
+
+            // Verify short/corrupt arrays safely pad back to 3 entries
+            var partial = new ArgbConfig { CustomColorPresets = ["#ABCDEF"] };
+            Assert.Equal(["#ABCDEF", "#9D4EDD", "#00F0FF"], partial.EnsureCustomColorPresets());
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void LocalizationDictionaries_UseRenamedDisplayModesAndIncludeDisplayTooltips()
+    {
+        string repoRoot = LocateRepoRoot();
+        var itMap = ParseResourceStrings(Path.Combine(repoRoot, "src", "WoofDisplayManager.App", "Resources", "Strings.it.xaml"));
+        var enMap = ParseResourceStrings(Path.Combine(repoRoot, "src", "WoofDisplayManager.App", "Resources", "Strings.en.xaml"));
+
+        foreach (var map in new[] { itMap, enMap })
+        {
+            Assert.Contains("Gaming Stats", map["Str_TrayModeGaming"]);
+            Assert.Contains("Music", map["Str_TrayModeMusic"]);
+            Assert.Contains("Ambient Weather", map["Str_TrayModeAmbient"]);
+
+            Assert.False(string.IsNullOrWhiteSpace(map["Str_TipShowRamGb"]));
+            Assert.False(string.IsNullOrWhiteSpace(map["Str_TipRtssFallback"]));
+            Assert.False(string.IsNullOrWhiteSpace(map["Str_TipInvertRgb565"]));
+            Assert.False(string.IsNullOrWhiteSpace(map["Str_TipMockMode"]));
+        }
+    }
+
     private static Dictionary<string, string> ParseResourceStrings(string xamlPath)
     {
         XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";

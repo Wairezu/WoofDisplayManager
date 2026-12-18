@@ -17,9 +17,9 @@
     <sys:String x:Key="Str_TrayTooltip">WoofDisplayHub — Thermalright 360 LCD</sys:String>
     <sys:String x:Key="Str_TrayOpen">Open WoofDisplayHub</sys:String>
     <sys:String x:Key="Str_TrayModeAuto">Mode: Auto-Switch</sys:String>
-    <sys:String x:Key="Str_TrayModeGaming">Mode: Gaming &amp; Resources</sys:String>
-    <sys:String x:Key="Str_TrayModeMusic">Mode: Music (Now Playing)</sys:String>
-    <sys:String x:Key="Str_TrayModeAmbient">Mode: Ambient &amp; Weather</sys:String>
+    <sys:String x:Key="Str_TrayModeGaming">Mode: Gaming Stats</sys:String>
+    <sys:String x:Key="Str_TrayModeMusic">Mode: Music</sys:String>
+    <sys:String x:Key="Str_TrayModeAmbient">Mode: Ambient Weather</sys:String>
     <sys:String x:Key="Str_TraySettings">Settings</sys:String>
     <sys:String x:Key="Str_TrayExit">Exit</sys:String>
 
@@ -30,13 +30,13 @@
     <sys:String x:Key="Str_SendTestPattern">Send Test Pattern</sys:String>
     <sys:String x:Key="Str_StopTestPattern">Stop Test Pattern</sys:String>
     <sys:String x:Key="Str_BgAndWeather">Backgrounds (Image / GIF / Video) &amp; Weather</sys:String>
-    <sys:String x:Key="Str_GamingBg">Gaming Mode Background</sys:String>
-    <sys:String x:Key="Str_AmbientBg">Ambient Mode Background</sys:String>
+    <sys:String x:Key="Str_GamingBg">Gaming Stats Background</sys:String>
+    <sys:String x:Key="Str_AmbientBg">Ambient Weather Background</sys:String>
     <sys:String x:Key="Str_DropZoneHint">Drop image, GIF or mini-video here (.png, .jpg, .gif, .mp4, .webm, .mov)</sys:String>
     <sys:String x:Key="Str_DropZoneHover">Drop image, GIF or video here</sys:String>
     <sys:String x:Key="Str_DropTargetLabel">Apply to:</sys:String>
-    <sys:String x:Key="Str_DropTargetGaming">Gaming</sys:String>
-    <sys:String x:Key="Str_DropTargetAmbient">Ambient</sys:String>
+    <sys:String x:Key="Str_DropTargetGaming">Gaming Stats</sys:String>
+    <sys:String x:Key="Str_DropTargetAmbient">Ambient Weather</sys:String>
     <sys:String x:Key="Str_BgUnsupportedFormat">Unsupported format ({0}). Use .png, .jpg, .bmp, .webp, .gif, .mp4, .webm or .mov.</sys:String>
     <sys:String x:Key="Str_BgFfmpegMissing">Mini-video selected, but FFmpeg was not found on this PC. Install FFmpeg (e.g. winget install Gyan.FFmpeg) or use an animated GIF.</sys:String>
     <sys:String x:Key="Str_BgAppliedOk">{0} background updated: {1}</sys:String>
@@ -47,10 +47,10 @@
     <sys:String x:Key="Str_Search">Search</sys:String>
     <sys:String x:Key="Str_ControlAndStyle">Control, Auto-Switch &amp; Style</sys:String>
     <sys:String x:Key="Str_AutoSwitch">Smart Auto-Switch (3 Priorities)</sys:String>
-    <sys:String x:Key="Str_AutoSwitchPrio1">Priority 1: Active game → Gaming &amp; Resources</sys:String>
-    <sys:String x:Key="Str_AutoSwitchPrio2">Priority 2: Playing music (SMTC) → Now Playing</sys:String>
-    <sys:String x:Key="Str_AutoSwitchRuleGaming">Running game → Gaming &amp; Resources</sys:String>
-    <sys:String x:Key="Str_AutoSwitchRuleMusic">Playing music (SMTC) → Now Playing</sys:String>
+    <sys:String x:Key="Str_AutoSwitchPrio1">Priority 1: Active game → Gaming Stats</sys:String>
+    <sys:String x:Key="Str_AutoSwitchPrio2">Priority 2: Playing music (SMTC) → Music</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleGaming">Running game → Gaming Stats</sys:String>
+    <sys:String x:Key="Str_AutoSwitchRuleMusic">Playing music (SMTC) → Music</sys:String>
     <sys:String x:Key="Str_AutoSwitchRuleIdle">Idle / Fallback →</sys:String>
     <sys:String x:Key="Str_AutoSwitchDebounce">Game exit / Alt+Tab debounce</sys:String>
     <sys:String x:Key="Str_AutoSwitchLiveGame">Active: Priority {0} — Game ({1})</sys:String>
@@ -59,7 +59,7 @@
     <sys:String x:Key="Str_AutoSwitchLiveManual">Manual mode — {0}</sys:String>
     <sys:String x:Key="Str_FallbackMode">Fallback mode (when idle)</sys:String>
     <sys:String x:Key="Str_ManualMode">Manual mode (used when Auto-Switch is off)</sys:String>
-    <sys:String x:Key="Str_VisualPreset">System HUD Style (Mode 1)</sys:String>
+    <sys:String x:Key="Str_VisualPreset">Gaming Stats Style (Mode 1)</sys:String>
     <sys:String x:Key="Str_HudStyleClean">Clean &amp; Modern</sys:String>
     <sys:String x:Key="Str_HudStyleCyberpunk">Gaming / Cyberpunk</sys:String>
     <sys:String x:Key="Str_LcdBrightness">LCD Brightness</sys:String>
@@ -69,6 +69,10 @@
     <sys:String x:Key="Str_RtssFallback">Read FPS fallback from RTSS Shared Memory (MSI Afterburner)</sys:String>
     <sys:String x:Key="Str_InvertRgb565">Invert RGB565 Byte Order (FBL 0x32 / 0x33 fallback)</sys:String>
     <sys:String x:Key="Str_MockMode">Mock / Display Simulator mode (without USB hardware)</sys:String>
+    <sys:String x:Key="Str_TipShowRamGb">Displays used RAM in GB as the large primary metric in the LCD RAM card instead of percentage.</sys:String>
+    <sys:String x:Key="Str_TipRtssFallback">If native ETW FPS tracking does not detect a game, automatically reads live FPS from RivaTuner / MSI Afterburner shared memory (when running).</sys:String>
+    <sys:String x:Key="Str_TipInvertRgb565">Enable only if colors on the physical cooler display appear inverted or swapped (red/blue channels reversed).</sys:String>
+    <sys:String x:Key="Str_TipMockMode">Simulates the LCD only inside the app live preview without sending USB packets—useful for testing layouts without hardware connected.</sys:String>
 
     <!-- Fans Page -->
     <sys:String x:Key="Str_FansTitle">PWM Fan Curves — ASUS TUF GAMING X670E-PLUS</sys:String>
@@ -106,6 +110,11 @@
     <sys:String x:Key="Str_GlobalSync">Global Sync (all ARGB devices synchronized)</sys:String>
     <sys:String x:Key="Str_GlobalLedMode">Global LED Mode</sys:String>
     <sys:String x:Key="Str_StaticColor">Static / Breathing Color</sys:String>
+    <sys:String x:Key="Str_ArgbMyCustomPresets">My Presets (Custom)</sys:String>
+    <sys:String x:Key="Str_ArgbCustom1">Custom 1</sys:String>
+    <sys:String x:Key="Str_ArgbCustom2">Custom 2</sys:String>
+    <sys:String x:Key="Str_ArgbCustom3">Custom 3</sys:String>
+    <sys:String x:Key="Str_ArgbSaveCustomTip">Save the current R/G/B color to this slot</sys:String>
     <sys:String x:Key="Str_LedBrightness">LED Brightness</sys:String>
     <sys:String x:Key="Str_EffectSpeed">Effect speed (Breathing / Rainbow)</sys:String>
     <sys:String x:Key="Str_TempReactiveTitle">Temperature Reactive (Blue → Green → Orange → Red)</sys:String>
@@ -123,6 +132,7 @@
     <sys:String x:Key="Str_ArgbConflictsWarn">Competing RGB software detected (may lock LEDs):</sys:String>
     <sys:String x:Key="Str_ArgbRefreshDiag">Re-check diagnostics</sys:String>
     <sys:String x:Key="Str_ArgbTestLeds">Test LED (R/G/B)</sys:String>
+    <sys:String x:Key="Str_ArgbTestShort">Test</sys:String>
     <sys:String x:Key="Str_ArgbAutoLaunch">Auto-launch OpenRGB in background (--startminimized --server)</sys:String>
     <sys:String x:Key="Str_ArgbExePath">OpenRGB.exe path</sys:String>
     <sys:String x:Key="Str_ArgbLaunchNow">Launch OpenRGB</sys:String>
@@ -134,7 +144,7 @@
     <sys:String x:Key="Str_CardAppearance">Language &amp; Display Styles</sys:String>
     <sys:String x:Key="Str_Language">Interface language</sys:String>
     <sys:String x:Key="Str_AppTheme">Application theme</sys:String>
-    <sys:String x:Key="Str_MusicAmbientStyle">Music &amp; Ambient Style (Modes 2 &amp; 3)</sys:String>
+    <sys:String x:Key="Str_MusicAmbientStyle">Music &amp; Ambient Weather Style</sys:String>
     <sys:String x:Key="Str_StyleCyberTerminal">Cyber Terminal (Lemon &amp; Violet)</sys:String>
     <sys:String x:Key="Str_StyleOutrunSunset">Outrun Sunset (80s Synthwave)</sys:String>
     <sys:String x:Key="Str_StyleVaporNeon">Vapor Neon (Vinyl &amp; Neon)</sys:String>

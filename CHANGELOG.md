@@ -8,6 +8,22 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.6.1] — 2026-12-18 *(Patch — Barra Titolo Sottile, 3 Preset Custom ARGB & Griglia Dispositivi, Rinomina Modalità Display, Fix RAM in GB & Tooltip Informativi)*
+### Miglioramenti Grafici & Correzioni
+- **Barra del titolo superiore sottile e integrata (`MainWindow` & `PatchNotesWindow`)**:
+  - Ridotta l'altezza della `TitleBar` allo standard Windows (**`34px`**) con sfondo viola scuro uniforme **`#120E1B`**, sottile linea separatrice **`#2A2042`** e perfetto allineamento di titolo e pulsanti finestra (`—` / `□` / `×`).
+- **Tab `LED ARGB` — 3 Preset Custom RGB, Griglia Compatta Dispositivi & Fix Spaziature (`ArgbView` & `ArgbViewModel`)**:
+  - Aggiunti **3 slot colore personalizzabili** (**`Custom 1`**, **`Custom 2`**, **`Custom 3`**) nella sezione *I miei preset (Custom)*: 1 clic applica il colore salvato a slider e LED, mentre il pulsante 💾 salva il colore `R / G / B` corrente nello slot e lo persiste in `config.json`.
+  - Trasformata la lista dei **Dispositivi ARGB Rilevati** in una **griglia compatta a 2 colonne** di card quadrate (icona tipo dispositivo, nome troncato con tooltip completo, badge `N LED • Direct`, pulsante compatto `Test`), con **bordo di selezione Giallo Lemon (`#F4F738` 2px)** pulito al posto dello sfondo giallo pieno.
+  - Corretta la spaziatura sulle etichette degli slider (*`Luminosità LED: 100%`*, *`Velocità effetto (Breathing / Rainbow): 74%`*, e slider nella tab Display/Ventole) e attivato `TextWrapping="Wrap"` sulla checkbox di auto-avvio OpenRGB.
+- **Rinomina uniforme delle 3 Modalità Display in tutta l'app**:
+  - Rinominate ovunque (tab Display, selettori modalità, Auto-Switch, anteprima live, System Tray e traduzioni ITA/ENG) in **`Gaming Stats`**, **`Music`** e **`Ambient Weather`**, mantenendo la piena retrocompatibilità con i `config.json` esistenti.
+- **Fix Checkbox `Mostra RAM in GB (invece di %)` + Icone Informative `ⓘ` (`LcdFrameRenderer` & `DisplayView`)**:
+  - La spunta **`Mostra RAM in GB (invece di %)`** ora aggiorna subito il riquadro RAM sullo schermo LCD: se attiva mostra i **GB utilizzati** come valore principale grande (es. `19.8 GB`) e la `%` + totale in alto a destra; se disattiva mostra la **`%`** in grande e `usati/totali GB` in alto a destra.
+  - Aggiunta una discreta **icona cerchiata `ⓘ`** (con evidenziazione Giallo Lemon al passaggio del mouse e tooltip ITA/ENG rapido) accanto a tutte e 4 le opzioni avanzate nella tab Display (*Mostra RAM in GB*, *Fallback FPS RTSS*, *Inverti Byte Order RGB565*, *Modalità Mock / Simulatore*).
+
+---
+
 ## [0.6.0] — 2026-12-18 *(Modifica principale — OpenRGB Post-Boot Re-Sync, System HUD y=128 & Clean Fix, Synthwave Meteo-Reattivo, Ventole Auto Smart, Footer 3 Icone & Modale Patch Notes)*
 ### Nuove Funzionalità & Correzioni Critiche
 - **Fix OpenRGB dopo riavvio PC (`OpenRgbService` & `OpenRgbSdkClient`)**:

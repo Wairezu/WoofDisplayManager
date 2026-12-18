@@ -19,6 +19,7 @@ namespace WoofDisplayManager.App.ViewModels;
 
 public sealed record LanguageOption(string Code, string DisplayName);
 public sealed record ThemeOption(AppTheme Theme, string DisplayName);
+public sealed record DisplayModeOption(DisplayMode Mode, string DisplayName);
 public sealed record HudStyleOption(VisualStyle Style, string DisplayName);
 public sealed record MusicAmbientStyleOption(MusicAmbientStyle Style, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
@@ -100,13 +101,20 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.6.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.6.1";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
     [
         new("it", "Italiano"),
         new("en", "English")
+    ];
+
+    public ObservableCollection<DisplayModeOption> AvailableDisplayModes { get; } =
+    [
+        new(DisplayMode.GamingResources, "Gaming Stats"),
+        new(DisplayMode.MusicNowPlaying, "Music"),
+        new(DisplayMode.AmbientWeather, "Ambient Weather")
     ];
 
     public ObservableCollection<ThemeOption> AvailableThemes { get; } = new();
@@ -124,6 +132,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
+    [ObservableProperty] private DisplayModeOption? _selectedManualModeOption;
+    [ObservableProperty] private DisplayModeOption? _selectedFallbackModeOption;
     [ObservableProperty] private HudStyleOption? _selectedHudStyleOption;
     [ObservableProperty] private MusicAmbientStyleOption? _selectedMusicAmbientStyleOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
@@ -136,6 +146,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isMockMode;
     [ObservableProperty] private DisplayMode _selectedManualMode;
     [ObservableProperty] private DisplayMode _activeDisplayMode;
+    public string ActiveDisplayModeName => FormatDisplayModeName(ActiveDisplayMode);
     [ObservableProperty] private VisualStyle _selectedVisualStyle;
     [ObservableProperty] private string _accentColorHex = "#F4F738";
     [ObservableProperty] private int _brightnessPercent = 100;
@@ -375,16 +386,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     private string GetLocalizedRuleTitle(AutoSwitchRuleKind rule, DisplayMode fallbackMode) => rule switch
     {
-        AutoSwitchRuleKind.Gaming => _localizationService.GetString("Str_AutoSwitchRuleGaming", "Gioco in esecuzione → Gaming & Risorse"),
-        AutoSwitchRuleKind.Music => _localizationService.GetString("Str_AutoSwitchRuleMusic", "Musica in riproduzione (SMTC) → Now Playing"),
+        AutoSwitchRuleKind.Gaming => _localizationService.GetString("Str_AutoSwitchRuleGaming", "Gioco in esecuzione → Gaming Stats"),
+        AutoSwitchRuleKind.Music => _localizationService.GetString("Str_AutoSwitchRuleMusic", "Musica in riproduzione (SMTC) → Music"),
         _ => $"{_localizationService.GetString("Str_AutoSwitchRuleIdle", "Idle / Fallback →")} {FormatDisplayModeName(fallbackMode)}"
     };
 
     private static string FormatDisplayModeName(DisplayMode mode) => mode switch
     {
-        DisplayMode.GamingResources => "Gaming & Risorse",
-        DisplayMode.MusicNowPlaying => "Music Now Playing",
-        DisplayMode.AmbientWeather => "Ambient & Meteo",
+        DisplayMode.GamingResources => "Gaming Stats",
+        DisplayMode.MusicNowPlaying => "Music",
+        DisplayMode.AmbientWeather => "Ambient Weather",
         _ => mode.ToString()
     };
 
@@ -532,6 +543,10 @@ public sealed partial class MainViewModel : ObservableObject
                 l => l.Code.Equals(cfg.General.Language, StringComparison.OrdinalIgnoreCase)) ?? AvailableLanguages[0];
             SelectedThemeOption = AvailableThemes.FirstOrDefault(
                 t => t.Theme == cfg.General.Theme) ?? AvailableThemes[0];
+            SelectedManualModeOption = AvailableDisplayModes.FirstOrDefault(
+                m => m.Mode == cfg.Display.ManualMode) ?? AvailableDisplayModes[0];
+            SelectedFallbackModeOption = AvailableDisplayModes.FirstOrDefault(
+                m => m.Mode == cfg.AutoSwitch.FallbackMode) ?? AvailableDisplayModes[2];
             SelectedHudStyleOption = AvailableHudStyles.FirstOrDefault(
                 s => s.Style == cfg.Display.Style) ?? AvailableHudStyles[0];
             SelectedMusicAmbientStyleOption = AvailableMusicAmbientStyles.FirstOrDefault(
@@ -657,6 +672,8 @@ public sealed partial class MainViewModel : ObservableObject
         _configService.Update(mutator);
     }
 
+    partial void OnActiveDisplayModeChanged(DisplayMode value) => OnPropertyChanged(nameof(ActiveDisplayModeName));
+
     partial void OnSelectedLanguageOptionChanged(LanguageOption? value)
     {
         if (_isLoadingConfig || value is null) return;
@@ -669,6 +686,20 @@ public sealed partial class MainViewModel : ObservableObject
         if (_isLoadingConfig || value is null) return;
         UpdateConfig(c => c.General.Theme = value.Theme);
         _themeService.ApplyTheme(value.Theme);
+    }
+
+    partial void OnSelectedManualModeOptionChanged(DisplayModeOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        if (SelectedManualMode != value.Mode)
+            SelectedManualMode = value.Mode;
+    }
+
+    partial void OnSelectedFallbackModeOptionChanged(DisplayModeOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        if (AutoSwitchFallbackMode != value.Mode)
+            AutoSwitchFallbackMode = value.Mode;
     }
 
     partial void OnSelectedHudStyleOptionChanged(HudStyleOption? value)
@@ -696,8 +727,14 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedManualModeChanged(DisplayMode value)
     {
         UpdateConfig(c => c.Display.ManualMode = value);
-        RefreshAutoSwitchLiveStatus();
-        _displayService.RequestImmediateRefresh();
+        if (!_isLoadingConfig)
+        {
+            var match = AvailableDisplayModes.FirstOrDefault(m => m.Mode == value);
+            if (match is not null && !Equals(SelectedManualModeOption, match))
+                SelectedManualModeOption = match;
+            RefreshAutoSwitchLiveStatus();
+            _displayService.RequestImmediateRefresh();
+        }
     }
     partial void OnSelectedVisualStyleChanged(VisualStyle value)
     {
@@ -725,14 +762,20 @@ public sealed partial class MainViewModel : ObservableObject
     {
         UpdateConfig(c => c.Display.SwapWireAxes = value);
         RefreshHardwareProtocolBar();
+        _displayService.RequestImmediateRefresh();
     }
     partial void OnInvertRgb565ByteOrderChanged(bool value)
     {
         UpdateConfig(c => c.Display.InvertRgb565ByteOrder = value);
         RefreshHardwareProtocolBar();
+        _displayService.RequestImmediateRefresh();
     }
     partial void OnGifFpsChanged(int value) => UpdateConfig(c => c.Display.GifFps = value);
-    partial void OnShowRamInGbChanged(bool value) => UpdateConfig(c => c.Display.ShowRamInGb = value);
+    partial void OnShowRamInGbChanged(bool value)
+    {
+        UpdateConfig(c => c.Display.ShowRamInGb = value);
+        _displayService.RequestImmediateRefresh();
+    }
     partial void OnEnableRtssFpsFallbackChanged(bool value) => UpdateConfig(c => c.Display.EnableRtssFpsFallback = value);
     partial void OnBackgroundOverlayOpacityChanged(int value) => UpdateConfig(c => c.Display.BackgroundOverlayOpacity = value);
 
@@ -750,6 +793,9 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateConfig(c => c.AutoSwitch.FallbackMode = value);
         if (!_isLoadingConfig)
         {
+            var match = AvailableDisplayModes.FirstOrDefault(m => m.Mode == value);
+            if (match is not null && !Equals(SelectedFallbackModeOption, match))
+                SelectedFallbackModeOption = match;
             var idleRule = AutoSwitchRules.FirstOrDefault(r => r.Rule == AutoSwitchRuleKind.Idle);
             if (idleRule is not null)
                 idleRule.Title = GetLocalizedRuleTitle(AutoSwitchRuleKind.Idle, value);

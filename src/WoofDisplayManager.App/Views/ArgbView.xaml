@@ -153,6 +153,153 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <!-- 3 Custom User Presets (persisted in config.json) -->
+                        <TextBlock Text="{DynamicResource Str_ArgbMyCustomPresets}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                   Margin="0,2,0,6" />
+                        <UniformGrid Columns="3" Margin="0,0,0,10">
+                            <!-- Custom 1 -->
+                            <Border Background="{DynamicResource AppInnerCardBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="5,4"
+                                    Margin="0,0,6,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="2"
+                                            HorizontalContentAlignment="Left"
+                                            Cursor="Hand"
+                                            Command="{Binding ApplyCustomPresetCommand}"
+                                            CommandParameter="1"
+                                            ToolTip="{Binding CustomPreset1Hex}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="18" Height="18" CornerRadius="4"
+                                                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                                                    Margin="0,0,6,0">
+                                                <Border.Background>
+                                                    <SolidColorBrush Color="{Binding CustomPreset1Hex}" />
+                                                </Border.Background>
+                                            </Border>
+                                            <TextBlock Text="{DynamicResource Str_ArgbCustom1}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AppTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ui:Button Grid.Column="1"
+                                               Icon="{ui:SymbolIcon Save20}"
+                                               Padding="5,4"
+                                               Command="{Binding SaveCustomPresetCommand}"
+                                               CommandParameter="1"
+                                               ToolTip="{DynamicResource Str_ArgbSaveCustomTip}"
+                                               ToolTipService.InitialShowDelay="200" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Custom 2 -->
+                            <Border Background="{DynamicResource AppInnerCardBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="5,4"
+                                    Margin="3,0,3,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="2"
+                                            HorizontalContentAlignment="Left"
+                                            Cursor="Hand"
+                                            Command="{Binding ApplyCustomPresetCommand}"
+                                            CommandParameter="2"
+                                            ToolTip="{Binding CustomPreset2Hex}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="18" Height="18" CornerRadius="4"
+                                                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                                                    Margin="0,0,6,0">
+                                                <Border.Background>
+                                                    <SolidColorBrush Color="{Binding CustomPreset2Hex}" />
+                                                </Border.Background>
+                                            </Border>
+                                            <TextBlock Text="{DynamicResource Str_ArgbCustom2}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AppTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ui:Button Grid.Column="1"
+                                               Icon="{ui:SymbolIcon Save20}"
+                                               Padding="5,4"
+                                               Command="{Binding SaveCustomPresetCommand}"
+                                               CommandParameter="2"
+                                               ToolTip="{DynamicResource Str_ArgbSaveCustomTip}"
+                                               ToolTipService.InitialShowDelay="200" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Custom 3 -->
+                            <Border Background="{DynamicResource AppInnerCardBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="5,4"
+                                    Margin="6,0,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="2"
+                                            HorizontalContentAlignment="Left"
+                                            Cursor="Hand"
+                                            Command="{Binding ApplyCustomPresetCommand}"
+                                            CommandParameter="3"
+                                            ToolTip="{Binding CustomPreset3Hex}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="18" Height="18" CornerRadius="4"
+                                                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1"
+                                                    Margin="0,0,6,0">
+                                                <Border.Background>
+                                                    <SolidColorBrush Color="{Binding CustomPreset3Hex}" />
+                                                </Border.Background>
+                                            </Border>
+                                            <TextBlock Text="{DynamicResource Str_ArgbCustom3}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AppTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ui:Button Grid.Column="1"
+                                               Icon="{ui:SymbolIcon Save20}"
+                                               Padding="5,4"
+                                               Command="{Binding SaveCustomPresetCommand}"
+                                               CommandParameter="3"
+                                               ToolTip="{DynamicResource Str_ArgbSaveCustomTip}"
+                                               ToolTipService.InitialShowDelay="200" />
+                                </Grid>
+                            </Border>
+                        </UniformGrid>
+
                         <TextBox Text="{Binding StaticColorHex, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
 
                         <!-- Live R / G / B Sliders -->
@@ -178,16 +325,16 @@
                             </StackPanel>
                         </Grid>
 
-                        <DockPanel Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Text="{DynamicResource Str_LedBrightness}" FontSize="12" Foreground="{DynamicResource AppMutedTextBrush}" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding BrightnessPercent, StringFormat={}{0}%}" FontSize="12" Foreground="{DynamicResource AppTextBrush}" />
-                        </DockPanel>
+                            <TextBlock Text="{Binding BrightnessPercent, StringFormat=': {0}%'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextBrush}" />
+                        </StackPanel>
                         <Slider Minimum="0" Maximum="100" Value="{Binding BrightnessPercent}" TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,0,0,10" />
 
-                        <DockPanel Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Text="{DynamicResource Str_EffectSpeed}" FontSize="12" Foreground="{DynamicResource AppMutedTextBrush}" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding EffectSpeed}" FontSize="12" Foreground="{DynamicResource AppTextBrush}" />
-                        </DockPanel>
+                            <TextBlock Text="{Binding EffectSpeed, StringFormat=': {0}%'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextBrush}" />
+                        </StackPanel>
                         <Slider Minimum="5" Maximum="100" Value="{Binding EffectSpeed}" IsMoveToPointEnabled="True" Margin="0,0,0,14" />
 
                         <Separator Margin="0,2,0,12" />
@@ -257,9 +404,11 @@
                                 <TextBox Grid.Column="2" Text="{Binding Port}" />
                             </Grid>
 
-                            <CheckBox Content="{DynamicResource Str_ArgbAutoLaunch}"
-                                      IsChecked="{Binding AutoLaunchOpenRgb}"
-                                      Margin="0,0,0,8" />
+                            <CheckBox IsChecked="{Binding AutoLaunchOpenRgb}" Margin="0,0,0,8">
+                                <TextBlock Text="{DynamicResource Str_ArgbAutoLaunch}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource AppTextBrush}" />
+                            </CheckBox>
 
                             <TextBlock Text="{DynamicResource Str_ArgbExePath}"
                                        FontSize="11"
@@ -284,36 +433,144 @@
                             BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="12"
-                            Padding="16">
+                            Padding="14">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource Str_DetectedArgbDevices}" FontWeight="SemiBold" Foreground="{DynamicResource AppTextBrush}" Margin="0,0,0,8" />
                             <ListBox ItemsSource="{Binding Devices}"
                                      SelectedItem="{Binding SelectedDevice}"
-                                     MinHeight="150"
-                                     MaxHeight="250"
+                                     MinHeight="110"
+                                     MaxHeight="270"
                                      Background="Transparent"
                                      BorderThickness="0"
-                                     Margin="0,0,0,8">
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     Margin="-3,0,-3,8">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" VerticalAlignment="Top" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="Margin" Value="3" />
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="BorderThickness" Value="0" />
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <ContentPresenter />
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource AppInnerCardBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding IndexedDisplayName, Mode=OneWay}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AppTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock FontSize="11" Foreground="{DynamicResource AppMutedTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap">
-                                                    <Run Text="{Binding LedCount, Mode=OneWay}" />
-                                                    <Run Text=" LED — " />
-                                                    <Run Text="{Binding ZoneCount, Mode=OneWay}" />
-                                                    <Run Text=" Zone — " />
-                                                    <Run Text="{Binding ActiveModeName, Mode=OneWay}" Foreground="{DynamicResource AppAccentBrush}" FontWeight="SemiBold" />
-                                                </TextBlock>
-                                                <ui:Button Content="{DynamicResource Str_ArgbTestLeds}"
-                                                           Icon="{ui:SymbolIcon Color24}"
-                                                           Padding="8,4"
-                                                           Margin="0,6,0,0"
-                                                           HorizontalAlignment="Left"
+                                        <Border CornerRadius="9"
+                                                Padding="9,8"
+                                                Height="98"
+                                                Cursor="Hand"
+                                                ToolTip="{Binding DetailedTooltip, Mode=OneWay}"
+                                                ToolTipService.InitialShowDelay="200">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource AppInnerCardBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+                                                    <Setter Property="BorderThickness" Value="1" />
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AppSecondaryAccentBrush}" />
+                                                        </Trigger>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Background" Value="#261E3D" />
+                                                            <Setter Property="BorderBrush" Value="#F4F738" />
+                                                            <Setter Property="BorderThickness" Value="2" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+
+                                                <!-- Header: device type icon + truncated name -->
+                                                <Grid Grid.Row="0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ui:SymbolIcon Grid.Column="0"
+                                                                   FontSize="14"
+                                                                   Foreground="{DynamicResource AppAccentBrush}"
+                                                                   Margin="0,0,6,0"
+                                                                   VerticalAlignment="Center">
+                                                        <ui:SymbolIcon.Style>
+                                                            <Style TargetType="ui:SymbolIcon">
+                                                                <Setter Property="Symbol" Value="Lightbulb24" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DeviceType}" Value="Motherboard">
+                                                                        <Setter Property="Symbol" Value="DeveloperBoard24" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding DeviceType}" Value="RAM">
+                                                                        <Setter Property="Symbol" Value="Memory16" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding DeviceType}" Value="Keyboard">
+                                                                        <Setter Property="Symbol" Value="Keyboard24" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding DeviceType}" Value="GPU">
+                                                                        <Setter Property="Symbol" Value="Desktop24" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding DeviceType}" Value="Mouse">
+                                                                        <Setter Property="Symbol" Value="Cursor24" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding DeviceType}" Value="Headset">
+                                                                        <Setter Property="Symbol" Value="Headphones24" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ui:SymbolIcon.Style>
+                                                    </ui:SymbolIcon>
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Name, Mode=OneWay}"
+                                                               FontWeight="SemiBold"
+                                                               FontSize="11.5"
+                                                               Foreground="{DynamicResource AppTextBrush}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+
+                                                <!-- Compact Badge: N LED • Direct -->
+                                                <Border Grid.Row="1"
+                                                        Background="#161124"
+                                                        BorderBrush="{DynamicResource AppBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="5"
+                                                        Padding="6,2"
+                                                        HorizontalAlignment="Left"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding CompactStatusBadge, Mode=OneWay}"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </Border>
+
+                                                <!-- Compact Test button -->
+                                                <ui:Button Grid.Row="2"
+                                                           Content="{DynamicResource Str_ArgbTestShort}"
+                                                           Icon="{ui:SymbolIcon Color20}"
+                                                           FontSize="11"
+                                                           Padding="7,3"
+                                                           HorizontalAlignment="Stretch"
                                                            Command="{Binding DataContext.TestDeviceLedsCommand, ElementName=ArgbRoot}"
                                                            CommandParameter="{Binding}" />
-                                            </StackPanel>
+                                            </Grid>
                                         </Border>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

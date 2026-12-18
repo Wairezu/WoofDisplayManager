@@ -79,6 +79,10 @@ public sealed record OpenRgbDeviceInfo(
         || ActiveModeName.Equals("Direct", StringComparison.OrdinalIgnoreCase);
 
     public string IndexedDisplayName => $"[#{DeviceIndex}] {Name}";
+
+    public string CompactStatusBadge => $"{LedCount} LED • {(IsDirectModeActive ? "Direct" : ActiveModeName)}";
+
+    public string DetailedTooltip => $"[#{DeviceIndex}] {Name} ({DeviceType}) — {LedCount} LED, {ZoneCount} Zone — {ActiveModeName}";
 }
 
 public interface IOpenRgbClient : IDisposable

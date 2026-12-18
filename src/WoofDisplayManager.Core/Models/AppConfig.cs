@@ -163,7 +163,37 @@ public sealed class ArgbConfig
     public float TempColdC { get; set; } = 35f;
     public float TempWarmC { get; set; } = 60f;
     public float TempHotC { get; set; } = 80f;
+    public string[] CustomColorPresets { get; set; } = ["#F4F738", "#9D4EDD", "#00F0FF"];
     public Dictionary<string, ArgbDeviceOverride> DeviceOverrides { get; set; } = new();
+
+    public static readonly string[] DefaultCustomColorPresets = ["#F4F738", "#9D4EDD", "#00F0FF"];
+
+    public string[] EnsureCustomColorPresets()
+    {
+        if (CustomColorPresets is null || CustomColorPresets.Length < 3)
+        {
+            var normalized = new string[3];
+            for (int i = 0; i < 3; i++)
+            {
+                string? existing = CustomColorPresets is not null && i < CustomColorPresets.Length
+                    ? CustomColorPresets[i]
+                    : null;
+                normalized[i] = string.IsNullOrWhiteSpace(existing)
+                    ? DefaultCustomColorPresets[i]
+                    : existing.Trim();
+            }
+            CustomColorPresets = normalized;
+        }
+        else
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (string.IsNullOrWhiteSpace(CustomColorPresets[i]))
+                    CustomColorPresets[i] = DefaultCustomColorPresets[i];
+            }
+        }
+        return CustomColorPresets;
+    }
 }
 
 public sealed class ArgbDeviceOverride

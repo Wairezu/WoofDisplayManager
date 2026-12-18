@@ -9,7 +9,7 @@
                  WindowStartupLocation="CenterOwner"
                  ResizeMode="CanResize"
                  ExtendsContentIntoTitleBar="True"
-                 WindowBackdropType="Mica"
+                 WindowBackdropType="None"
                  WindowCornerPreference="Round"
                  Background="{DynamicResource AppSurfaceBrush}"
                  Foreground="{DynamicResource AppTextBrush}">
@@ -19,10 +19,20 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0"
-                     x:Name="ModalTitleBar"
-                     ShowMaximize="False"
-                     ShowMinimize="False" />
+        <Border Grid.Row="0"
+                Background="#120E1B"
+                BorderBrush="#2A2042"
+                BorderThickness="0,0,0,1">
+            <ui:TitleBar x:Name="ModalTitleBar"
+                         Height="34"
+                         Padding="12,0,0,0"
+                         Background="#120E1B"
+                         Foreground="{DynamicResource AppTextBrush}"
+                         ButtonsForeground="{DynamicResource AppTextBrush}"
+                         FontSize="12"
+                         ShowMaximize="False"
+                         ShowMinimize="False" />
+        </Border>
 
         <Grid Grid.Row="1" Margin="22,12,22,20">
             <Grid.RowDefinitions>

@@ -138,9 +138,9 @@ public static class AutoSwitchService
 
     private static string FormatModeLabel(DisplayMode mode) => mode switch
     {
-        DisplayMode.GamingResources => "Gaming & Risorse",
-        DisplayMode.MusicNowPlaying => "Music Now Playing",
-        DisplayMode.AmbientWeather => "Ambient & Meteo",
+        DisplayMode.GamingResources => "Gaming Stats",
+        DisplayMode.MusicNowPlaying => "Music",
+        DisplayMode.AmbientWeather => "Ambient Weather",
         _ => mode.ToString()
     };
 }

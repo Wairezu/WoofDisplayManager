@@ -370,4 +370,45 @@ public sealed class RendererTests
         Assert.Equal(expectedSupported, result.IsSupported);
         Assert.Equal(expectedKind, result.Kind);
     }
+
+    [Theory]
+    [InlineData(VisualStyle.CleanModern)]
+    [InlineData(VisualStyle.GamingCyberpunk)]
+    public void LcdFrameRenderer_RamCard_ShowRamInGbTrueVsFalse_RendersDistinctPixels(VisualStyle style)
+    {
+        var hw = new HardwareSnapshot(58f, 45f, 64f, 79f, 19.8f, 32f, 62f, "Ryzen 7 7800X3D", "RTX 4080", true, DateTime.UtcNow);
+        var fps = new FpsSnapshot(true, 144, "Game", "ETW", DateTime.UtcNow);
+        var weather = new WeatherSnapshot("Roma", 19.0, 0, "Sereno", true, true, DateTime.UtcNow);
+
+        static byte[] RenderRamCardRegion(VisualStyle st, bool showRamInGb, HardwareSnapshot h, FpsSnapshot f, WeatherSnapshot w)
+        {
+            var cfg = new AppConfig();
+            cfg.Display.Style = st;
+            cfg.Display.ShowRamInGb = showRamInGb;
+
+            using var renderer = new LcdFrameRenderer(() => h, () => f, () => MediaSnapshot.Empty, () => w);
+            using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+            using var canvas = new SKCanvas(bmp);
+            renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.GamingResources, TimeSpan.FromSeconds(1));
+
+            // Extract pixels strictly inside the RAM card (x: 90..224, y: 130..236)
+            var pixels = new List<byte>();
+            for (int y = 132; y < 234; y += 2)
+            {
+                for (int x = 92; x < 222; x += 2)
+                {
+                    var px = bmp.GetPixel(x, y);
+                    pixels.Add(px.Red);
+                    pixels.Add(px.Green);
+                    pixels.Add(px.Blue);
+                }
+            }
+            return pixels.ToArray();
+        }
+
+        byte[] gbPixels = RenderRamCardRegion(style, true, hw, fps, weather);
+        byte[] pctPixels = RenderRamCardRegion(style, false, hw, fps, weather);
+
+        Assert.NotEqual(gbPixels, pctPixels);
+    }
 }

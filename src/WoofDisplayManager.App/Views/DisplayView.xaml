@@ -2,6 +2,42 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <UserControl.Resources>
+        <Style x:Key="InfoBadgeBorderStyle" TargetType="Border">
+            <Setter Property="Width" Value="17" />
+            <Setter Property="Height" Value="17" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppMutedTextBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Help" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="200" />
+            <Setter Property="ToolTipService.ShowDuration" Value="15000" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}" />
+                    <Setter Property="Background" Value="#261E3D" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="InfoBadgeTextStyle" TargetType="TextBlock">
+            <Setter Property="Text" Value="i" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,-0.5,0,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,8,16">
             <TextBlock Text="{DynamicResource Str_DisplayTitle}"
@@ -33,17 +69,24 @@
                             Padding="16"
                             Margin="0,0,0,14">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,10">
-                                <TextBlock Text="{DynamicResource Str_LivePreview}"
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{DynamicResource Str_LivePreview}"
                                            FontWeight="SemiBold"
                                            FontSize="14"
                                            Foreground="{DynamicResource AppTextBrush}" />
-                                <TextBlock DockPanel.Dock="Right"
-                                           Text="{Binding ActiveDisplayMode}"
-                                           FontSize="11"
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding ActiveDisplayModeName}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
                                            Foreground="{DynamicResource AppAccentBrush}"
-                                           VerticalAlignment="Center" />
-                            </DockPanel>
+                                           VerticalAlignment="Center"
+                                           Margin="8,0,0,0" />
+                            </Grid>
 
                             <Border Background="Black"
                                     BorderBrush="{DynamicResource AppBorderBrush}"
@@ -177,15 +220,15 @@
                                 </TextBlock.Style>
                             </TextBlock>
 
-                            <DockPanel Margin="0,0,0,2">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <TextBlock Text="{DynamicResource Str_OverlayOpacity}"
                                            FontSize="11"
                                            Foreground="{DynamicResource AppMutedTextBrush}" />
-                                <TextBlock DockPanel.Dock="Right"
-                                           Text="{Binding BackgroundOverlayOpacity, StringFormat={}{0}%}"
+                                <TextBlock Text="{Binding BackgroundOverlayOpacity, StringFormat=': {0}%'}"
                                            FontSize="11"
+                                           FontWeight="SemiBold"
                                            Foreground="{DynamicResource AppTextBrush}" />
-                            </DockPanel>
+                            </StackPanel>
                             <Slider Minimum="0" Maximum="85" Value="{Binding BackgroundOverlayOpacity}" IsMoveToPointEnabled="True" Margin="0,0,0,12" />
 
                             <Separator Margin="0,2,0,10" />
@@ -291,15 +334,15 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <DockPanel Margin="0,4,0,2">
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
                                 <TextBlock Text="{DynamicResource Str_AutoSwitchDebounce}"
                                            FontSize="11.5"
                                            Foreground="{DynamicResource AppMutedTextBrush}" />
-                                <TextBlock DockPanel.Dock="Right"
-                                           Text="{Binding GameIdleGraceSeconds, StringFormat={}{0} s}"
+                                <TextBlock Text="{Binding GameIdleGraceSeconds, StringFormat=': {0} s'}"
                                            FontSize="11.5"
+                                           FontWeight="SemiBold"
                                            Foreground="{DynamicResource AppTextBrush}" />
-                            </DockPanel>
+                            </StackPanel>
                             <Slider Minimum="0" Maximum="10"
                                     Value="{Binding GameIdleGraceSeconds}"
                                     TickFrequency="1"
@@ -311,16 +354,18 @@
                                        FontSize="11.5"
                                        Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableModes}"
-                                      SelectedItem="{Binding AutoSwitchFallbackMode}" />
+                            <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
+                                      SelectedItem="{Binding SelectedFallbackModeOption}"
+                                      DisplayMemberPath="DisplayName" />
                         </StackPanel>
 
                         <TextBlock Text="{DynamicResource Str_ManualMode}"
                                    FontSize="12"
                                    Foreground="{DynamicResource AppMutedTextBrush}"
                                    Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding AvailableModes}"
-                                  SelectedItem="{Binding SelectedManualMode}"
+                        <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
+                                  SelectedItem="{Binding SelectedManualModeOption}"
+                                  DisplayMemberPath="DisplayName"
                                   Margin="0,0,0,12" />
 
                         <TextBlock Text="{DynamicResource Str_VisualPreset}"
@@ -341,15 +386,15 @@
                                   DisplayMemberPath="DisplayName"
                                   Margin="0,0,0,12" />
 
-                        <DockPanel Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Text="{DynamicResource Str_LcdBrightness}"
                                        FontSize="12"
                                        Foreground="{DynamicResource AppMutedTextBrush}" />
-                            <TextBlock DockPanel.Dock="Right"
-                                       Text="{Binding BrightnessPercent, StringFormat={}{0}%}"
+                            <TextBlock Text="{Binding BrightnessPercent, StringFormat=': {0}%'}"
                                        FontSize="12"
+                                       FontWeight="SemiBold"
                                        Foreground="{DynamicResource AppTextBrush}" />
-                        </DockPanel>
+                        </StackPanel>
                         <Slider Minimum="0" Maximum="100"
                                 Value="{Binding BrightnessPercent}"
                                 TickFrequency="5"
@@ -357,15 +402,15 @@
                                 IsMoveToPointEnabled="True"
                                 Margin="0,0,0,12" />
 
-                        <DockPanel Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Text="{DynamicResource Str_GifFps}"
                                        FontSize="12"
                                        Foreground="{DynamicResource AppMutedTextBrush}" />
-                            <TextBlock DockPanel.Dock="Right"
-                                       Text="{Binding GifFps, StringFormat={}{0} FPS}"
+                            <TextBlock Text="{Binding GifFps, StringFormat=': {0} FPS'}"
                                        FontSize="12"
+                                       FontWeight="SemiBold"
                                        Foreground="{DynamicResource AppTextBrush}" />
-                        </DockPanel>
+                        </StackPanel>
                         <Slider Minimum="5" Maximum="20"
                                 Value="{Binding GifFps}"
                                 TickFrequency="1"
@@ -402,20 +447,63 @@
                         <TextBox Text="{Binding AccentColorHex, UpdateSourceTrigger=PropertyChanged}"
                                  Margin="0,0,0,12" />
 
-                        <CheckBox Content="{DynamicResource Str_ShowRamGb}"
-                                  IsChecked="{Binding ShowRamInGb}"
-                                  Margin="0,0,0,6" />
-                        <CheckBox Content="{DynamicResource Str_RtssFallback}"
-                                  IsChecked="{Binding EnableRtssFpsFallback}"
-                                  Margin="0,0,0,10" />
+                        <!-- Option 1: Show RAM in GB + Info Badge -->
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" IsChecked="{Binding ShowRamInGb}">
+                                <TextBlock Text="{DynamicResource Str_ShowRamGb}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                            </CheckBox>
+                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipShowRamGb}">
+                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Option 2: RTSS FPS Fallback + Info Badge -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" IsChecked="{Binding EnableRtssFpsFallback}">
+                                <TextBlock Text="{DynamicResource Str_RtssFallback}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                            </CheckBox>
+                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipRtssFallback}">
+                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                            </Border>
+                        </Grid>
 
                         <Separator Margin="0,2,0,10" />
 
-                        <CheckBox Content="{DynamicResource Str_InvertRgb565}"
-                                  IsChecked="{Binding InvertRgb565ByteOrder}"
-                                  Margin="0,0,0,6" />
-                        <CheckBox Content="{DynamicResource Str_MockMode}"
-                                  IsChecked="{Binding IsMockMode}" />
+                        <!-- Option 3: Invert RGB565 + Info Badge -->
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" IsChecked="{Binding InvertRgb565ByteOrder}">
+                                <TextBlock Text="{DynamicResource Str_InvertRgb565}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                            </CheckBox>
+                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipInvertRgb565}">
+                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Option 4: Mock / Display Simulator + Info Badge -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Grid.Column="0" IsChecked="{Binding IsMockMode}">
+                                <TextBlock Text="{DynamicResource Str_MockMode}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextBrush}" />
+                            </CheckBox>
+                            <Border Grid.Column="1" Style="{StaticResource InfoBadgeBorderStyle}" ToolTip="{DynamicResource Str_TipMockMode}">
+                                <TextBlock Style="{StaticResource InfoBadgeTextStyle}" />
+                            </Border>
+                        </Grid>
                     </StackPanel>
                 </Border>
             </Grid>

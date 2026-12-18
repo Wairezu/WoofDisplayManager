@@ -186,7 +186,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             float clockRight = w - pad;                      // 316 (w=88 at w=320)
 
             DrawHudFpsCard(canvas, new SKRect(pad, bottomTop, fpsRight, bottomBottom), fps, accent, cardAlpha, cyberpunk);
-            DrawHudRamCard(canvas, new SKRect(ramLeft, bottomTop, ramRight, bottomBottom), hw, accent, cardAlpha, cyberpunk);
+            DrawHudRamCard(canvas, new SKRect(ramLeft, bottomTop, ramRight, bottomBottom), hw, config.Display.ShowRamInGb, accent, cardAlpha, cyberpunk);
             DrawHudClockWeatherDateCard(canvas, new SKRect(clockLeft, bottomTop, clockRight, bottomBottom), now, weather, config.Weather.UseFahrenheit, accent, cardAlpha, cyberpunk);
         }
         else
@@ -210,7 +210,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 "CPU", hw.CpuTempC, hw.CpuLoadPercent,
                 accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 40f, strokeWidth: 9.5f);
 
-            DrawHudRamCard(canvas, new SKRect(pad, row2Top, w - pad, row2Top + row2H), hw, accent, cardAlpha, cyberpunk);
+            DrawHudRamCard(canvas, new SKRect(pad, row2Top, w - pad, row2Top + row2H), hw, config.Display.ShowRamInGb, accent, cardAlpha, cyberpunk);
 
             float fpsW = 104f;
             DrawHudFpsCard(canvas, new SKRect(pad, row3Top, pad + fpsW, h - pad), fps, accent, cardAlpha, cyberpunk);
@@ -334,25 +334,31 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     }
 
     private void DrawHudRamCard(
-        SKCanvas canvas, SKRect rect, HardwareSnapshot hw, SKColor accent, byte cardAlpha, bool cyberpunk)
+        SKCanvas canvas, SKRect rect, HardwareSnapshot hw, bool showRamInGb, SKColor accent, byte cardAlpha, bool cyberpunk)
     {
         DrawHudCardBackground(canvas, rect, accent, LemonVioletSecondary, cardAlpha, cyberpunk);
 
-        // Top-left: RAM, Top-right: GB used / total
+        float ramPct = Math.Clamp(hw.RamLoadPercent, 0f, 100f);
+
+        // Top-left: RAM, Top-right: secondary metric (% + total when showRamInGb, or used/total GB when %)
         _textPaint.Color = cyberpunk ? LemonVioletSecondary : LemonVioletMuted;
         canvas.DrawText("RAM", rect.Left + 9f, rect.Top + 20f, SKTextAlign.Left, _fontSmall, _textPaint);
 
-        string gbText = hw.RamTotalGb > 0.1f
-            ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}/{1:0} GB", hw.RamUsedGb, hw.RamTotalGb)
-            : "-- GB";
+        string topRightText = showRamInGb
+            ? (hw.RamTotalGb > 0.1f
+                ? string.Format(CultureInfo.InvariantCulture, "{0:0}% • {1:0}GB", ramPct, hw.RamTotalGb)
+                : string.Format(CultureInfo.InvariantCulture, "{0:0}%", ramPct))
+            : (hw.RamTotalGb > 0.1f
+                ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}/{1:0} GB", hw.RamUsedGb, hw.RamTotalGb)
+                : "-- GB");
         _textPaint.Color = LemonVioletText;
-        canvas.DrawText(gbText, rect.Right - 9f, rect.Top + 20f, SKTextAlign.Right, _fontTiny, _textPaint);
+        canvas.DrawText(topRightText, rect.Right - 9f, rect.Top + 20f, SKTextAlign.Right, _fontTiny, _textPaint);
 
         // Center: thick horizontal rounded (Clean) or segmented (Cyberpunk) progress bar
         float barH = 13f;
         float barTop = rect.MidY - barH * 0.5f - 3f;
         var trackRect = new SKRect(rect.Left + 9f, barTop, rect.Right - 9f, barTop + barH);
-        float ramFrac = Math.Clamp(hw.RamLoadPercent / 100f, 0f, 1f);
+        float ramFrac = ramPct / 100f;
 
         if (cyberpunk)
         {
@@ -393,9 +399,26 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             }
         }
 
-        // Bottom-left: large bold % usage
+        // Bottom-left: large bold primary metric (GB when showRamInGb is true, % otherwise)
         _textPaint.Color = LemonVioletText;
-        canvas.DrawText($"{Math.Clamp(hw.RamLoadPercent, 0f, 100f):0}%", rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, _fontMetric, _textPaint);
+        if (showRamInGb)
+        {
+            string primaryNum = hw.RamTotalGb > 0.1f
+                ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}", hw.RamUsedGb)
+                : "--";
+            var numFont = _fontMetric.MeasureText(primaryNum) <= rect.Width - 62f
+                ? _fontMetric
+                : _fontClockCompact;
+            float numW = numFont.MeasureText(primaryNum);
+            canvas.DrawText(primaryNum, rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, numFont, _textPaint);
+
+            _textPaint.Color = LemonVioletMuted;
+            canvas.DrawText("GB", rect.Left + 12f + numW, rect.Bottom - 14f, SKTextAlign.Left, _fontSmall, _textPaint);
+        }
+        else
+        {
+            canvas.DrawText($"{ramPct:0}%", rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, _fontMetric, _textPaint);
+        }
 
         _textPaint.Color = LemonVioletMuted;
         canvas.DrawText("MEM", rect.Right - 9f, rect.Bottom - 14f, SKTextAlign.Right, _fontMicro, _textPaint);

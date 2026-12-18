@@ -183,15 +183,21 @@
                                                    FontSize="12.5"
                                                    Foreground="{DynamicResource AppTextBrush}"
                                                    TextTrimming="CharacterEllipsis" />
-                                        <DockPanel Margin="0,4,0,0">
-                                            <TextBlock Text="{Binding CurrentRpm, StringFormat={}{0:0} RPM}"
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding CurrentRpm, StringFormat={}{0:0} RPM}"
                                                        FontSize="11.5"
                                                        Foreground="{DynamicResource AppAccentBrush}" />
-                                            <TextBlock DockPanel.Dock="Right"
+                                            <TextBlock Grid.Column="1"
                                                        Text="{Binding CurrentPwmPercent, StringFormat={}{0:0}% PWM}"
                                                        FontSize="11.5"
-                                                       Foreground="{DynamicResource AppMutedTextBrush}" />
-                                        </DockPanel>
+                                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                                       Margin="8,0,0,0" />
+                                        </Grid>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
