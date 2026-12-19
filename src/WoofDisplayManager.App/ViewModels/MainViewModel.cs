@@ -361,14 +361,14 @@ public sealed partial class MainViewModel : ObservableObject
         return decision.TriggeredRule switch
         {
             AutoSwitchRuleKind.Gaming => string.Format(
-                _localizationService.GetString("Str_AutoSmartLiveGame", "✨ Auto Smart attivo — Gioco ({0}) → Gaming Stats"),
+                _localizationService.GetString("Str_AutoSmartLiveGame", "Display automatico attivo — Gioco ({0}) → Gaming Stats"),
                 decision.Detail),
             AutoSwitchRuleKind.Music => string.Format(
-                _localizationService.GetString("Str_AutoSmartLiveMusic", "✨ Auto Smart attivo — Musica ({0}) → Music"),
+                _localizationService.GetString("Str_AutoSmartLiveMusic", "Display automatico attivo — Musica ({0}) → Music"),
                 decision.Detail),
             AutoSwitchRuleKind.Idle => _localizationService.GetString(
                 "Str_AutoSmartLiveIdle",
-                "✨ Auto Smart attivo — Idle (Ambient Weather)"),
+                "Display automatico attivo — Idle (Ambient Weather)"),
             _ => string.Format(
                 _localizationService.GetString("Str_AutoSwitchLiveManual", "Modalità manuale — {0}"),
                 decision.Detail)

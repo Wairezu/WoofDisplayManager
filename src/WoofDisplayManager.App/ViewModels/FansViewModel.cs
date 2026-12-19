@@ -178,14 +178,14 @@ public sealed partial class FansViewModel : ObservableObject
         if (_fanController.IsAutoSmartGamingActive)
         {
             string fmt = Application.Current?.TryFindResource("Str_AutoSmartStatusGaming") as string
-                ?? "Auto Smart: In Gioco (Performance)";
+                ?? "Raffreddamento automatico: In gioco (Performance)";
             string proc = _fanController.ActiveGameProcessName;
             AutoSmartStatusText = string.IsNullOrWhiteSpace(proc) ? fmt : $"{fmt} — {proc}";
         }
         else
         {
             AutoSmartStatusText = Application.Current?.TryFindResource("Str_AutoSmartStatusIdle") as string
-                ?? "Auto Smart: Idle (Silenziosa)";
+                ?? "Raffreddamento automatico: Idle (Silenziosa)";
         }
     }
 
@@ -268,7 +268,7 @@ public sealed partial class FansViewModel : ObservableObject
     // GLOBAL 1-CLICK PRESETS (ALL FANS TOGETHER, INCLUDING AUTO SMART)
     // =========================================================================
     [RelayCommand]
-    private void ApplyGlobalAutoSmartPreset() => ApplyGlobalPresetCore(FanGlobalPreset.AutoSmart, "Str_PresetAutoSmart", "Auto Smart");
+    private void ApplyGlobalAutoSmartPreset() => ApplyGlobalPresetCore(FanGlobalPreset.AutoSmart, "Str_PresetAutoSmart", "Raffreddamento automatico");
 
     [RelayCommand]
     private void ApplyGlobalSilentPreset() => ApplyGlobalPresetCore(FanGlobalPreset.Silent, "Str_PresetSilent", "Silenziosa");

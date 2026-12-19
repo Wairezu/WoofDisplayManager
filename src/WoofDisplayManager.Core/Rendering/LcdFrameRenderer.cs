@@ -897,84 +897,79 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 animated = true;
         }
 
-        string cityTag = string.IsNullOrWhiteSpace(weather.CityName) ? "LOCAL" : weather.CityName.ToUpperInvariant();
-        _textPaint.Color = theme.SecondaryAccent;
-        DrawEllipsizedText(canvas, $"{theme.HeaderPrefix} // {cityTag}", 10f, 16f, w - 82f, _fontMicro, _textPaint);
-        _textPaint.Color = theme.PrimaryAccent;
-        canvas.DrawText(now.ToString("dd/MM/yy"), w - 10f, 16f, SKTextAlign.Right, _fontMicro, _textPaint);
-
+        // Phase 1.2: NO top header bar — clean edge-to-edge clock + single date + weather with dynamic city name
         string timeStr = now.ToString("HH:mm");
-        string extendedDate = ItalianCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMMM", ItalianCulture));
+        string singleDate = ItalianCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMMM", ItalianCulture));
         string tempText = FormatWeatherTemp(weather, config.Weather.UseFahrenheit);
+        string cityLabel = FormatAmbientCityName(weather.CityName);
         byte cardAlpha = hasCustomBg ? (byte)195 : (byte)204;
 
         if (!isPortrait)
         {
-            var topCard = new SKRect(8f, 22f, w - 8f, 130f);
+            var topCard = new SKRect(8f, 8f, w - 8f, 126f);
             _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
 
             if (theme.UseGlow)
             {
-                DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 68f, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
+                DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 72f, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
             }
             else
             {
                 _textPaint.Color = theme.TextPrimary;
-                canvas.DrawText(timeStr, topCard.MidX, topCard.Top + 68f, SKTextAlign.Center, _fontHero, _textPaint);
+                canvas.DrawText(timeStr, topCard.MidX, topCard.Top + 72f, SKTextAlign.Center, _fontHero, _textPaint);
             }
 
             _textPaint.Color = theme.SecondaryAccent;
-            DrawEllipsizedText(canvas, extendedDate, topCard.MidX, topCard.Bottom - 15f, topCard.Width - 24f, _fontTitle, _textPaint, SKTextAlign.Center);
+            DrawEllipsizedText(canvas, singleDate, topCard.MidX, topCard.Bottom - 16f, topCard.Width - 24f, _fontTitle, _textPaint, SKTextAlign.Center);
 
-            var botCard = new SKRect(8f, 138f, w - 8f, h - 8f);
+            var botCard = new SKRect(8f, 134f, w - 8f, h - 8f);
             _themePainter.DrawThemedCard(canvas, botCard, theme, cardAlpha);
 
-            DrawWeatherIcon(canvas, botCard.Left + 36f, botCard.MidY, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
+            DrawWeatherIcon(canvas, botCard.Left + 34f, botCard.MidY, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
 
             _textPaint.Color = theme.PrimaryAccent;
-            canvas.DrawText(tempText, botCard.Left + 70f, botCard.MidY + 4f, SKTextAlign.Left, _fontBig, _textPaint);
+            canvas.DrawText(tempText, botCard.Left + 66f, botCard.MidY + 4f, SKTextAlign.Left, _fontBig, _textPaint);
 
+            // Replace textual weather description with the user's dynamic city name (clean scaling/ellipsis for long names)
+            bool hasTelemetry = weather.HasData && (weather.HumidityPercent > 0 || weather.WindSpeedKmh > 0);
+            float cityMaxW = hasTelemetry ? (botCard.Width - 154f) : (botCard.Width - 82f);
             _textPaint.Color = theme.TextPrimary;
-            DrawEllipsizedText(canvas, weather.Description, botCard.Left + 70f, botCard.Bottom - 14f, 128f, _fontSmall, _textPaint);
+            DrawFittedCityText(canvas, cityLabel, botCard.Left + 66f, botCard.Bottom - 15f, Math.Max(70f, cityMaxW), _fontBody, _fontSmall, _textPaint);
 
-            if (weather.HasData && (weather.HumidityPercent > 0 || weather.WindSpeedKmh > 0))
+            if (hasTelemetry)
             {
                 _textPaint.Color = theme.TextMuted;
                 canvas.DrawText($"HUM {weather.HumidityPercent}%", botCard.Right - 12f, botCard.Top + 34f, SKTextAlign.Right, _fontTiny, _textPaint);
                 _textPaint.Color = theme.SecondaryAccent;
-                canvas.DrawText($"{weather.WindSpeedKmh:0} km/h", botCard.Right - 12f, botCard.Top + 54f, SKTextAlign.Right, _fontTiny, _textPaint);
-            }
-            else
-            {
-                _textPaint.Color = theme.TextMuted;
-                DrawEllipsizedText(canvas, weather.CityName, botCard.Right - 12f, botCard.Top + 36f, 95f, _fontTiny, _textPaint, SKTextAlign.Right);
+                canvas.DrawText($"{weather.WindSpeedKmh:0} km/h", botCard.Right - 12f, botCard.Top + 56f, SKTextAlign.Right, _fontTiny, _textPaint);
             }
         }
         else
         {
-            var topCard = new SKRect(8f, 22f, w - 8f, 162f);
+            var topCard = new SKRect(8f, 8f, w - 8f, 154f);
             _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
 
             if (theme.UseGlow)
             {
-                DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 82f, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
+                DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 86f, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
             }
             else
             {
                 _textPaint.Color = theme.TextPrimary;
-                canvas.DrawText(timeStr, topCard.MidX, topCard.Top + 82f, SKTextAlign.Center, _fontHero, _textPaint);
+                canvas.DrawText(timeStr, topCard.MidX, topCard.Top + 86f, SKTextAlign.Center, _fontHero, _textPaint);
             }
 
             _textPaint.Color = theme.SecondaryAccent;
-            DrawEllipsizedText(canvas, extendedDate, topCard.MidX, topCard.Bottom - 20f, topCard.Width - 20f, _fontTitle, _textPaint, SKTextAlign.Center);
+            DrawEllipsizedText(canvas, singleDate, topCard.MidX, topCard.Bottom - 20f, topCard.Width - 20f, _fontTitle, _textPaint, SKTextAlign.Center);
 
-            var botCard = new SKRect(8f, 170f, w - 8f, h - 8f);
+            var botCard = new SKRect(8f, 162f, w - 8f, h - 8f);
             _themePainter.DrawThemedCard(canvas, botCard, theme, cardAlpha);
             DrawWeatherIcon(canvas, botCard.Left + 38f, botCard.Top + 44f, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
             _textPaint.Color = theme.PrimaryAccent;
             canvas.DrawText(tempText, botCard.Left + 76f, botCard.Top + 54f, SKTextAlign.Left, _fontBig, _textPaint);
+
             _textPaint.Color = theme.TextPrimary;
-            DrawEllipsizedText(canvas, weather.Description, botCard.Left + 16f, botCard.Top + 90f, botCard.Width - 32f, _fontBody, _textPaint);
+            DrawFittedCityText(canvas, cityLabel, botCard.Left + 16f, botCard.Top + 92f, botCard.Width - 32f, _fontTitle, _fontBody, _textPaint);
 
             if (weather.HasData && (weather.HumidityPercent > 0 || weather.WindSpeedKmh > 0))
             {
@@ -989,6 +984,26 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         }
 
         return animated;
+    }
+
+    public static string FormatAmbientCityName(string? cityName)
+        => string.IsNullOrWhiteSpace(cityName) ? "Local" : cityName.Trim();
+
+    private static void DrawFittedCityText(
+        SKCanvas canvas, string city, float x, float y, float maxWidth,
+        SKFont preferredFont, SKFont compactFont, SKPaint paint,
+        SKTextAlign align = SKTextAlign.Left)
+    {
+        if (string.IsNullOrWhiteSpace(city))
+            return;
+
+        if (preferredFont.MeasureText(city) <= maxWidth)
+        {
+            canvas.DrawText(city, x, y, align, preferredFont, paint);
+            return;
+        }
+
+        DrawEllipsizedText(canvas, city, x, y, maxWidth, compactFont, paint, align);
     }
 
     private bool DrawThemedWeatherAtmosphere(
@@ -1061,16 +1076,21 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         }
 
         string timeStr = now.ToString("HH:mm");
+        string singleDate = ItalianCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMMM", ItalianCulture));
         string tempText = FormatWeatherTemp(weather, config.Weather.UseFahrenheit);
+        string cityLabel = FormatAmbientCityName(weather.CityName);
 
-        // Giant white clock with cyan glow centered in front of the sun/moon/clouds
-        float clockY = isPortrait ? horizonY - 40f : horizonY - 30f;
+        // Giant white clock with cyan glow centered + ONE single date right below
+        float clockY = isPortrait ? horizonY - 52f : horizonY - 40f;
         DrawGlowingText(canvas, timeStr, w * 0.5f, clockY, SKTextAlign.Center, _fontHuge, SKColors.White, SynthCyan, glowRadius: 9f, glowAlpha: 205);
 
-        // Dark glass bar at bottom: weather icon, Lemon Yellow temp, city, DD/MM/YY
+        _textPaint.Color = SynthCyan;
+        DrawEllipsizedText(canvas, singleDate, w * 0.5f, clockY + 24f, w - 24f, _fontTitle, _textPaint, SKTextAlign.Center);
+
+        // Dark glass bar at bottom: weather icon, Lemon Yellow temp, dynamic city name, humidity & wind (NO duplicate date!)
         var glassRect = isPortrait
             ? new SKRect(10f, h - 86f, w - 10f, h - 12f)
-            : new SKRect(10f, 170f, w - 10f, h - 10f);
+            : new SKRect(10f, 168f, w - 10f, h - 10f);
         DrawGlassBar(canvas, glassRect, 10f, new SKColor(0x12, 0x08, 0x24, 206), SynthCyan.WithAlpha(155));
 
         DrawWeatherIcon(canvas, glassRect.Left + 30f, glassRect.MidY, weather.WeatherCode, weather.IsDay, SynthCyan);
@@ -1078,12 +1098,15 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _textPaint.Color = LemonYellow;
         canvas.DrawText(tempText, glassRect.Left + 62f, glassRect.MidY + 10f, SKTextAlign.Left, _fontBig, _textPaint);
 
-        float rightMaxW = Math.Max(60f, glassRect.Width - 150f);
+        float rightMaxW = Math.Max(68f, glassRect.Width - 150f);
         _textPaint.Color = SKColors.White;
-        DrawEllipsizedText(canvas, weather.CityName, glassRect.Right - 12f, glassRect.MidY - 4f, rightMaxW, _fontTitle, _textPaint, SKTextAlign.Right);
+        DrawFittedCityText(canvas, cityLabel, glassRect.Right - 12f, glassRect.MidY - 3f, rightMaxW, _fontTitle, _fontSmall, _textPaint, SKTextAlign.Right);
 
-        _textPaint.Color = SynthCyan;
-        canvas.DrawText(now.ToString("dd/MM/yy"), glassRect.Right - 12f, glassRect.MidY + 17f, SKTextAlign.Right, _fontSmall, _textPaint);
+        if (weather.HasData && (weather.HumidityPercent > 0 || weather.WindSpeedKmh > 0))
+        {
+            _textPaint.Color = SynthCyan;
+            canvas.DrawText($"HUM {weather.HumidityPercent}% • {weather.WindSpeedKmh:0} km/h", glassRect.Right - 12f, glassRect.MidY + 17f, SKTextAlign.Right, _fontTiny, _textPaint);
+        }
 
         if (!hasCustomBg)
         {

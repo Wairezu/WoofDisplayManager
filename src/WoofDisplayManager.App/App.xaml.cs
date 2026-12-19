@@ -295,7 +295,7 @@ public partial class App : Application
         contextMenu.Items.Add(openItem);
         contextMenu.Items.Add(new Separator());
 
-        var autoItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAuto", "Modalità: ✨ Auto Smart") };
+        var autoItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAuto", "Modalità: Display automatico") };
         autoItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("Auto");
         contextMenu.Items.Add(autoItem);
 

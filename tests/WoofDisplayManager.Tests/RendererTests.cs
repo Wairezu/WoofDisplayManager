@@ -302,4 +302,44 @@ public sealed class RendererTests
 
         Assert.NotEqual(gbPixels, pctPixels);
     }
+
+    [Theory]
+    [InlineData(LcdThemeStyle.CleanModern)]
+    [InlineData(LcdThemeStyle.CyberpunkSynthwave)]
+    public void AmbientWeather_ShowsDynamicCityNameInWeatherCard_AndHandlesLongCityNames(LcdThemeStyle theme)
+    {
+        static byte[] RenderBottomWeatherBand(LcdThemeStyle t, string city)
+        {
+            var cfg = new AppConfig();
+            cfg.Display.ThemeStyle = t;
+            cfg.Display.Rotation = 0;
+
+            var weather = new WeatherSnapshot(city, 15.0, 0, "Sereno", true, true, DateTime.UtcNow, 58, 11.5);
+
+            using var renderer = new LcdFrameRenderer(() => HardwareSnapshot.Empty, () => FpsSnapshot.Empty, () => MediaSnapshot.Empty, () => weather);
+            using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+            using var canvas = new SKCanvas(bmp);
+            renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.AmbientWeather, TimeSpan.FromSeconds(1));
+
+            var pixels = new List<byte>();
+            for (int y = 136; y < 236; y += 2)
+            {
+                for (int x = 12; x < 308; x += 2)
+                {
+                    var px = bmp.GetPixel(x, y);
+                    pixels.Add(px.Red);
+                    pixels.Add(px.Green);
+                    pixels.Add(px.Blue);
+                }
+            }
+            return pixels.ToArray();
+        }
+
+        byte[] romaPixels = RenderBottomWeatherBand(theme, "Roma");
+        byte[] milanoPixels = RenderBottomWeatherBand(theme, "Milano");
+        byte[] longCityPixels = RenderBottomWeatherBand(theme, "San Benedetto del Tronto Super Long City Name");
+
+        Assert.NotEqual(romaPixels, milanoPixels);
+        Assert.NotEqual(romaPixels, longCityPixels);
+    }
 }
