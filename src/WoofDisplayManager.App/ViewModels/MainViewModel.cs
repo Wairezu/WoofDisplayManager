@@ -19,49 +19,9 @@ namespace WoofDisplayManager.App.ViewModels;
 
 public sealed record LanguageOption(string Code, string DisplayName);
 public sealed record ThemeOption(AppTheme Theme, string DisplayName);
-public sealed record DisplayModeOption(DisplayMode Mode, string DisplayName);
-public sealed record HudStyleOption(VisualStyle Style, string DisplayName);
-public sealed record MusicAmbientStyleOption(MusicAmbientStyle Style, string DisplayName);
+public sealed record LcdThemeOption(LcdThemeStyle Style, string DisplayName);
 public sealed record ScreenCastFitOption(ScreenCastFitMode Mode, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
-
-public sealed partial class AutoSwitchPriorityRuleItem : ObservableObject
-{
-    private readonly Action<AutoSwitchRuleKind, bool>? _onEnabledChanged;
-
-    public AutoSwitchRuleKind Rule { get; }
-    public bool IsToggleable => Rule != AutoSwitchRuleKind.Idle;
-
-    [ObservableProperty] private int _priorityNumber;
-    [ObservableProperty] private string _title = string.Empty;
-    [ObservableProperty] private bool _isEnabled;
-    [ObservableProperty] private bool _canMoveUp;
-    [ObservableProperty] private bool _canMoveDown;
-
-    public string PriorityBadge => $"P{PriorityNumber}";
-
-    partial void OnPriorityNumberChanged(int value) => OnPropertyChanged(nameof(PriorityBadge));
-
-    partial void OnIsEnabledChanged(bool value)
-    {
-        if (IsToggleable)
-            _onEnabledChanged?.Invoke(Rule, value);
-    }
-
-    public AutoSwitchPriorityRuleItem(
-        AutoSwitchRuleKind rule,
-        int priorityNumber,
-        string title,
-        bool isEnabled,
-        Action<AutoSwitchRuleKind, bool>? onEnabledChanged)
-    {
-        Rule = rule;
-        _priorityNumber = priorityNumber;
-        _title = title;
-        _isEnabled = isEnabled;
-        _onEnabledChanged = onEnabledChanged;
-    }
-}
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -72,9 +32,11 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly MediaSmtcService _mediaService;
     private readonly WeatherService _weatherService;
     private readonly IScreenCaptureService _screenCaptureService;
+    private readonly WirelessBatteryService _wirelessBatteryService;
     private readonly UpdateService _updateService;
     private readonly LocalizationService _localizationService;
     private readonly ThemeService _themeService;
+    private readonly Action<WirelessDeviceBatteryInfo> _showBatteryPopup;
     private readonly Dispatcher _dispatcher;
 
     private readonly Func<Task> _exitAppAsync;
@@ -103,7 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.8.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.9.0";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -112,27 +74,12 @@ public sealed partial class MainViewModel : ObservableObject
         new("en", "English")
     ];
 
-    public ObservableCollection<DisplayModeOption> AvailableDisplayModes { get; } =
-    [
-        new(DisplayMode.GamingResources, "Gaming Stats"),
-        new(DisplayMode.MusicNowPlaying, "Music"),
-        new(DisplayMode.AmbientWeather, "Ambient Weather")
-    ];
-
-    public ObservableCollection<DisplayModeOption> AvailableManualDisplayModes { get; } =
-    [
-        new(DisplayMode.GamingResources, "Gaming Stats"),
-        new(DisplayMode.MusicNowPlaying, "Music"),
-        new(DisplayMode.AmbientWeather, "Ambient Weather"),
-        new(DisplayMode.ScreenCast, "Screen Cast")
-    ];
-
     public ObservableCollection<ThemeOption> AvailableThemes { get; } = new();
-    public ObservableCollection<HudStyleOption> AvailableHudStyles { get; } = new();
-    public ObservableCollection<MusicAmbientStyleOption> AvailableMusicAmbientStyles { get; } = new();
+    public ObservableCollection<LcdThemeOption> AvailableLcdThemes { get; } = new();
     public ObservableCollection<ScreenCastFitOption> AvailableScreenCastFits { get; } = new();
     public ObservableCollection<ScreenMonitorInfo> AvailableMonitors { get; } = new();
     public ObservableCollection<ScreenWindowInfo> AvailableWindows { get; } = new();
+    public ObservableCollection<WirelessDeviceBatteryInfo> DetectedWirelessDevices { get; } = new();
 
     public ObservableCollection<PollIntervalOption> AvailableSensorIntervals { get; } =
     [
@@ -141,18 +88,15 @@ public sealed partial class MainViewModel : ObservableObject
         new(2000, "2000 ms (2 s)")
     ];
 
-    public ObservableCollection<AutoSwitchPriorityRuleItem> AutoSwitchRules { get; } = new();
-
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
-    [ObservableProperty] private DisplayModeOption? _selectedManualModeOption;
-    [ObservableProperty] private DisplayModeOption? _selectedFallbackModeOption;
-    [ObservableProperty] private HudStyleOption? _selectedHudStyleOption;
-    [ObservableProperty] private MusicAmbientStyleOption? _selectedMusicAmbientStyleOption;
+    [ObservableProperty] private LcdThemeOption? _selectedLcdThemeOption;
     [ObservableProperty] private ScreenCastFitOption? _selectedScreenCastFitOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
 
+    // Navigation: 0 = Home (default), 1 = Display, 2 = Fans, 3 = ARGB, 4 = Settings
     [ObservableProperty] private int _selectedSectionIndex;
+
     [ObservableProperty] private string _connectionStatusText = string.Empty;
     [ObservableProperty] private string _hardwareProtocolBarText = "FBL: --  •  RGB565: LE  •  Wire: 240×320";
     [ObservableProperty] private string _testPatternButtonText = string.Empty;
@@ -161,8 +105,14 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private DisplayMode _selectedManualMode;
     [ObservableProperty] private DisplayMode _activeDisplayMode;
     public string ActiveDisplayModeName => FormatDisplayModeName(ActiveDisplayMode);
-    public bool IsScreenCastActive => ActiveDisplayMode == DisplayMode.ScreenCast;
-    [ObservableProperty] private VisualStyle _selectedVisualStyle;
+    public bool IsScreenCastActive => (!AutoSwitchEnabled && SelectedManualMode == DisplayMode.ScreenCast) || ActiveDisplayMode == DisplayMode.ScreenCast;
+
+    /// <summary>
+    /// Key identifying which of the 5 unified mode buttons is currently selected:
+    /// "Auto", "GamingResources", "MusicNowPlaying", "AmbientWeather", or "ScreenCast".
+    /// </summary>
+    public string ActiveModeButtonKey => AutoSwitchEnabled ? "Auto" : SelectedManualMode.ToString();
+
     [ObservableProperty] private string _accentColorHex = "#F4F738";
     [ObservableProperty] private int _brightnessPercent = 100;
     [ObservableProperty] private DisplayRotation _selectedRotation = DisplayRotation.Rotate90;
@@ -180,7 +130,6 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isBackgroundFeedbackError;
 
     // Screen Cast (Monitor / Window / Cropped Region)
-    [ObservableProperty] private bool _isAutoSwitchPausedForScreenCast;
     [ObservableProperty] private ScreenCastSourceKind _screenCastSourceKind = ScreenCastSourceKind.Monitor;
     [ObservableProperty] private ScreenMonitorInfo? _selectedMonitor;
     [ObservableProperty] private ScreenWindowInfo? _selectedWindow;
@@ -189,13 +138,15 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _screenCastLockAspect4By3 = true;
     [ObservableProperty] private string _screenCastRegionSummary = "0, 0 — 640×480";
 
-    // Auto-Switch (3 priorities + debounce + live status)
+    // Auto Smart (fixed priority: Game > Music > Ambient Weather + debounce + live status)
     [ObservableProperty] private bool _autoSwitchEnabled = true;
-    [ObservableProperty] private bool _switchToGamingWhenGameActive = true;
-    [ObservableProperty] private bool _switchToMusicWhenPlaying = true;
-    [ObservableProperty] private DisplayMode _autoSwitchFallbackMode = DisplayMode.AmbientWeather;
-    [ObservableProperty] private int _gameIdleGraceSeconds = 4;
+    [ObservableProperty] private int _gameIdleGraceSeconds = 5;
     [ObservableProperty] private string _autoSwitchLiveStatusText = string.Empty;
+
+    // Wireless Device Battery Monitor
+    [ObservableProperty] private bool _batteryAlertsEnabled = true;
+    [ObservableProperty] private int _batteryLowThresholdPercent = 20;
+    [ObservableProperty] private bool _hasDetectedWirelessDevices;
 
     // Weather
     [ObservableProperty] private string _weatherCityQuery = string.Empty;
@@ -211,6 +162,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _clearDisplayOnExit = true;
     [ObservableProperty] private bool _clearDisplayOnSleep = true;
     [ObservableProperty] private bool _startWithWindows;
+    [ObservableProperty] private bool _isStartupTaskVerified;
     [ObservableProperty] private bool _startMinimizedToTray = true;
     [ObservableProperty] private bool _autoCheckUpdates = true;
     [ObservableProperty] private string _configFilePath = string.Empty;
@@ -226,8 +178,6 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _updateReleaseNotes = string.Empty;
     [ObservableProperty] private string _updateBannerText = string.Empty;
 
-    public DisplayMode[] AvailableModes { get; } = Enum.GetValues<DisplayMode>();
-    public VisualStyle[] AvailableStyles { get; } = Enum.GetValues<VisualStyle>();
     public DisplayRotation[] AvailableRotations { get; } = Enum.GetValues<DisplayRotation>();
 
     public string[] PresetAccentColors { get; } =
@@ -245,9 +195,11 @@ public sealed partial class MainViewModel : ObservableObject
         FanControllerService fanControllerService,
         OpenRgbService openRgbService,
         IScreenCaptureService screenCaptureService,
+        WirelessBatteryService wirelessBatteryService,
         UpdateService updateService,
         LocalizationService localizationService,
         ThemeService themeService,
+        Action<WirelessDeviceBatteryInfo> showBatteryPopup,
         Func<Task> exitAppAsync,
         Dispatcher dispatcher)
     {
@@ -258,9 +210,11 @@ public sealed partial class MainViewModel : ObservableObject
         _mediaService = mediaService;
         _weatherService = weatherService;
         _screenCaptureService = screenCaptureService;
+        _wirelessBatteryService = wirelessBatteryService;
         _updateService = updateService;
         _localizationService = localizationService;
         _themeService = themeService;
+        _showBatteryPopup = showBatteryPopup;
         _exitAppAsync = exitAppAsync;
         _dispatcher = dispatcher;
 
@@ -286,12 +240,12 @@ public sealed partial class MainViewModel : ObservableObject
         _previewImage = _previewPortraitBitmap;
 
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
-        RebuildLocalizedHudStyleOptions(_configService.Current.Display.Style);
-        RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
+        RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
         LoadFromConfig(_configService.Current);
         RefreshMonitors();
         RefreshWindows();
+        RefreshStartupStatus();
         RefreshLocalizedDynamicStrings();
 
         _displayService.DeviceInfoChanged += OnDeviceInfoChanged;
@@ -299,11 +253,13 @@ public sealed partial class MainViewModel : ObservableObject
         _displayService.PreviewFrameReady += OnPreviewFrameReady;
         _hardwareService.SnapshotUpdated += OnHardwareSnapshotUpdated;
         _weatherService.WeatherUpdated += OnWeatherUpdated;
+        _wirelessBatteryService.DevicesUpdated += OnWirelessDevicesUpdated;
         _localizationService.LanguageChanged += (_, _) => _dispatcher.BeginInvoke(OnLanguageChangedUi);
         _themeService.ThemeChanged += (_, _) => _dispatcher.BeginInvoke(() => ThemeVersion++);
 
         OnDeviceInfoChanged(this, _displayService.DeviceInfo);
         OnWeatherUpdated(this, _weatherService.Current);
+        OnWirelessDevicesUpdated(this, _wirelessBatteryService.CurrentDevices);
     }
 
     private void RebuildLocalizedThemeOptions(AppTheme selectedTheme)
@@ -328,46 +284,22 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private void RebuildLocalizedHudStyleOptions(VisualStyle selectedStyle)
+    private void RebuildLocalizedLcdThemeOptions(LcdThemeStyle selectedStyle)
     {
         _isLoadingConfig = true;
         try
         {
-            AvailableHudStyles.Clear();
-            AvailableHudStyles.Add(new HudStyleOption(
-                VisualStyle.CleanModern,
-                _localizationService.GetString("Str_HudStyleClean", "Clean & Modern")));
-            AvailableHudStyles.Add(new HudStyleOption(
-                VisualStyle.GamingCyberpunk,
-                _localizationService.GetString("Str_HudStyleCyberpunk", "Gaming / Cyberpunk")));
+            string lang = _configService.Current.General.Language;
+            AvailableLcdThemes.Clear();
+            foreach (var desc in LcdThemeRegistry.All)
+            {
+                AvailableLcdThemes.Add(new LcdThemeOption(
+                    desc.Style,
+                    LcdThemeRegistry.GetLocalizedName(desc.Style, lang)));
+            }
 
-            SelectedHudStyleOption = AvailableHudStyles.FirstOrDefault(s => s.Style == selectedStyle)
-                ?? AvailableHudStyles[0];
-        }
-        finally
-        {
-            _isLoadingConfig = false;
-        }
-    }
-
-    private void RebuildLocalizedMusicAmbientStyleOptions(MusicAmbientStyle selectedStyle)
-    {
-        _isLoadingConfig = true;
-        try
-        {
-            AvailableMusicAmbientStyles.Clear();
-            AvailableMusicAmbientStyles.Add(new MusicAmbientStyleOption(
-                MusicAmbientStyle.CyberTerminal,
-                _localizationService.GetString("Str_StyleCyberTerminal", "Cyber Terminal (Lemon & Violet)")));
-            AvailableMusicAmbientStyles.Add(new MusicAmbientStyleOption(
-                MusicAmbientStyle.OutrunSunset,
-                _localizationService.GetString("Str_StyleOutrunSunset", "Outrun Sunset (Synthwave '80)")));
-            AvailableMusicAmbientStyles.Add(new MusicAmbientStyleOption(
-                MusicAmbientStyle.VaporNeon,
-                _localizationService.GetString("Str_StyleVaporNeon", "Vapor Neon (Vinile & Neon)")));
-
-            SelectedMusicAmbientStyleOption = AvailableMusicAmbientStyles.FirstOrDefault(s => s.Style == selectedStyle)
-                ?? AvailableMusicAmbientStyles[0];
+            SelectedLcdThemeOption = AvailableLcdThemes.FirstOrDefault(t => t.Style == selectedStyle)
+                ?? AvailableLcdThemes[0];
         }
         finally
         {
@@ -403,49 +335,11 @@ public sealed partial class MainViewModel : ObservableObject
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
-        RebuildLocalizedHudStyleOptions(_configService.Current.Display.Style);
-        RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
+        RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
-        RebuildAutoSwitchRules(_configService.Current.AutoSwitch);
+        RefreshStartupStatus();
         RefreshLocalizedDynamicStrings();
     }
-
-    private void RebuildAutoSwitchRules(AutoSwitchConfig cfg)
-    {
-        var ordered = AutoSwitchService.GetOrderedRules(cfg);
-        AutoSwitchRules.Clear();
-
-        for (int i = 0; i < ordered.Count; i++)
-        {
-            var rule = ordered[i];
-            bool enabled = rule switch
-            {
-                AutoSwitchRuleKind.Gaming => cfg.SwitchToGamingWhenGameActive,
-                AutoSwitchRuleKind.Music => cfg.SwitchToMusicWhenPlaying,
-                _ => true
-            };
-
-            var item = new AutoSwitchPriorityRuleItem(
-                rule,
-                priorityNumber: i + 1,
-                title: GetLocalizedRuleTitle(rule, cfg.FallbackMode),
-                isEnabled: enabled,
-                onEnabledChanged: OnAutoSwitchRuleToggled)
-            {
-                CanMoveUp = i > 0,
-                CanMoveDown = i < ordered.Count - 1
-            };
-
-            AutoSwitchRules.Add(item);
-        }
-    }
-
-    private string GetLocalizedRuleTitle(AutoSwitchRuleKind rule, DisplayMode fallbackMode) => rule switch
-    {
-        AutoSwitchRuleKind.Gaming => _localizationService.GetString("Str_AutoSwitchRuleGaming", "Gioco in esecuzione → Gaming Stats"),
-        AutoSwitchRuleKind.Music => _localizationService.GetString("Str_AutoSwitchRuleMusic", "Musica in riproduzione (SMTC) → Music"),
-        _ => $"{_localizationService.GetString("Str_AutoSwitchRuleIdle", "Idle / Fallback →")} {FormatDisplayModeName(fallbackMode)}"
-    };
 
     private static string FormatDisplayModeName(DisplayMode mode) => mode switch
     {
@@ -455,57 +349,6 @@ public sealed partial class MainViewModel : ObservableObject
         DisplayMode.ScreenCast => "Screen Cast",
         _ => mode.ToString()
     };
-
-    private void OnAutoSwitchRuleToggled(AutoSwitchRuleKind rule, bool isEnabled)
-    {
-        if (_isLoadingConfig)
-            return;
-
-        if (rule == AutoSwitchRuleKind.Gaming)
-            SwitchToGamingWhenGameActive = isEnabled;
-        else if (rule == AutoSwitchRuleKind.Music)
-            SwitchToMusicWhenPlaying = isEnabled;
-
-        RefreshAutoSwitchLiveStatus();
-        _displayService.RequestImmediateRefresh();
-    }
-
-    [RelayCommand]
-    private void MoveAutoSwitchRuleUp(AutoSwitchPriorityRuleItem? item)
-    {
-        if (item is null) return;
-        int idx = AutoSwitchRules.IndexOf(item);
-        if (idx <= 0) return;
-
-        AutoSwitchRules.Move(idx, idx - 1);
-        PersistAutoSwitchRuleOrder();
-    }
-
-    [RelayCommand]
-    private void MoveAutoSwitchRuleDown(AutoSwitchPriorityRuleItem? item)
-    {
-        if (item is null) return;
-        int idx = AutoSwitchRules.IndexOf(item);
-        if (idx < 0 || idx >= AutoSwitchRules.Count - 1) return;
-
-        AutoSwitchRules.Move(idx, idx + 1);
-        PersistAutoSwitchRuleOrder();
-    }
-
-    private void PersistAutoSwitchRuleOrder()
-    {
-        for (int i = 0; i < AutoSwitchRules.Count; i++)
-        {
-            AutoSwitchRules[i].PriorityNumber = i + 1;
-            AutoSwitchRules[i].CanMoveUp = i > 0;
-            AutoSwitchRules[i].CanMoveDown = i < AutoSwitchRules.Count - 1;
-        }
-
-        var ordered = AutoSwitchRules.Select(r => r.Rule).ToArray();
-        UpdateConfig(c => AutoSwitchService.ApplyOrderedRules(c.AutoSwitch, ordered));
-        RefreshAutoSwitchLiveStatus();
-        _displayService.RequestImmediateRefresh();
-    }
 
     private string BuildAutoSwitchLiveStatusText()
     {
@@ -517,21 +360,15 @@ public sealed partial class MainViewModel : ObservableObject
 
         return decision.TriggeredRule switch
         {
-            AutoSwitchRuleKind.ScreenCastOverride => _localizationService.GetString(
-                "Str_AutoSwitchPausedScreenCast",
-                "Auto-Switch in pausa (Screen Cast attivo)"),
             AutoSwitchRuleKind.Gaming => string.Format(
-                _localizationService.GetString("Str_AutoSwitchLiveGame", "Attivo: Priorità {0} — Gioco ({1})"),
-                decision.ActivePrioritySlot,
+                _localizationService.GetString("Str_AutoSmartLiveGame", "✨ Auto Smart attivo — Gioco ({0}) → Gaming Stats"),
                 decision.Detail),
             AutoSwitchRuleKind.Music => string.Format(
-                _localizationService.GetString("Str_AutoSwitchLiveMusic", "Attivo: Priorità {0} — Musica ({1})"),
-                decision.ActivePrioritySlot,
+                _localizationService.GetString("Str_AutoSmartLiveMusic", "✨ Auto Smart attivo — Musica ({0}) → Music"),
                 decision.Detail),
-            AutoSwitchRuleKind.Idle => string.Format(
-                _localizationService.GetString("Str_AutoSwitchLiveIdle", "Attivo: Priorità {0} — Idle ({1})"),
-                decision.ActivePrioritySlot,
-                decision.Detail),
+            AutoSwitchRuleKind.Idle => _localizationService.GetString(
+                "Str_AutoSmartLiveIdle",
+                "✨ Auto Smart attivo — Idle (Ambient Weather)"),
             _ => string.Format(
                 _localizationService.GetString("Str_AutoSwitchLiveManual", "Modalità manuale — {0}"),
                 decision.Detail)
@@ -543,6 +380,17 @@ public sealed partial class MainViewModel : ObservableObject
         AutoSwitchLiveStatusText = BuildAutoSwitchLiveStatusText();
     }
 
+    private void RefreshStartupStatus()
+    {
+        var status = StartupTaskService.GetStartupStatus();
+        IsStartupTaskVerified = status.IsInstalled && status.PathMatchesCurrent;
+        StartupStatusMessage = status.IsInstalled
+            ? (status.PathMatchesCurrent
+                ? _localizationService.GetString("Str_StartupVerified", "Attivo — Task Scheduler verificato")
+                : _localizationService.GetString("Str_StartupNeedsSync", "Attivo — percorso da ri-sincronizzare"))
+            : _localizationService.GetString("Str_StartupInactive", "Disattivo");
+    }
+
     private void RefreshLocalizedDynamicStrings()
     {
         TestPatternButtonText = _displayService.IsTestPatternActive
@@ -551,9 +399,6 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (string.IsNullOrEmpty(UpdateStatusText))
             UpdateStatusText = _localizationService.GetString("Str_UpdateReady", "Pronto per verificare aggiornamenti.");
-
-        if (string.IsNullOrEmpty(StartupStatusMessage))
-            StartupStatusMessage = _localizationService.GetString("Str_StartupNotConfigured", "Task Scheduler non configurato.");
 
         if (string.IsNullOrEmpty(ConnectionStatusText))
             ConnectionStatusText = _localizationService.GetString("Str_UsbSearching", "Ricerca dispositivo 0402:3922...");
@@ -569,10 +414,9 @@ public sealed partial class MainViewModel : ObservableObject
             ConfigFilePath = _configService.ConfigFilePath;
             IsMockMode = cfg.Display.UseMockDisplay;
             SelectedManualMode = cfg.Display.ManualMode;
-            ActiveDisplayMode = cfg.AutoSwitch.Enabled && cfg.AutoSwitch.PausedForScreenCast
-                ? DisplayMode.ScreenCast
+            ActiveDisplayMode = cfg.AutoSwitch.Enabled
+                ? DisplayMode.AmbientWeather
                 : cfg.Display.ManualMode;
-            SelectedVisualStyle = cfg.Display.Style;
             AccentColorHex = cfg.Display.AccentColorHex;
             BrightnessPercent = cfg.Display.BrightnessPercent;
             SelectedRotation = cfg.Display.Rotation;
@@ -586,12 +430,7 @@ public sealed partial class MainViewModel : ObservableObject
             BackgroundOverlayOpacity = cfg.Display.BackgroundOverlayOpacity;
 
             AutoSwitchEnabled = cfg.AutoSwitch.Enabled;
-            IsAutoSwitchPausedForScreenCast = cfg.AutoSwitch.Enabled && cfg.AutoSwitch.PausedForScreenCast;
-            SwitchToGamingWhenGameActive = cfg.AutoSwitch.SwitchToGamingWhenGameActive;
-            SwitchToMusicWhenPlaying = cfg.AutoSwitch.SwitchToMusicWhenPlaying;
-            AutoSwitchFallbackMode = cfg.AutoSwitch.FallbackMode;
             GameIdleGraceSeconds = cfg.AutoSwitch.GameIdleGraceSeconds;
-            RebuildAutoSwitchRules(cfg.AutoSwitch);
 
             ScreenCastSourceKind = cfg.ScreenCast.SourceKind;
             ScreenCastFps = cfg.ScreenCast.TargetFps is 10 or 15 or 20 ? cfg.ScreenCast.TargetFps : 15;
@@ -602,6 +441,9 @@ public sealed partial class MainViewModel : ObservableObject
                 cfg.ScreenCast.RegionY,
                 cfg.ScreenCast.RegionWidth,
                 cfg.ScreenCast.RegionHeight);
+
+            BatteryAlertsEnabled = cfg.Battery.Enabled;
+            BatteryLowThresholdPercent = cfg.Battery.LowBatteryThresholdPercent;
 
             WeatherCityQuery = cfg.Weather.CityName;
 
@@ -616,14 +458,8 @@ public sealed partial class MainViewModel : ObservableObject
                 l => l.Code.Equals(cfg.General.Language, StringComparison.OrdinalIgnoreCase)) ?? AvailableLanguages[0];
             SelectedThemeOption = AvailableThemes.FirstOrDefault(
                 t => t.Theme == cfg.General.Theme) ?? AvailableThemes[0];
-            SelectedManualModeOption = AvailableManualDisplayModes.FirstOrDefault(
-                m => m.Mode == cfg.Display.ManualMode) ?? AvailableManualDisplayModes[0];
-            SelectedFallbackModeOption = AvailableDisplayModes.FirstOrDefault(
-                m => m.Mode == cfg.AutoSwitch.FallbackMode) ?? AvailableDisplayModes[2];
-            SelectedHudStyleOption = AvailableHudStyles.FirstOrDefault(
-                s => s.Style == cfg.Display.Style) ?? AvailableHudStyles[0];
-            SelectedMusicAmbientStyleOption = AvailableMusicAmbientStyles.FirstOrDefault(
-                s => s.Style == cfg.Display.MusicAmbientStyle) ?? AvailableMusicAmbientStyles[0];
+            SelectedLcdThemeOption = AvailableLcdThemes.FirstOrDefault(
+                t => t.Style == cfg.Display.ThemeStyle) ?? AvailableLcdThemes[0];
             SelectedScreenCastFitOption = AvailableScreenCastFits.FirstOrDefault(
                 f => f.Mode == cfg.ScreenCast.FitMode) ?? AvailableScreenCastFits[1];
             SelectedSensorIntervalOption = AvailableSensorIntervals.FirstOrDefault(
@@ -634,6 +470,8 @@ public sealed partial class MainViewModel : ObservableObject
             _isLoadingConfig = false;
         }
 
+        OnPropertyChanged(nameof(ActiveModeButtonKey));
+        OnPropertyChanged(nameof(IsScreenCastActive));
         RefreshHardwareProtocolBar();
         RefreshAutoSwitchLiveStatus();
     }
@@ -682,6 +520,17 @@ public sealed partial class MainViewModel : ObservableObject
             ? $"{w.CityName}: {w.TemperatureC:0.0}°C — {w.Description}"
             : $"{w.CityName}: Open-Meteo...";
         _dispatcher.BeginInvoke(() => WeatherCurrentSummary = summary, DispatcherPriority.Background);
+    }
+
+    private void OnWirelessDevicesUpdated(object? sender, IReadOnlyList<WirelessDeviceBatteryInfo> devices)
+    {
+        _dispatcher.BeginInvoke(() =>
+        {
+            DetectedWirelessDevices.Clear();
+            foreach (var d in devices)
+                DetectedWirelessDevices.Add(d);
+            HasDetectedWirelessDevices = DetectedWirelessDevices.Count > 0;
+        }, DispatcherPriority.Background);
     }
 
     private void OnDeviceInfoChanged(object? sender, DisplayDeviceInfo info)
@@ -770,32 +619,10 @@ public sealed partial class MainViewModel : ObservableObject
         _themeService.ApplyTheme(value.Theme);
     }
 
-    partial void OnSelectedManualModeOptionChanged(DisplayModeOption? value)
+    partial void OnSelectedLcdThemeOptionChanged(LcdThemeOption? value)
     {
         if (_isLoadingConfig || value is null) return;
-        if (SelectedManualMode != value.Mode)
-            SelectedManualMode = value.Mode;
-    }
-
-    partial void OnSelectedFallbackModeOptionChanged(DisplayModeOption? value)
-    {
-        if (_isLoadingConfig || value is null) return;
-        if (AutoSwitchFallbackMode != value.Mode)
-            AutoSwitchFallbackMode = value.Mode;
-    }
-
-    partial void OnSelectedHudStyleOptionChanged(HudStyleOption? value)
-    {
-        if (_isLoadingConfig || value is null) return;
-        SelectedVisualStyle = value.Style;
-        UpdateConfig(c => c.Display.Style = value.Style);
-        _displayService.RequestImmediateRefresh();
-    }
-
-    partial void OnSelectedMusicAmbientStyleOptionChanged(MusicAmbientStyleOption? value)
-    {
-        if (_isLoadingConfig || value is null) return;
-        UpdateConfig(c => c.Display.MusicAmbientStyle = value.Style);
+        UpdateConfig(c => c.Display.ThemeStyle = value.Style);
         _displayService.RequestImmediateRefresh();
     }
 
@@ -861,6 +688,18 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateConfig(c => c.ScreenCast.LockAspect4By3 = value);
     }
 
+    partial void OnBatteryAlertsEnabledChanged(bool value)
+    {
+        if (_isLoadingConfig) return;
+        UpdateConfig(c => c.Battery.Enabled = value);
+    }
+
+    partial void OnBatteryLowThresholdPercentChanged(int value)
+    {
+        if (_isLoadingConfig) return;
+        UpdateConfig(c => c.Battery.LowBatteryThresholdPercent = Math.Clamp(value, 5, 40));
+    }
+
     partial void OnSelectedSensorIntervalOptionChanged(PollIntervalOption? value)
     {
         if (_isLoadingConfig || value is null) return;
@@ -868,50 +707,28 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     partial void OnIsMockModeChanged(bool value) => UpdateConfig(c => c.Display.UseMockDisplay = value);
+
     partial void OnSelectedManualModeChanged(DisplayMode value)
     {
         UpdateConfig(c => c.Display.ManualMode = value);
+        OnPropertyChanged(nameof(ActiveModeButtonKey));
+        OnPropertyChanged(nameof(IsScreenCastActive));
+
         if (!_isLoadingConfig)
         {
-            var match = AvailableManualDisplayModes.FirstOrDefault(m => m.Mode == value);
-            if (match is not null && !Equals(SelectedManualModeOption, match))
-                SelectedManualModeOption = match;
-
             if (value == DisplayMode.ScreenCast)
             {
-                if (AutoSwitchEnabled)
-                {
-                    IsAutoSwitchPausedForScreenCast = true;
-                    UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = true);
-                }
-
-                ActiveDisplayMode = DisplayMode.ScreenCast;
                 if (ScreenCastSourceKind == ScreenCastSourceKind.Monitor)
                     RefreshMonitors();
                 else if (ScreenCastSourceKind == ScreenCastSourceKind.Window)
                     RefreshWindows();
-            }
-            else if (IsAutoSwitchPausedForScreenCast)
-            {
-                IsAutoSwitchPausedForScreenCast = false;
-                UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = false);
             }
 
             RefreshAutoSwitchLiveStatus();
             _displayService.RequestImmediateRefresh();
         }
     }
-    partial void OnSelectedVisualStyleChanged(VisualStyle value)
-    {
-        UpdateConfig(c => c.Display.Style = value);
-        if (!_isLoadingConfig)
-        {
-            var match = AvailableHudStyles.FirstOrDefault(s => s.Style == value);
-            if (match is not null && !Equals(SelectedHudStyleOption, match))
-                SelectedHudStyleOption = match;
-            _displayService.RequestImmediateRefresh();
-        }
-    }
+
     partial void OnAccentColorHexChanged(string value)
     {
         if (!string.IsNullOrWhiteSpace(value))
@@ -946,46 +763,19 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnAutoSwitchEnabledChanged(bool value)
     {
-        if (!_isLoadingConfig)
+        UpdateConfig(c =>
         {
-            IsAutoSwitchPausedForScreenCast = false;
-            UpdateConfig(c =>
-            {
-                c.AutoSwitch.Enabled = value;
-                c.AutoSwitch.PausedForScreenCast = false;
-            });
+            c.AutoSwitch.Enabled = value;
+            c.AutoSwitch.PausedForScreenCast = false;
+        });
 
-            if (value && SelectedManualMode == DisplayMode.ScreenCast)
-            {
-                SelectedManualMode = DisplayMode.GamingResources;
-            }
-        }
-        else
-        {
-            UpdateConfig(c => c.AutoSwitch.Enabled = value);
-        }
-
+        OnPropertyChanged(nameof(ActiveModeButtonKey));
+        OnPropertyChanged(nameof(IsScreenCastActive));
         RefreshAutoSwitchLiveStatus();
         _displayService.RequestImmediateRefresh();
     }
-    partial void OnSwitchToGamingWhenGameActiveChanged(bool value) => UpdateConfig(c => c.AutoSwitch.SwitchToGamingWhenGameActive = value);
-    partial void OnSwitchToMusicWhenPlayingChanged(bool value) => UpdateConfig(c => c.AutoSwitch.SwitchToMusicWhenPlaying = value);
+
     partial void OnGameIdleGraceSecondsChanged(int value) => UpdateConfig(c => c.AutoSwitch.GameIdleGraceSeconds = Math.Clamp(value, 0, 15));
-    partial void OnAutoSwitchFallbackModeChanged(DisplayMode value)
-    {
-        UpdateConfig(c => c.AutoSwitch.FallbackMode = value);
-        if (!_isLoadingConfig)
-        {
-            var match = AvailableDisplayModes.FirstOrDefault(m => m.Mode == value);
-            if (match is not null && !Equals(SelectedFallbackModeOption, match))
-                SelectedFallbackModeOption = match;
-            var idleRule = AutoSwitchRules.FirstOrDefault(r => r.Rule == AutoSwitchRuleKind.Idle);
-            if (idleRule is not null)
-                idleRule.Title = GetLocalizedRuleTitle(AutoSwitchRuleKind.Idle, value);
-            RefreshAutoSwitchLiveStatus();
-            _displayService.RequestImmediateRefresh();
-        }
-    }
 
     partial void OnMinimizeToTrayOnCloseChanged(bool value) => UpdateConfig(c => c.General.MinimizeToTrayOnClose = value);
     partial void OnClearDisplayOnExitChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnExit = value);
@@ -999,8 +789,16 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         UpdateConfig(c => c.General.StartWithWindows = value);
-        var (_, msg) = StartupTaskService.SetStartupEnabled(value, startMinimized: StartMinimizedToTray);
-        StartupStatusMessage = msg;
+        var (ok, msg) = StartupTaskService.SetStartupEnabled(value, startMinimized: true);
+        if (ok)
+        {
+            RefreshStartupStatus();
+        }
+        else
+        {
+            IsStartupTaskVerified = false;
+            StartupStatusMessage = msg;
+        }
     }
 
     partial void OnSelectedGeoCityChanged(GeoCityResult? value)
@@ -1046,6 +844,28 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task RefreshWirelessDevicesAsync()
+    {
+        await _wirelessBatteryService.RefreshNowAsync();
+    }
+
+    [RelayCommand]
+    private void TestBatteryPopup()
+    {
+        var sample = DetectedWirelessDevices.FirstOrDefault()
+            ?? new WirelessDeviceBatteryInfo(
+                "test:controller",
+                "Wireless Controller",
+                WirelessDeviceKind.Controller,
+                15,
+                false,
+                "Test");
+
+        var previewDevice = sample with { BatteryPercent = Math.Min(sample.BatteryPercent, Math.Max(5, BatteryLowThresholdPercent - 5)) };
+        _showBatteryPopup(previewDevice);
+    }
+
+    [RelayCommand]
     public async Task CheckForUpdatesAsync()
     {
         if (IsCheckingUpdates || IsDownloadingUpdate)
@@ -1085,7 +905,6 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            // Persist release notes before restart so the Patch Notes modal displays them immediately after launch
             if (!string.IsNullOrWhiteSpace(_pendingUpdateVersion))
             {
                 _configService.Update(c =>
@@ -1134,19 +953,15 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (modeName == "Auto")
         {
-            IsAutoSwitchPausedForScreenCast = false;
             UpdateConfig(c =>
             {
                 c.AutoSwitch.Enabled = true;
                 c.AutoSwitch.PausedForScreenCast = false;
             });
 
-            if (SelectedManualMode == DisplayMode.ScreenCast)
-            {
-                SelectedManualMode = DisplayMode.GamingResources;
-            }
-
             AutoSwitchEnabled = true;
+            OnPropertyChanged(nameof(ActiveModeButtonKey));
+            OnPropertyChanged(nameof(IsScreenCastActive));
             RefreshAutoSwitchLiveStatus();
             _displayService.RequestImmediateRefresh();
             return;
@@ -1154,40 +969,21 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (Enum.TryParse<DisplayMode>(modeName, out var mode))
         {
-            if (mode == DisplayMode.ScreenCast)
+            UpdateConfig(c =>
             {
-                // Manual override: temporarily pause Auto-Switch without overwriting user's AutoSwitch.Enabled preference
-                if (AutoSwitchEnabled)
-                {
-                    IsAutoSwitchPausedForScreenCast = true;
-                    UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = true);
-                }
+                c.AutoSwitch.Enabled = false;
+                c.AutoSwitch.PausedForScreenCast = false;
+                c.Display.ManualMode = mode;
+            });
 
-                SelectedManualMode = DisplayMode.ScreenCast;
-                ActiveDisplayMode = DisplayMode.ScreenCast;
-                if (ScreenCastSourceKind == ScreenCastSourceKind.Monitor)
-                    RefreshMonitors();
-                else if (ScreenCastSourceKind == ScreenCastSourceKind.Window)
-                    RefreshWindows();
-
-                RefreshAutoSwitchLiveStatus();
-                _displayService.RequestImmediateRefresh();
-                return;
-            }
-
-            IsAutoSwitchPausedForScreenCast = false;
-            UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = false);
             AutoSwitchEnabled = false;
             SelectedManualMode = mode;
+            ActiveDisplayMode = mode;
+            OnPropertyChanged(nameof(ActiveModeButtonKey));
+            OnPropertyChanged(nameof(IsScreenCastActive));
             RefreshAutoSwitchLiveStatus();
             _displayService.RequestImmediateRefresh();
         }
-    }
-
-    [RelayCommand]
-    private void ResumeAutoSwitch()
-    {
-        SetQuickMode("Auto");
     }
 
     [RelayCommand]
@@ -1342,17 +1138,13 @@ public sealed partial class MainViewModel : ObservableObject
         ApplyBackgroundFile(target, dialog.FileName);
     }
 
-    /// <summary>
-    /// Handles files received via elevated Win32 WM_DROPFILES or standard WPF Drag &amp; Drop.
-    /// Applies the background immediately to the active/selected display mode and surfaces clear UI feedback.
-    /// </summary>
     public bool ApplyDroppedFiles(IReadOnlyList<string> droppedFiles)
     {
         string? candidate = BackgroundMediaHelper.PickDropCandidate(droppedFiles);
         if (string.IsNullOrWhiteSpace(candidate))
             return false;
 
-        bool isOnDisplayTab = SelectedSectionIndex == 0;
+        bool isOnDisplayTab = SelectedSectionIndex == 1;
         string target = BackgroundMediaHelper.ResolveDropTarget(ActiveDisplayMode, IsDropTargetGaming, isOnDisplayTab);
 
         IsDropTargetGaming = string.Equals(target, "Gaming", StringComparison.OrdinalIgnoreCase);
@@ -1360,7 +1152,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         bool ok = ApplyBackgroundFile(target, candidate);
         if (!isOnDisplayTab)
-            SelectedSectionIndex = 0;
+            SelectedSectionIndex = 1;
 
         return ok;
     }

@@ -26,6 +26,7 @@ public partial class App : Application
     private MediaSmtcService? _mediaService;
     private AudioSpectrumService? _audioSpectrumService;
     private ScreenCaptureService? _screenCaptureService;
+    private WirelessBatteryService? _wirelessBatteryService;
     private WeatherService? _weatherService;
     private UpdateService? _updateService;
     private IFrameRenderer? _renderer;
@@ -33,6 +34,7 @@ public partial class App : Application
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
     private TaskbarIcon? _trayIcon;
+    private BatteryAlertWindow? _activeBatteryPopup;
     private bool _isExiting;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -50,6 +52,9 @@ public partial class App : Application
         _localizationService = new LocalizationService();
         _themeService = new ThemeService();
 
+        // Automatically keep Windows Task Scheduler auto-start synced after updates & clean legacy tasks
+        _ = Task.Run(() => StartupTaskService.EnsureStartupTaskSynced(_configService.Current.General.StartWithWindows));
+
         // Apply saved language and fixed Lemon & Violet theme before creating the main window
         _localizationService.ApplyLanguage(_configService.Current.General.Language);
         _themeService.ApplyTheme(WoofDisplayManager.Core.Models.AppTheme.LemonViolet);
@@ -60,6 +65,7 @@ public partial class App : Application
         _mediaService = new MediaSmtcService();
         _audioSpectrumService = new AudioSpectrumService();
         _screenCaptureService = new ScreenCaptureService();
+        _wirelessBatteryService = new WirelessBatteryService(_configService);
         _weatherService = new WeatherService(_configService);
         _openRgbService = new OpenRgbService(_configService, _hardwareService, _mediaService);
         _updateService = new UpdateService();
@@ -86,6 +92,7 @@ public partial class App : Application
 
         _mediaService.MediaChanged += (_, _) => _displayService.RequestImmediateRefresh();
         _weatherService.WeatherUpdated += (_, _) => _displayService.RequestImmediateRefresh();
+        _wirelessBatteryService.LowBatteryAlertRaised += (_, device) => ShowBatteryAlertPopup(device);
 
         _mainViewModel = new MainViewModel(
             _configService,
@@ -97,9 +104,11 @@ public partial class App : Application
             _fanControllerService,
             _openRgbService,
             _screenCaptureService,
+            _wirelessBatteryService,
             _updateService,
             _localizationService,
             _themeService,
+            ShowBatteryAlertPopup,
             ExitApplicationAsync,
             Dispatcher);
 
@@ -116,6 +125,7 @@ public partial class App : Application
         _weatherService.Start();
         await _mediaService.StartAsync();
         _openRgbService.Start();
+        _wirelessBatteryService.Start();
         _displayService.Start();
 
         bool startMinimized = e.Args.Any(a =>
@@ -143,6 +153,52 @@ public partial class App : Application
                 }
             });
         }
+    }
+
+    public void ShowBatteryAlertPopup(WirelessDeviceBatteryInfo device)
+    {
+        if (_isExiting || _configService is null || _localizationService is null)
+            return;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_isExiting)
+                return;
+
+            try
+            {
+                if (_activeBatteryPopup is not null)
+                {
+                    try { _activeBatteryPopup.Close(); } catch { /* ignore */ }
+                    _activeBatteryPopup = null;
+                }
+
+                var cfg = _configService.Current;
+                var style = BatteryAlertPopupStyle.Resolve(
+                    cfg.Display.ThemeStyle,
+                    cfg.Display.AccentColorHex,
+                    cfg.Argb.StaticColorHex);
+
+                string header = _localizationService.GetString("Str_BatteryPopupHeader", "Batteria Wireless Scarica");
+                string msgFmt = _localizationService.GetString(
+                    "Str_BatteryPopupBodyFormat",
+                    "Batteria al {0}% — Ricordati di metterlo in carica.");
+                string body = string.Format(msgFmt, Math.Clamp(device.BatteryPercent, 0, 100));
+
+                var popup = new BatteryAlertWindow(device, style, header, body);
+                popup.Closed += (_, _) =>
+                {
+                    if (ReferenceEquals(_activeBatteryPopup, popup))
+                        _activeBatteryPopup = null;
+                };
+                _activeBatteryPopup = popup;
+                popup.Show();
+            }
+            catch
+            {
+                // Never crash UI on optional toast failure
+            }
+        });
     }
 
     private bool _patchNotesCheckedThisSession;
@@ -174,7 +230,7 @@ public partial class App : Application
             notes = _configService.Current.General.PendingPatchNotes;
         }
 
-        // 2. Fallback: fetch the exact tag's GitHub Release notes (e.g. first upgrade from v0.5.0)
+        // 2. Fallback: fetch the exact tag's GitHub Release notes
         if (string.IsNullOrWhiteSpace(notes))
         {
             notes = await _updateService.FetchReleaseNotesForVersionAsync(currentVersion);
@@ -239,7 +295,7 @@ public partial class App : Application
         contextMenu.Items.Add(openItem);
         contextMenu.Items.Add(new Separator());
 
-        var autoItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAuto", "Modalità: Auto-Switch") };
+        var autoItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeAuto", "Modalità: ✨ Auto Smart") };
         autoItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("Auto");
         contextMenu.Items.Add(autoItem);
 
@@ -265,7 +321,7 @@ public partial class App : Application
         settingsItem.Click += (_, _) =>
         {
             ShowMainWindow();
-            _mainViewModel?.SelectSectionCommand.Execute("3");
+            _mainViewModel?.SelectSectionCommand.Execute("4");
         };
         contextMenu.Items.Add(settingsItem);
 
@@ -320,6 +376,18 @@ public partial class App : Application
 
         _isExiting = true;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+
+        if (_activeBatteryPopup is not null)
+        {
+            try { _activeBatteryPopup.Close(); } catch { /* ignore */ }
+            _activeBatteryPopup = null;
+        }
+
+        if (_wirelessBatteryService is not null)
+        {
+            await _wirelessBatteryService.StopAsync();
+            _wirelessBatteryService.Dispose();
+        }
 
         if (_fanControllerService is not null)
         {

@@ -105,13 +105,13 @@
                                        Padding="0"
                                        ToolTip="{DynamicResource Str_TooltipSettings}"
                                        Command="{Binding SelectSectionCommand}"
-                                       CommandParameter="3">
+                                       CommandParameter="4">
                                 <ui:Button.Style>
                                     <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
                                         <Setter Property="Appearance" Value="Secondary" />
                                         <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="3">
+                                            <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="4">
                                                 <Setter Property="Appearance" Value="Primary" />
                                                 <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
                                                 <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
@@ -223,7 +223,7 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- Top: Brand Header + Primary Navigation -->
+                    <!-- Top: Brand Header + Primary Navigation (clean, without NAVIGAZIONE text) -->
                     <StackPanel>
                         <!-- WoofDisplayHub Brand Header -->
                         <Border Background="{DynamicResource AppCardBrush}"
@@ -250,14 +250,9 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Text="{DynamicResource Str_NavHeader}"
-                                   FontSize="10.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AppMutedTextBrush}"
-                                   Margin="8,0,0,8" />
-
-                        <ui:Button Content="{DynamicResource Str_NavDisplay}"
-                                   Icon="{ui:SymbolIcon Tv24}"
+                        <!-- Home (Default Landing Page) -->
+                        <ui:Button Content="{DynamicResource Str_NavHome}"
+                                   Icon="{ui:SymbolIcon Home24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
                                    Margin="0,0,0,6"
@@ -280,8 +275,8 @@
                             </ui:Button.Style>
                         </ui:Button>
 
-                        <ui:Button Content="{DynamicResource Str_NavFans}"
-                                   Icon="{ui:SymbolIcon Gauge24}"
+                        <ui:Button Content="{DynamicResource Str_NavDisplay}"
+                                   Icon="{ui:SymbolIcon Tv24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
                                    Margin="0,0,0,6"
@@ -304,8 +299,8 @@
                             </ui:Button.Style>
                         </ui:Button>
 
-                        <ui:Button Content="{DynamicResource Str_NavArgb}"
-                                   Icon="{ui:SymbolIcon Color24}"
+                        <ui:Button Content="{DynamicResource Str_NavFans}"
+                                   Icon="{ui:SymbolIcon Gauge24}"
                                    HorizontalAlignment="Stretch"
                                    HorizontalContentAlignment="Left"
                                    Margin="0,0,0,6"
@@ -327,6 +322,30 @@
                                 </Style>
                             </ui:Button.Style>
                         </ui:Button>
+
+                        <ui:Button Content="{DynamicResource Str_NavArgb}"
+                                   Icon="{ui:SymbolIcon Color24}"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Margin="0,0,0,6"
+                                   Command="{Binding SelectSectionCommand}"
+                                   CommandParameter="3">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Transparent" />
+                                    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="3">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                            <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -338,12 +357,25 @@
                     BorderThickness="0,1,0,0"
                     Padding="24,20">
                 <Grid>
+                    <views:HomeView>
+                        <views:HomeView.Style>
+                            <Style TargetType="views:HomeView">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:HomeView.Style>
+                    </views:HomeView>
+
                     <views:DisplayView>
                         <views:DisplayView.Style>
                             <Style TargetType="views:DisplayView">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="0">
+                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="1">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -356,7 +388,7 @@
                             <Style TargetType="views:FansView">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="1">
+                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="2">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -369,7 +401,7 @@
                             <Style TargetType="views:ArgbView">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="2">
+                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="3">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -382,7 +414,7 @@
                             <Style TargetType="views:SettingsView">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="3">
+                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="4">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>

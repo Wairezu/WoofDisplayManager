@@ -8,6 +8,25 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.9.0] — 2026-12-19 *(Modifica principale — Dashboard Home, 13 Temi Unificati Theme & Style, Auto Smart Semplificato, Avvio Automatico Affidabile & Batteria Wireless)*
+### Novità Principali
+- **Nuova Dashboard `Home` come schermata di avvio & Sidebar più pulita**:
+  - Rimossa la scritta `"NAVIGAZIONE"` e aggiunta **`Home`** come prima voce in alto e pagina aperta di default.
+  - Tutto a 1 clic in un'unica schermata: **Anteprima Live 320×240**, selettore rapido delle **5 modalità display**, selettore unico **`Theme & Style`**, controllo globale **Ventole** e controllo globale **LED ARGB** (modalità + colori base + 3 preset Custom).
+- **Sistema `Theme & Style` Unificato con 13 Temi**:
+  - Un solo selettore applica lo stile scelto in modo coerente a **Gaming Stats**, **Music**, **Ambient Weather** e **Popup Batteria Wireless**.
+  - **13 temi disponibili**: *Clean & Modern*, *Cyberpunk Synthwave*, *Matrix*, *Antica Roma*, *Western*, *Lovecraftiano*, *Fumetto*, *DC Style*, *Marvel Style*, *Pompompurin*, *Zelda*, *8-Bit Retro* e *Cybersecurity* (migrazione automatica dei vecchi profili *Cyber Terminal* e *Vapor Neon* verso *Cyberpunk Synthwave*).
+- **Modalità `✨ Auto Smart` Semplificata (zero duplicati)**:
+  - Rimossi i menu a tendina ridondanti e le regole complesse: ora c'è una sola barra chiara con 5 pulsanti uguali (**`✨ Auto Smart` | `Gaming Stats` | `Music` | `Ambient Weather` | `Screen Cast`**).
+  - Priorità fissa e prevedibile: **1. Gioco attivo → Gaming Stats** (anche con Spotify aperto) • **2. Musica in riproduzione → Music** • **3. Idle → Ambient Weather**.
+- **Monitoraggio Batteria Dispositivi Wireless + Mini Popup non invasivo**:
+  - Controlla automaticamente ogni 60 secondi (0% impatto in gioco) la batteria di **controller Xbox/XInput**, **mouse**, **tastiere** e **cuffie Bluetooth/BLE** senza driver esterni.
+  - Mostra un mini popup discreto in basso a destra **senza mai rubare il focus nei giochi fullscreen**, sincronizzato ai colori del tema attivo in `Theme & Style` (con chiusura automatica dopo 8 secondi, cooldown di 30 minuti, soglia configurabile in Impostazioni e pulsante **Test Popup Batteria**).
+- **Fix Avvio Automatico con Windows**:
+  - Task pianificato migliorato con ritardo iniziale di 4 secondi per dare tempo a USB e OpenRGB, stato verificato in tempo reale in **Impostazioni**, pulizia automatica dei vecchi task obsoleti e ri-sincronizzazione automatica del percorso dopo ogni aggiornamento.
+
+---
+
 ## [0.8.0] — 2026-12-19 *(Modifica principale — Nuova Modalità Display Screen Cast)*
 ### Nuova Modalità: Screen Cast in Tempo Reale
 - **4ª modalità display manuale (`Screen Cast`)**:

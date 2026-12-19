@@ -95,14 +95,86 @@ public sealed class ConfigService
                 }
 
                 var json = File.ReadAllText(ConfigFilePath);
-                var loaded = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions);
-                return Sanitize(loaded ?? new AppConfig());
+                var loaded = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? new AppConfig();
+                MigrateLegacyThemeFields(json, loaded);
+                return Sanitize(loaded);
             }
             catch
             {
                 return new AppConfig();
             }
         }
+    }
+
+    /// <summary>
+    /// Transparently migrates pre-v0.9 configs that used dual Style / MusicAmbientStyle fields
+    /// (including removed CyberTerminal / VaporNeon presets) into the unified Display.ThemeStyle.
+    /// </summary>
+    public static void MigrateLegacyThemeFields(string rawJson, AppConfig cfg)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            });
+
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return;
+
+            if (!TryGetPropertyCaseInsensitive(doc.RootElement, "Display", out var displayEl)
+                || displayEl.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            // If ThemeStyle is already present in JSON, LcdThemeStyleJsonConverter already handled it
+            if (TryGetPropertyCaseInsensitive(displayEl, "ThemeStyle", out _))
+                return;
+
+            string? legacyMusicStyle = TryGetPropertyCaseInsensitive(displayEl, "MusicAmbientStyle", out var masEl)
+                && masEl.ValueKind == JsonValueKind.String
+                ? masEl.GetString()
+                : null;
+
+            string? legacyHudStyle = TryGetPropertyCaseInsensitive(displayEl, "Style", out var hudEl)
+                && hudEl.ValueKind == JsonValueKind.String
+                ? hudEl.GetString()
+                : null;
+
+            // Any legacy synth/cyber style migrates cleanly to CyberpunkSynthwave
+            if (string.Equals(legacyHudStyle, "GamingCyberpunk", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(legacyMusicStyle, "OutrunSunset", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(legacyMusicStyle, "CyberTerminal", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(legacyMusicStyle, "VaporNeon", StringComparison.OrdinalIgnoreCase))
+            {
+                cfg.Display.ThemeStyle = LcdThemeStyle.CyberpunkSynthwave;
+            }
+            else
+            {
+                cfg.Display.ThemeStyle = LcdThemeStyle.CleanModern;
+            }
+        }
+        catch
+        {
+            // Keep default cleanly if JSON inspection fails
+        }
+    }
+
+    private static bool TryGetPropertyCaseInsensitive(JsonElement obj, string name, out JsonElement value)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
     }
 
     public void Save()
@@ -146,21 +218,32 @@ public sealed class ConfigService
     private static AppConfig Sanitize(AppConfig cfg)
     {
         cfg.Display ??= new DisplayConfig();
+        cfg.ScreenCast ??= new ScreenCastConfig();
         cfg.AutoSwitch ??= new AutoSwitchConfig();
         cfg.Weather ??= new WeatherConfig();
         cfg.Fans ??= new FanConfig();
         cfg.Argb ??= new ArgbConfig();
+        cfg.Battery ??= new BatteryMonitorConfig();
         cfg.General ??= new GeneralConfig();
 
         cfg.Display.BrightnessPercent = Math.Clamp(cfg.Display.BrightnessPercent, 0, 100);
         cfg.Display.GifFps = Math.Clamp(cfg.Display.GifFps, 1, 25);
         cfg.Display.BackgroundOverlayOpacity = Math.Clamp(cfg.Display.BackgroundOverlayOpacity, 0, 90);
+        if (!Enum.IsDefined(typeof(LcdThemeStyle), cfg.Display.ThemeStyle))
+            cfg.Display.ThemeStyle = LcdThemeStyle.CleanModern;
+
+        cfg.AutoSwitch.GameIdleGraceSeconds = Math.Clamp(cfg.AutoSwitch.GameIdleGraceSeconds, 0, 15);
         cfg.Weather.RefreshIntervalMinutes = Math.Clamp(cfg.Weather.RefreshIntervalMinutes, 10, 120);
         cfg.Fans.EmergencyTemperatureC = Math.Clamp(cfg.Fans.EmergencyTemperatureC, 65f, 105f);
         cfg.Fans.PollIntervalMs = Math.Clamp(cfg.Fans.PollIntervalMs, 500, 5000);
         cfg.Argb.BrightnessPercent = Math.Clamp(cfg.Argb.BrightnessPercent, 0, 100);
         cfg.Argb.EffectSpeed = Math.Clamp(cfg.Argb.EffectSpeed, 1, 100);
         cfg.Argb.Port = Math.Clamp(cfg.Argb.Port, 1, 65535);
+        cfg.Argb.EnsureCustomColorPresets();
+
+        cfg.Battery.LowBatteryThresholdPercent = Math.Clamp(cfg.Battery.LowBatteryThresholdPercent, 5, 40);
+        cfg.Battery.PollIntervalSeconds = Math.Clamp(cfg.Battery.PollIntervalSeconds, 15, 300);
+        cfg.Battery.AlertCooldownMinutes = Math.Clamp(cfg.Battery.AlertCooldownMinutes, 1, 120);
 
         cfg.General.Language = cfg.General.Language?.ToLowerInvariant() switch
         {

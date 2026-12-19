@@ -19,42 +19,15 @@ public sealed record AutoSwitchDecision(
 );
 
 /// <summary>
-/// Pure, deterministic 3-priority Auto-Switch resolver that picks the active LCD DisplayMode
-/// based on user-ordered priorities (Gaming, Music, Idle Fallback), active game detection
-/// with Alt+Tab debounce grace period, media playback, and temporary Screen Cast manual pause.
+/// Clean, deterministic Auto Smart resolver with fixed priority order:
+///   1. Active game (including Alt+Tab exit debounce) -> Gaming Stats (even if Music is playing!)
+///   2. Music playing via SMTC (when no game is active) -> Music
+///   3. Idle / Default -> Ambient Weather
+/// Selecting any of the 4 manual modes (Gaming Stats / Music / Ambient Weather / Screen Cast)
+/// disables Auto Smart cleanly until the user clicks Auto Smart again.
 /// </summary>
 public static class AutoSwitchService
 {
-    public static IReadOnlyList<AutoSwitchRuleKind> GetOrderedRules(AutoSwitchConfig cfg)
-    {
-        var entries = new (AutoSwitchRuleKind Rule, int Priority, int TieBreak)[]
-        {
-            (AutoSwitchRuleKind.Gaming, cfg.PriorityGaming, 0),
-            (AutoSwitchRuleKind.Music, cfg.PriorityMusic, 1),
-            (AutoSwitchRuleKind.Idle, cfg.PriorityIdle, 2)
-        };
-
-        return entries
-            .OrderBy(e => e.Priority)
-            .ThenBy(e => e.TieBreak)
-            .Select(e => e.Rule)
-            .ToArray();
-    }
-
-    public static void ApplyOrderedRules(AutoSwitchConfig cfg, IReadOnlyList<AutoSwitchRuleKind> ordered)
-    {
-        int slot = 1;
-        foreach (var rule in ordered)
-        {
-            switch (rule)
-            {
-                case AutoSwitchRuleKind.Gaming: cfg.PriorityGaming = slot++; break;
-                case AutoSwitchRuleKind.Music: cfg.PriorityMusic = slot++; break;
-                case AutoSwitchRuleKind.Idle: cfg.PriorityIdle = slot++; break;
-            }
-        }
-    }
-
     public static DisplayMode ResolveEffectiveMode(
         AppConfig config,
         FpsSnapshot fps,
@@ -68,16 +41,7 @@ public static class AutoSwitchService
         MediaSnapshot media,
         DateTime utcNow)
     {
-        // Screen Cast is a manual override mode: temporarily pauses Auto-Switch so casting is never interrupted
-        if (config.Display.ManualMode == DisplayMode.ScreenCast && (config.AutoSwitch.PausedForScreenCast || !config.AutoSwitch.Enabled))
-        {
-            return new AutoSwitchDecision(
-                DisplayMode.ScreenCast,
-                config.AutoSwitch.Enabled ? AutoSwitchRuleKind.ScreenCastOverride : AutoSwitchRuleKind.Manual,
-                0,
-                FormatModeLabel(DisplayMode.ScreenCast));
-        }
-
+        // Legacy Screen Cast pause safety (if an existing config had PausedForScreenCast=true)
         if (config.AutoSwitch.PausedForScreenCast)
         {
             return new AutoSwitchDecision(
@@ -96,67 +60,46 @@ public static class AutoSwitchService
                 FormatModeLabel(config.Display.ManualMode));
         }
 
-        bool gameTrigger = config.AutoSwitch.SwitchToGamingWhenGameActive
-            && IsGameConsideredActive(fps, config.AutoSwitch.GameIdleGraceSeconds, utcNow);
-
-        bool musicTrigger = config.AutoSwitch.SwitchToMusicWhenPlaying
-            && media.HasActiveSession
-            && media.IsPlaying;
-
-        var ordered = GetOrderedRules(config.AutoSwitch);
-        for (int i = 0; i < ordered.Count; i++)
+        // Priority 1 (Highest): Active game -> Gaming Stats (ALWAYS wins over Music!)
+        if (IsGameConsideredActive(fps, config.AutoSwitch.GameIdleGraceSeconds, utcNow))
         {
-            int prioritySlot = i + 1;
-            switch (ordered[i])
-            {
-                case AutoSwitchRuleKind.Gaming when gameTrigger:
-                {
-                    string proc = string.IsNullOrWhiteSpace(fps.ActiveProcessName)
-                        ? "3D"
-                        : fps.ActiveProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-                            ? fps.ActiveProcessName
-                            : $"{fps.ActiveProcessName}.exe";
-                    return new AutoSwitchDecision(DisplayMode.GamingResources, AutoSwitchRuleKind.Gaming, prioritySlot, proc);
-                }
-
-                case AutoSwitchRuleKind.Music when musicTrigger:
-                {
-                    string app = !string.IsNullOrWhiteSpace(media.SourceAppName)
-                        ? media.SourceAppName
-                        : !string.IsNullOrWhiteSpace(media.Artist) ? media.Artist : "SMTC";
-                    return new AutoSwitchDecision(DisplayMode.MusicNowPlaying, AutoSwitchRuleKind.Music, prioritySlot, app);
-                }
-
-                case AutoSwitchRuleKind.Idle:
-                    return new AutoSwitchDecision(
-                        config.AutoSwitch.FallbackMode,
-                        AutoSwitchRuleKind.Idle,
-                        prioritySlot,
-                        FormatModeLabel(config.AutoSwitch.FallbackMode));
-            }
+            string proc = string.IsNullOrWhiteSpace(fps.ActiveProcessName)
+                ? "3D"
+                : fps.ActiveProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    ? fps.ActiveProcessName
+                    : $"{fps.ActiveProcessName}.exe";
+            return new AutoSwitchDecision(DisplayMode.GamingResources, AutoSwitchRuleKind.Gaming, 1, proc);
         }
 
+        // Priority 2: Music playing (only when no game is active) -> Music
+        if (media.HasActiveSession && media.IsPlaying)
+        {
+            string app = !string.IsNullOrWhiteSpace(media.SourceAppName)
+                ? media.SourceAppName
+                : !string.IsNullOrWhiteSpace(media.Artist) ? media.Artist : "SMTC";
+            return new AutoSwitchDecision(DisplayMode.MusicNowPlaying, AutoSwitchRuleKind.Music, 2, app);
+        }
+
+        // Priority 3 (Idle / Default): Ambient Weather (never duplicates Music on Idle)
         return new AutoSwitchDecision(
-            config.AutoSwitch.FallbackMode,
+            DisplayMode.AmbientWeather,
             AutoSwitchRuleKind.Idle,
             3,
-            FormatModeLabel(config.AutoSwitch.FallbackMode));
+            FormatModeLabel(DisplayMode.AmbientWeather));
     }
 
-    public static bool IsGameConsideredActive(FpsSnapshot fps, int idleGraceSeconds, DateTime utcNow)
+    public static bool IsGameConsideredActive(FpsSnapshot fps, int graceSeconds, DateTime utcNow)
     {
         if (fps.IsGameActive)
             return true;
 
-        if (idleGraceSeconds > 0 && fps.LastActiveUtc > DateTime.MinValue)
-        {
-            return (utcNow - fps.LastActiveUtc).TotalSeconds <= idleGraceSeconds;
-        }
-
-        return false;
+        int clampedGrace = Math.Clamp(graceSeconds, 0, 15);
+        return clampedGrace > 0
+            && fps.LastActiveUtc != DateTime.MinValue
+            && (utcNow - fps.LastActiveUtc).TotalSeconds < clampedGrace;
     }
 
-    private static string FormatModeLabel(DisplayMode mode) => mode switch
+    public static string FormatModeLabel(DisplayMode mode) => mode switch
     {
         DisplayMode.GamingResources => "Gaming Stats",
         DisplayMode.MusicNowPlaying => "Music",

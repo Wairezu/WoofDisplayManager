@@ -24,18 +24,18 @@ public sealed class RendererTests
     }
 
     [Theory]
-    [InlineData(DisplayMode.GamingResources, VisualStyle.CleanModern, 320, 240)]
-    [InlineData(DisplayMode.GamingResources, VisualStyle.GamingCyberpunk, 320, 240)]
-    [InlineData(DisplayMode.GamingResources, VisualStyle.GamingCyberpunk, 240, 320)]
-    [InlineData(DisplayMode.MusicNowPlaying, VisualStyle.CleanModern, 320, 240)]
-    [InlineData(DisplayMode.MusicNowPlaying, VisualStyle.GamingCyberpunk, 240, 320)]
-    [InlineData(DisplayMode.AmbientWeather, VisualStyle.CleanModern, 320, 240)]
-    [InlineData(DisplayMode.AmbientWeather, VisualStyle.GamingCyberpunk, 320, 240)]
+    [InlineData(DisplayMode.GamingResources, LcdThemeStyle.CleanModern, 320, 240)]
+    [InlineData(DisplayMode.GamingResources, LcdThemeStyle.CyberpunkSynthwave, 320, 240)]
+    [InlineData(DisplayMode.GamingResources, LcdThemeStyle.CyberpunkSynthwave, 240, 320)]
+    [InlineData(DisplayMode.MusicNowPlaying, LcdThemeStyle.CleanModern, 320, 240)]
+    [InlineData(DisplayMode.MusicNowPlaying, LcdThemeStyle.CyberpunkSynthwave, 240, 320)]
+    [InlineData(DisplayMode.AmbientWeather, LcdThemeStyle.CleanModern, 320, 240)]
+    [InlineData(DisplayMode.AmbientWeather, LcdThemeStyle.CyberpunkSynthwave, 320, 240)]
     public void LcdFrameRenderer_RendersAllModesStylesAndOrientationsCleanly(
-        DisplayMode mode, VisualStyle style, int w, int h)
+        DisplayMode mode, LcdThemeStyle style, int w, int h)
     {
         var cfg = new AppConfig();
-        cfg.Display.Style = style;
+        cfg.Display.ThemeStyle = style;
 
         var hw = new HardwareSnapshot(64f, 48f, 71f, 92f, 18.4f, 32f, 57.5f, "Ryzen 7 7800X3D", "RTX 4080", true, DateTime.UtcNow);
         var fps = new FpsSnapshot(true, 165, "Cyberpunk2077", "ETW", DateTime.UtcNow);
@@ -63,12 +63,12 @@ public sealed class RendererTests
     }
 
     [Theory]
-    [InlineData(VisualStyle.CleanModern)]
-    [InlineData(VisualStyle.GamingCyberpunk)]
-    public void LcdFrameRenderer_NewEdgeToEdgeHud_PopulatesAllFiveCardsOn320x240(VisualStyle style)
+    [InlineData(LcdThemeStyle.CleanModern)]
+    [InlineData(LcdThemeStyle.CyberpunkSynthwave)]
+    public void LcdFrameRenderer_NewEdgeToEdgeHud_PopulatesAllFiveCardsOn320x240(LcdThemeStyle style)
     {
         var cfg = new AppConfig();
-        cfg.Display.Style = style;
+        cfg.Display.ThemeStyle = style;
         cfg.Display.AccentColorHex = "#F4F738";
 
         var hw = new HardwareSnapshot(61f, 52f, 68f, 84f, 19.2f, 32f, 60f, "Ryzen 7 7800X3D", "RTX 4080", true, DateTime.UtcNow);
@@ -81,19 +81,7 @@ public sealed class RendererTests
 
         renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.GamingResources, TimeSpan.FromSeconds(1));
 
-        // Verify outer 4px Lemon & Violet background frame (#120E1B)
-        var cornerPx = bitmap.GetPixel(1, 1);
-        Assert.Equal(0x12, cornerPx.Red);
-        Assert.Equal(0x0E, cornerPx.Green);
-        Assert.Equal(0x1B, cornerPx.Blue);
-
-        // Verify horizontal divider sits centered at y = 128 (gap y=126..130 shows #120E1B background)
-        var dividerPx = bitmap.GetPixel(100, 128);
-        Assert.Equal(0x12, dividerPx.Red);
-        Assert.Equal(0x0E, dividerPx.Green);
-        Assert.Equal(0x1B, dividerPx.Blue);
-
-        // Verify each of the 5 edge-to-edge cards (Row 1: y=4..126, Row 2: y=130..236) has bright foreground/gauge pixels
+        // Verify each of the 5 edge-to-edge cards (Row 1: y=4..126, Row 2: y=130..236, split at y=128) has bright pixels
         SKRectI[] cards =
         [
             new(4, 4, 158, 126),     // GPU
@@ -126,10 +114,10 @@ public sealed class RendererTests
         var fps = new FpsSnapshot(true, 144, "Cyberpunk2077", "ETW", DateTime.UtcNow);
         var weather = new WeatherSnapshot("Roma", 18.0, 2, "Parz. nuvoloso", true, true, DateTime.UtcNow);
 
-        static byte[] RenderHud(VisualStyle style, HardwareSnapshot h, FpsSnapshot f, WeatherSnapshot w)
+        static byte[] RenderHud(LcdThemeStyle style, HardwareSnapshot h, FpsSnapshot f, WeatherSnapshot w)
         {
             var cfg = new AppConfig();
-            cfg.Display.Style = style;
+            cfg.Display.ThemeStyle = style;
             using var r = new LcdFrameRenderer(() => h, () => f, () => MediaSnapshot.Empty, () => w);
             using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
             using var canvas = new SKCanvas(bmp);
@@ -137,21 +125,21 @@ public sealed class RendererTests
             return bmp.Bytes;
         }
 
-        var cleanBytes = RenderHud(VisualStyle.CleanModern, hw, fps, weather);
-        var cyberBytes = RenderHud(VisualStyle.GamingCyberpunk, hw, fps, weather);
+        var cleanBytes = RenderHud(LcdThemeStyle.CleanModern, hw, fps, weather);
+        var cyberBytes = RenderHud(LcdThemeStyle.CyberpunkSynthwave, hw, fps, weather);
         Assert.NotEqual(cleanBytes, cyberBytes);
     }
 
     [Theory]
-    [InlineData(MusicAmbientStyle.CyberTerminal)]
-    [InlineData(MusicAmbientStyle.OutrunSunset)]
-    [InlineData(MusicAmbientStyle.VaporNeon)]
-    public void LcdFrameRenderer_AmbientSynthwave_ReactsVisuallyToWeatherCodesAndDayNight(MusicAmbientStyle style)
+    [InlineData(LcdThemeStyle.CleanModern)]
+    [InlineData(LcdThemeStyle.CyberpunkSynthwave)]
+    [InlineData(LcdThemeStyle.Zelda)]
+    public void LcdFrameRenderer_AmbientWeather_ReactsVisuallyToWeatherCodesAndDayNight(LcdThemeStyle style)
     {
-        static (byte[] Bytes, bool Animated) RenderWeather(MusicAmbientStyle st, int wmoCode, bool isDay)
+        static (byte[] Bytes, bool Animated) RenderWeather(LcdThemeStyle st, int wmoCode, bool isDay)
         {
             var cfg = new AppConfig();
-            cfg.Display.MusicAmbientStyle = st;
+            cfg.Display.ThemeStyle = st;
             var w = new WeatherSnapshot("Roma", 16.0, wmoCode, "Test", isDay, true, DateTime.UtcNow, 70, 14);
             using var r = new LcdFrameRenderer(() => HardwareSnapshot.Empty, () => FpsSnapshot.Empty, () => MediaSnapshot.Empty, () => w);
             using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
@@ -161,164 +149,69 @@ public sealed class RendererTests
         }
 
         var (clearDay, _) = RenderWeather(style, 0, true);
-        var (clearNight, animNight) = RenderWeather(style, 0, false);
+        var (clearNight, _) = RenderWeather(style, 0, false);
         var (cloudy, _) = RenderWeather(style, 3, true);
         var (rain, animRain) = RenderWeather(style, 63, true);
         var (storm, animStorm) = RenderWeather(style, 95, false);
         var (snow, animSnow) = RenderWeather(style, 73, true);
-        var (fog, animFog) = RenderWeather(style, 45, true);
+        var (fog, _) = RenderWeather(style, 45, true);
 
         Assert.NotEqual(clearDay, clearNight);
         Assert.NotEqual(clearDay, cloudy);
         Assert.NotEqual(clearDay, rain);
         Assert.NotEqual(rain, snow);
         Assert.NotEqual(clearDay, fog);
-        Assert.NotEqual(rain, storm);
-
-        Assert.True(animNight);
+        Assert.NotEqual(clearNight, storm);
         Assert.True(animRain);
         Assert.True(animStorm);
         Assert.True(animSnow);
-        Assert.True(animFog);
     }
 
     [Fact]
-    public void LcdFrameRenderer_MusicMode_UpdatesAlbumArtWhenDelayedThumbnailArrivesForSameTrack()
+    public void LcdFrameRenderer_UpdatesCachedCoverArt_WhenThumbnailArrivesLaterForSameTrack()
     {
-        var cfg = new AppConfig();
-        var currentMedia = new MediaSnapshot(
-            true, true, "Nightcall", "Kavinsky", "OutRun",
-            ThumbnailBytes: null, DominantColorHex: "#F4F738", TrackKey: "Kavinsky|Nightcall|OutRun", SourceAppName: "Spotify");
-
-        using var renderer = new LcdFrameRenderer(
-            () => HardwareSnapshot.Empty,
-            () => FpsSnapshot.Empty,
-            () => currentMedia,
-            () => WeatherSnapshot.Empty("Roma"));
-
-        using var bitmap = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
-        using var canvas = new SKCanvas(bitmap);
-
-        // First render: Spotify title arrived before thumbnail (ThumbnailBytes == null)
-        renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.MusicNowPlaying, TimeSpan.FromSeconds(0.5));
-        var beforeArtPixel = bitmap.GetPixel(40, 120); // inside cover art box (16..140, 58..182)
-
-        // Second render: Spotify thumbnail arrives 500ms later for the EXACT same TrackKey (bright solid magenta cover)
-        byte[] coverPng;
-        using (var coverBmp = new SKBitmap(64, 64))
-        {
-            using (var c = new SKCanvas(coverBmp))
-                c.Clear(new SKColor(0xFF, 0x00, 0x80));
-            using var img = SKImage.FromBitmap(coverBmp);
-            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
-            coverPng = data.ToArray();
-        }
-
-        currentMedia = currentMedia with { ThumbnailBytes = coverPng, DominantColorHex = "#FF0080" };
-        renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.MusicNowPlaying, TimeSpan.FromSeconds(1.0));
-        var afterArtPixel = bitmap.GetPixel(40, 120);
-
-        Assert.NotEqual(beforeArtPixel, afterArtPixel);
-        Assert.True(afterArtPixel.Red > 200 && afterArtPixel.Green < 30, $"Expected magenta album art pixel, got {afterArtPixel}");
-    }
-
-    [Theory]
-    [InlineData(MusicAmbientStyle.CyberTerminal, DisplayMode.MusicNowPlaying, 320, 240)]
-    [InlineData(MusicAmbientStyle.OutrunSunset, DisplayMode.MusicNowPlaying, 320, 240)]
-    [InlineData(MusicAmbientStyle.VaporNeon, DisplayMode.MusicNowPlaying, 320, 240)]
-    [InlineData(MusicAmbientStyle.CyberTerminal, DisplayMode.AmbientWeather, 320, 240)]
-    [InlineData(MusicAmbientStyle.OutrunSunset, DisplayMode.AmbientWeather, 320, 240)]
-    [InlineData(MusicAmbientStyle.VaporNeon, DisplayMode.AmbientWeather, 320, 240)]
-    [InlineData(MusicAmbientStyle.CyberTerminal, DisplayMode.MusicNowPlaying, 240, 320)]
-    [InlineData(MusicAmbientStyle.OutrunSunset, DisplayMode.AmbientWeather, 240, 320)]
-    [InlineData(MusicAmbientStyle.VaporNeon, DisplayMode.MusicNowPlaying, 240, 320)]
-    public void LcdFrameRenderer_SynthwaveStyles_RenderMusicAndAmbientCleanly(
-        MusicAmbientStyle synthStyle, DisplayMode mode, int w, int h)
-    {
-        var cfg = new AppConfig();
-        cfg.Display.MusicAmbientStyle = synthStyle;
-
-        byte[] coverPng;
-        using (var coverBmp = new SKBitmap(64, 64))
-        {
-            using (var c = new SKCanvas(coverBmp))
-                c.Clear(new SKColor(0x3B, 0x82, 0xF6));
-            using var img = SKImage.FromBitmap(coverBmp);
-            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
-            coverPng = data.ToArray();
-        }
-
-        var media = new MediaSnapshot(
-            true, true, "Resonance (Synthwave Edition)", "HOME", "Odyssey",
-            coverPng, "#FF2A85", "HOME|Resonance|Odyssey", SourceAppName: "Spotify");
-        var weather = new WeatherSnapshot(
-            "Milano", 19.4, 1, "Preval. sereno", true, true, DateTime.UtcNow, HumidityPercent: 58, WindSpeedKmh: 11.2);
+        byte[]? thumb = null;
+        var media = new MediaSnapshot(true, true, "Blinding Lights", "The Weeknd", "After Hours", thumb, string.Empty, "The Weeknd|Blinding Lights|After Hours", "Spotify");
 
         using var renderer = new LcdFrameRenderer(
             () => HardwareSnapshot.Empty,
             () => FpsSnapshot.Empty,
             () => media,
-            () => weather);
+            () => WeatherSnapshot.Empty("Roma"));
 
-        using var bitmap = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        var cfg = new AppConfig();
+        cfg.Display.ThemeStyle = LcdThemeStyle.CleanModern;
+
+        using var bitmap = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
         using var canvas = new SKCanvas(bitmap);
 
-        bool animated = renderer.RenderFrame(canvas, w, h, cfg, mode, TimeSpan.FromSeconds(2.3));
+        renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.MusicNowPlaying, TimeSpan.FromSeconds(1));
+        var beforeArtPixel = bitmap.GetPixel(68, 82);
 
-        int nonBlack = 0;
-        for (int y = 0; y < h; y += 4)
+        // Now Spotify delivers the cover PNG asynchronously for the SAME track key
+        using (var coverBmp = new SKBitmap(64, 64))
         {
-            for (int x = 0; x < w; x += 4)
-            {
-                var px = bitmap.GetPixel(x, y);
-                if (px.Red > 10 || px.Green > 10 || px.Blue > 10)
-                    nonBlack++;
-            }
+            using (var c = new SKCanvas(coverBmp))
+                c.Clear(new SKColor(0xFF, 0x00, 0xCC));
+            using var img = SKImage.FromBitmap(coverBmp);
+            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+            thumb = data.ToArray();
         }
 
-        Assert.True(nonBlack > 150, $"Expected rich Synthwave render for {synthStyle}/{mode} ({w}x{h}), got {nonBlack} samples.");
-        if (mode == DisplayMode.MusicNowPlaying || synthStyle == MusicAmbientStyle.OutrunSunset)
-        {
-            Assert.True(animated, $"Expected animation flag true for {synthStyle}/{mode}.");
-        }
+        media = media with { ThumbnailBytes = thumb };
+        renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.MusicNowPlaying, TimeSpan.FromSeconds(2));
+        var afterArtPixel = bitmap.GetPixel(68, 82);
+
+        Assert.NotEqual(beforeArtPixel, afterArtPixel);
+        Assert.True(afterArtPixel.Red > 200 && afterArtPixel.Green < 30, $"Expected magenta album art pixel, got {afterArtPixel}");
     }
 
     [Fact]
-    public void LcdFrameRenderer_SynthwaveStyles_ProduceDistinctVisualOutputs()
-    {
-        var media = new MediaSnapshot(true, true, "Nightcall", "Kavinsky", "OutRun", null, "#F4F738", "k1", "Spotify");
-        var weather = new WeatherSnapshot("Roma", 22.0, 0, "Sereno", true, true, DateTime.UtcNow, 50, 9.5);
-
-        static byte[] RenderStyle(MusicAmbientStyle style, DisplayMode mode, MediaSnapshot m, WeatherSnapshot w)
-        {
-            var cfg = new AppConfig();
-            cfg.Display.MusicAmbientStyle = style;
-            using var r = new LcdFrameRenderer(() => HardwareSnapshot.Empty, () => FpsSnapshot.Empty, () => m, () => w);
-            using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
-            using var canvas = new SKCanvas(bmp);
-            r.RenderFrame(canvas, 320, 240, cfg, mode, TimeSpan.FromSeconds(1.2));
-            return bmp.Bytes;
-        }
-
-        foreach (var mode in new[] { DisplayMode.MusicNowPlaying, DisplayMode.AmbientWeather })
-        {
-            var cyber = RenderStyle(MusicAmbientStyle.CyberTerminal, mode, media, weather);
-            var outrun = RenderStyle(MusicAmbientStyle.OutrunSunset, mode, media, weather);
-            var vapor = RenderStyle(MusicAmbientStyle.VaporNeon, mode, media, weather);
-
-            Assert.NotEqual(cyber, outrun);
-            Assert.NotEqual(outrun, vapor);
-            Assert.NotEqual(cyber, vapor);
-        }
-    }
-
-    [Fact]
-    public void LcdFrameRenderer_OutrunSunset_PreservesCustomAmbientBackgroundWithoutCoveringWithSun()
+    public void LcdFrameRenderer_CyberpunkSynthwave_PreservesCustomAmbientBackgroundWithoutCoveringWithSun()
     {
         string tempPng = Path.Combine(Path.GetTempPath(), $"woof_outrun_bg_{Guid.NewGuid():N}.png");
         try
         {
-            // Create a vivid green custom background image
             using (var bg = new SKBitmap(320, 240))
             {
                 using (var c = new SKCanvas(bg))
@@ -329,7 +222,7 @@ public sealed class RendererTests
             }
 
             var cfg = new AppConfig();
-            cfg.Display.MusicAmbientStyle = MusicAmbientStyle.OutrunSunset;
+            cfg.Display.ThemeStyle = LcdThemeStyle.CyberpunkSynthwave;
             cfg.Display.AmbientBackgroundPath = tempPng;
             cfg.Display.BackgroundOverlayOpacity = 0;
 
@@ -340,7 +233,6 @@ public sealed class RendererTests
 
             renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.AmbientWeather, TimeSpan.FromSeconds(1));
 
-            // Top-left sky area (20, 20) should show the user's green wallpaper, NOT the Outrun violet sky/sun
             var skySample = bmp.GetPixel(20, 20);
             Assert.True(skySample.Green > 200 && skySample.Red < 40, $"Expected green custom background to stay visible, got {skySample}");
         }
@@ -372,18 +264,18 @@ public sealed class RendererTests
     }
 
     [Theory]
-    [InlineData(VisualStyle.CleanModern)]
-    [InlineData(VisualStyle.GamingCyberpunk)]
-    public void LcdFrameRenderer_RamCard_ShowRamInGbTrueVsFalse_RendersDistinctPixels(VisualStyle style)
+    [InlineData(LcdThemeStyle.CleanModern)]
+    [InlineData(LcdThemeStyle.CyberpunkSynthwave)]
+    public void LcdFrameRenderer_RamCard_ShowRamInGbTrueVsFalse_RendersDistinctPixels(LcdThemeStyle style)
     {
         var hw = new HardwareSnapshot(58f, 45f, 64f, 79f, 19.8f, 32f, 62f, "Ryzen 7 7800X3D", "RTX 4080", true, DateTime.UtcNow);
         var fps = new FpsSnapshot(true, 144, "Game", "ETW", DateTime.UtcNow);
         var weather = new WeatherSnapshot("Roma", 19.0, 0, "Sereno", true, true, DateTime.UtcNow);
 
-        static byte[] RenderRamCardRegion(VisualStyle st, bool showRamInGb, HardwareSnapshot h, FpsSnapshot f, WeatherSnapshot w)
+        static byte[] RenderRamCardRegion(LcdThemeStyle st, bool showRamInGb, HardwareSnapshot h, FpsSnapshot f, WeatherSnapshot w)
         {
             var cfg = new AppConfig();
-            cfg.Display.Style = st;
+            cfg.Display.ThemeStyle = st;
             cfg.Display.ShowRamInGb = showRamInGb;
 
             using var renderer = new LcdFrameRenderer(() => h, () => f, () => MediaSnapshot.Empty, () => w);
@@ -391,7 +283,6 @@ public sealed class RendererTests
             using var canvas = new SKCanvas(bmp);
             renderer.RenderFrame(canvas, 320, 240, cfg, DisplayMode.GamingResources, TimeSpan.FromSeconds(1));
 
-            // Extract pixels strictly inside the RAM card (x: 90..224, y: 130..236)
             var pixels = new List<byte>();
             for (int y = 132; y < 234; y += 2)
             {

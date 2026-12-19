@@ -35,7 +35,7 @@ public sealed class PreviewTestRenderer : IFrameRenderer
         var now = DateTime.Now;
         canvas.DrawText(now.ToString("HH:mm:ss"), logicalWidth / 2f, logicalHeight / 2f + 12, SKTextAlign.Center, _clockFont, _textPaint);
 
-        var modeLabel = $"{effectiveMode} • {config.Display.Style}";
+        var modeLabel = $"{effectiveMode} • {config.Display.ThemeStyle}";
         canvas.DrawText(modeLabel, logicalWidth / 2f, logicalHeight - 36, SKTextAlign.Center, _subFont, _mutedPaint);
         canvas.DrawText("Thermalright 0402:3922 • 320×240", logicalWidth / 2f, logicalHeight - 18, SKTextAlign.Center, _subFont, _mutedPaint);
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace WoofDisplayManager.Core.Models;
@@ -27,19 +28,80 @@ public enum ScreenCastFitMode
     Stretch = 2
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
-public enum VisualStyle
+/// <summary>
+/// Unified 13-theme selector ("Theme &amp; Style") applied consistently across
+/// Gaming Stats, Music, Ambient Weather, Screen Cast status cards, and Wireless Battery Alert popups.
+/// Includes automatic migration from legacy CyberTerminal / VaporNeon / OutrunSunset / GamingCyberpunk values.
+/// </summary>
+[JsonConverter(typeof(LcdThemeStyleJsonConverter))]
+public enum LcdThemeStyle
 {
     CleanModern = 0,
-    GamingCyberpunk = 1
+    CyberpunkSynthwave = 1,
+    Matrix = 2,
+    AncientRome = 3,
+    Western = 4,
+    Lovecraftian = 5,
+    ComicBook = 6,
+    DcStyle = 7,
+    MarvelStyle = 8,
+    Pompompurin = 9,
+    Zelda = 10,
+    Retro8Bit = 11,
+    Cybersecurity = 12
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
-public enum MusicAmbientStyle
+/// <summary>
+/// Tolerant JSON converter for <see cref="LcdThemeStyle"/> that cleanly migrates legacy theme strings
+/// (e.g. "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") to <see cref="LcdThemeStyle.CyberpunkSynthwave"/>.
+/// </summary>
+public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
 {
-    CyberTerminal = 0,
-    OutrunSunset = 1,
-    VaporNeon = 2
+    public static LcdThemeStyle ParseOrMigrate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return LcdThemeStyle.CleanModern;
+
+        string trimmed = raw.Trim();
+        if (Enum.TryParse<LcdThemeStyle>(trimmed, ignoreCase: true, out var parsed)
+            && Enum.IsDefined(typeof(LcdThemeStyle), parsed))
+        {
+            return parsed;
+        }
+
+        // Legacy v0.5–v0.8 theme names migrated cleanly to CyberpunkSynthwave
+        if (trimmed.Equals("CyberTerminal", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("VaporNeon", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("OutrunSunset", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("GamingCyberpunk", StringComparison.OrdinalIgnoreCase))
+        {
+            return LcdThemeStyle.CyberpunkSynthwave;
+        }
+
+        return LcdThemeStyle.CleanModern;
+    }
+
+    public override LcdThemeStyle Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int num))
+        {
+            return Enum.IsDefined(typeof(LcdThemeStyle), num)
+                ? (LcdThemeStyle)num
+                : LcdThemeStyle.CleanModern;
+        }
+
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return ParseOrMigrate(reader.GetString());
+        }
+
+        return LcdThemeStyle.CleanModern;
+    }
+
+    public override void Write(Utf8JsonWriter writer, LcdThemeStyle value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToString());
+    }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -78,7 +140,16 @@ public sealed class AppConfig
     public WeatherConfig Weather { get; set; } = new();
     public FanConfig Fans { get; set; } = new();
     public ArgbConfig Argb { get; set; } = new();
+    public BatteryMonitorConfig Battery { get; set; } = new();
     public GeneralConfig General { get; set; } = new();
+}
+
+public sealed class BatteryMonitorConfig
+{
+    public bool Enabled { get; set; } = true;
+    public int LowBatteryThresholdPercent { get; set; } = 20;
+    public int PollIntervalSeconds { get; set; } = 60;
+    public int AlertCooldownMinutes { get; set; } = 30;
 }
 
 public sealed class ScreenCastConfig
@@ -100,8 +171,7 @@ public sealed class ScreenCastConfig
 public sealed class DisplayConfig
 {
     public DisplayMode ManualMode { get; set; } = DisplayMode.GamingResources;
-    public VisualStyle Style { get; set; } = VisualStyle.CleanModern;
-    public MusicAmbientStyle MusicAmbientStyle { get; set; } = MusicAmbientStyle.CyberTerminal;
+    public LcdThemeStyle ThemeStyle { get; set; } = LcdThemeStyle.CleanModern;
     public string AccentColorHex { get; set; } = "#F4F738";
     public int BrightnessPercent { get; set; } = 100;
     public DisplayRotation Rotation { get; set; } = DisplayRotation.Rotate90;
@@ -122,13 +192,7 @@ public sealed class AutoSwitchConfig
 {
     public bool Enabled { get; set; } = true;
     public bool PausedForScreenCast { get; set; } = false;
-    public bool SwitchToGamingWhenGameActive { get; set; } = true;
-    public bool SwitchToMusicWhenPlaying { get; set; } = true;
-    public DisplayMode FallbackMode { get; set; } = DisplayMode.AmbientWeather;
-    public int PriorityGaming { get; set; } = 1;
-    public int PriorityMusic { get; set; } = 2;
-    public int PriorityIdle { get; set; } = 3;
-    public int GameIdleGraceSeconds { get; set; } = 4;
+    public int GameIdleGraceSeconds { get; set; } = 5;
 }
 
 public sealed class WeatherConfig
@@ -255,11 +319,11 @@ public sealed class GeneralConfig
     public string Language { get; set; } = "it";
     public AppTheme Theme { get; set; } = AppTheme.LemonViolet;
     public int SensorPollIntervalMs { get; set; } = 1000;
-    public bool StartWithWindows { get; set; } = false;
-    public bool StartMinimizedToTray { get; set; } = true;
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool ClearDisplayOnExit { get; set; } = true;
     public bool ClearDisplayOnSleep { get; set; } = true;
+    public bool StartWithWindows { get; set; } = false;
+    public bool StartMinimizedToTray { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
     public string LastSeenAppVersion { get; set; } = string.Empty;
     public string PendingPatchNotes { get; set; } = string.Empty;

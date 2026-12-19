@@ -172,10 +172,10 @@ public sealed class MusicTimelineAndSpectrumTests
     }
 
     [Theory]
-    [InlineData(MusicAmbientStyle.CyberTerminal)]
-    [InlineData(MusicAmbientStyle.OutrunSunset)]
-    [InlineData(MusicAmbientStyle.VaporNeon)]
-    public void LcdFrameRenderer_MusicPresets_RenderRealTimelineAndPauseStopsAnimation(MusicAmbientStyle style)
+    [InlineData(LcdThemeStyle.CleanModern)]
+    [InlineData(LcdThemeStyle.CyberpunkSynthwave)]
+    [InlineData(LcdThemeStyle.Zelda)]
+    public void LcdFrameRenderer_MusicPresets_RenderRealTimelineAndPauseStopsAnimation(LcdThemeStyle style)
     {
         var t0 = new DateTimeOffset(2026, 12, 18, 18, 30, 0, TimeSpan.Zero);
         var currentNow = t0;
@@ -197,7 +197,7 @@ public sealed class MusicTimelineAndSpectrumTests
         float[] testSpectrum = [0.9f, 0.8f, 0.7f, 0.5f, 0.6f, 0.4f, 0.8f, 0.5f, 0.3f, 0.6f, 0.4f, 0.2f, 0.5f, 0.3f];
 
         var cfg = new AppConfig();
-        cfg.Display.MusicAmbientStyle = style;
+        cfg.Display.ThemeStyle = style;
 
         using var renderer = new LcdFrameRenderer(
             () => HardwareSnapshot.Empty,

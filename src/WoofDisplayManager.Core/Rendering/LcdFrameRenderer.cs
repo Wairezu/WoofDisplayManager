@@ -58,6 +58,8 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     private readonly SKPaint _strokePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
     private readonly SKPaint _textPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPath _scratchPath = new();
+    private readonly LcdThemePainter _themePainter = new();
+    private bool _lastUseMonospace;
 
     private static readonly SKColor LemonVioletBg = new(0x12, 0x0E, 0x1B);
     private static readonly SKColor LemonVioletCard = new(0x1C, 0x15, 0x2B);
@@ -129,6 +131,28 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _fontMicro = new SKFont(_boldTypeface, 8.5f) { Edging = SKFontEdging.Antialias, Subpixel = true };
     }
 
+    private void ApplyThemeTypeface(bool useMonospace)
+    {
+        if (useMonospace == _lastUseMonospace)
+            return;
+
+        _lastUseMonospace = useMonospace;
+        var boldTf = useMonospace ? _themePainter.MonoTypeface : _boldTypeface;
+        var regTf = useMonospace ? _themePainter.MonoTypeface : _regularTypeface;
+
+        _fontHuge.Typeface = boldTf;
+        _fontHero.Typeface = boldTf;
+        _fontGaugeTemp.Typeface = boldTf;
+        _fontBig.Typeface = boldTf;
+        _fontMetric.Typeface = boldTf;
+        _fontClockCompact.Typeface = boldTf;
+        _fontTitle.Typeface = boldTf;
+        _fontBody.Typeface = regTf;
+        _fontSmall.Typeface = boldTf;
+        _fontTiny.Typeface = boldTf;
+        _fontMicro.Typeface = boldTf;
+    }
+
     public bool RenderFrame(SKCanvas canvas, int w, int h, AppConfig config, DisplayMode effectiveMode, TimeSpan elapsed)
     {
         canvas.ResetMatrix();
@@ -137,20 +161,20 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         canvas.DrawRect(0, 0, w, h, _fillPaint);
         _fillPaint.BlendMode = SKBlendMode.SrcOver;
 
-        var accent = ParseColor(config.Display.AccentColorHex, new SKColor(0xF4, 0xF7, 0x38));
-        bool cyberpunk = config.Display.Style == VisualStyle.GamingCyberpunk;
+        var theme = LcdThemeRegistry.Resolve(config.Display.ThemeStyle, config.Display.AccentColorHex);
+        ApplyThemeTypeface(theme.UseMonospace);
 
         return effectiveMode switch
         {
-            DisplayMode.GamingResources => RenderGamingMode(canvas, w, h, config, accent, cyberpunk, elapsed),
-            DisplayMode.MusicNowPlaying => RenderMusicMode(canvas, w, h, config, accent, cyberpunk, elapsed),
-            DisplayMode.AmbientWeather => RenderAmbientMode(canvas, w, h, config, accent, cyberpunk, elapsed),
-            DisplayMode.ScreenCast => RenderScreenCastMode(canvas, w, h, config, accent),
-            _ => RenderGamingMode(canvas, w, h, config, accent, cyberpunk, elapsed)
+            DisplayMode.GamingResources => RenderGamingMode(canvas, w, h, config, theme, elapsed),
+            DisplayMode.MusicNowPlaying => RenderMusicMode(canvas, w, h, config, theme, elapsed),
+            DisplayMode.AmbientWeather => RenderAmbientMode(canvas, w, h, config, theme, elapsed),
+            DisplayMode.ScreenCast => RenderScreenCastMode(canvas, w, h, config, theme, elapsed),
+            _ => RenderGamingMode(canvas, w, h, config, theme, elapsed)
         };
     }
 
-    private bool RenderScreenCastMode(SKCanvas canvas, int w, int h, AppConfig config, SKColor accent)
+    private bool RenderScreenCastMode(SKCanvas canvas, int w, int h, AppConfig config, LcdThemeDescriptor theme, TimeSpan elapsed)
     {
         if (_screenCaptureService is not null)
         {
@@ -172,62 +196,72 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 _ => "Verifica la sorgente selezionata"
             };
 
-            DrawScreenCastStatusCard(canvas, w, h, title, subtitle, accent);
+            DrawScreenCastStatusCard(canvas, w, h, title, subtitle, theme, elapsed);
             return false;
         }
 
-        DrawScreenCastStatusCard(canvas, w, h, "Screen Cast", "Cattura disponibile su Windows", accent);
+        DrawScreenCastStatusCard(canvas, w, h, "Screen Cast", "Cattura disponibile su Windows", theme, elapsed);
         return false;
     }
 
-    private void DrawScreenCastStatusCard(SKCanvas canvas, int w, int h, string title, string subtitle, SKColor accent)
+    private void DrawScreenCastStatusCard(
+        SKCanvas canvas, int w, int h, string title, string subtitle, LcdThemeDescriptor theme, TimeSpan elapsed)
     {
-        _fillPaint.Color = LemonVioletBg;
-        canvas.DrawRect(0, 0, w, h, _fillPaint);
+        _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
 
         var card = new SKRect(14f, h * 0.24f, w - 14f, h * 0.76f);
-        _fillPaint.Color = LemonVioletCard;
-        canvas.DrawRoundRect(card, 12f, 12f, _fillPaint);
-
-        _strokePaint.Color = accent.WithAlpha(185);
-        _strokePaint.StrokeWidth = 1.5f;
-        canvas.DrawRoundRect(card, 12f, 12f, _strokePaint);
+        _themePainter.DrawThemedCard(canvas, card, theme, 240, theme.PrimaryAccent);
 
         // Top badge
         var badgeRect = new SKRect(card.MidX - 48f, card.Top + 14f, card.MidX + 48f, card.Top + 32f);
-        _fillPaint.Color = accent;
-        canvas.DrawRoundRect(badgeRect, 5f, 5f, _fillPaint);
+        _fillPaint.Color = theme.PrimaryAccent;
+        canvas.DrawRoundRect(badgeRect, Math.Min(5f, theme.CornerRadius), Math.Min(5f, theme.CornerRadius), _fillPaint);
 
-        _textPaint.Color = LemonVioletBg;
+        _textPaint.Color = theme.BadgeForeground;
         canvas.DrawText("SCREEN CAST", card.MidX, badgeRect.Bottom - 5f, SKTextAlign.Center, _fontTiny, _textPaint);
 
-        _textPaint.Color = LemonVioletText;
+        _textPaint.Color = theme.TextPrimary;
         DrawEllipsizedText(canvas, title, card.MidX, card.MidY + 8f, card.Width - 20f, _fontTitle, _textPaint, SKTextAlign.Center);
 
-        _textPaint.Color = LemonVioletMuted;
+        _textPaint.Color = theme.TextMuted;
         DrawEllipsizedText(canvas, subtitle, card.MidX, card.Bottom - 16f, card.Width - 20f, _fontSmall, _textPaint, SKTextAlign.Center);
     }
 
     // =========================================================================
-    // MODE 1: GAMING & RESOURCES — EDGE-TO-EDGE SYSTEM HUD (320×240 & 240×320)
+    // MODE 1: GAMING STATS — EDGE-TO-EDGE SYSTEM HUD (320×240 & 240×320)
     // =========================================================================
     private bool RenderGamingMode(
-        SKCanvas canvas, int w, int h, AppConfig config, SKColor accent, bool cyberpunk, TimeSpan elapsed)
+        SKCanvas canvas, int w, int h, AppConfig config, LcdThemeDescriptor theme, TimeSpan elapsed)
     {
-        bool hasCustomBg = !string.IsNullOrWhiteSpace(config.Display.GamingBackgroundPath);
-        bool animated = DrawBackground(
-            canvas, w, h,
-            _gamingBgPlayer,
-            config.Display.GamingBackgroundPath,
-            config.Display.GamingBackgroundColorHex,
-            config.Display.BackgroundOverlayOpacity,
-            elapsed);
+        bool hasCustomBg = false;
+        bool animated = false;
+
+        if (!string.IsNullOrWhiteSpace(config.Display.GamingBackgroundPath))
+        {
+            _gamingBgPlayer.EnsureLoaded(config.Display.GamingBackgroundPath, w, h);
+            hasCustomBg = _gamingBgPlayer.HasImage;
+        }
+
+        if (hasCustomBg)
+        {
+            animated = DrawBackground(
+                canvas, w, h,
+                _gamingBgPlayer,
+                config.Display.GamingBackgroundPath,
+                config.Display.GamingBackgroundColorHex,
+                config.Display.BackgroundOverlayOpacity,
+                elapsed);
+        }
+        else
+        {
+            animated = _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
+        }
 
         var hw = _hardwareProvider();
         var fps = _fpsProvider();
         var weather = _weatherProvider();
         var now = DateTime.Now;
-        byte cardAlpha = hasCustomBg ? (byte)205 : (byte)245;
+        byte cardAlpha = hasCustomBg ? (byte)202 : (byte)236;
 
         bool isPortrait = h > w;
 
@@ -245,11 +279,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
             DrawSemicircleGaugeCard(
                 canvas, gpuRect, "GPU", hw.GpuTempC, hw.GpuLoadPercent,
-                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 48f, strokeWidth: 10f);
+                theme, cardAlpha, radius: 48f, strokeWidth: 10f);
 
             DrawSemicircleGaugeCard(
                 canvas, cpuRect, "CPU", hw.CpuTempC, hw.CpuLoadPercent,
-                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 48f, strokeWidth: 10f);
+                theme, cardAlpha, radius: 48f, strokeWidth: 10f);
 
             // Row 2 (y: 130..236, h: 106): FPS (82px) + RAM (134px) + Clock/Weather/Date (88px)
             float bottomTop = pad + topH + gap; // 130 (gap 126..130 centered at y = 128)
@@ -262,9 +296,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             float clockLeft = ramRight + gap;                // 228
             float clockRight = w - pad;                      // 316 (w=88 at w=320)
 
-            DrawHudFpsCard(canvas, new SKRect(pad, bottomTop, fpsRight, bottomBottom), fps, accent, cardAlpha, cyberpunk);
-            DrawHudRamCard(canvas, new SKRect(ramLeft, bottomTop, ramRight, bottomBottom), hw, config.Display.ShowRamInGb, accent, cardAlpha, cyberpunk);
-            DrawHudClockWeatherDateCard(canvas, new SKRect(clockLeft, bottomTop, clockRight, bottomBottom), now, weather, config.Weather.UseFahrenheit, accent, cardAlpha, cyberpunk);
+            DrawHudFpsCard(canvas, new SKRect(pad, bottomTop, fpsRight, bottomBottom), fps, theme, cardAlpha);
+            DrawHudRamCard(canvas, new SKRect(ramLeft, bottomTop, ramRight, bottomBottom), hw, config.Display.ShowRamInGb, theme, cardAlpha);
+            DrawHudClockWeatherDateCard(canvas, new SKRect(clockLeft, bottomTop, clockRight, bottomBottom), now, weather, config.Weather.UseFahrenheit, theme, cardAlpha);
         }
         else
         {
@@ -280,18 +314,18 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             DrawSemicircleGaugeCard(
                 canvas, new SKRect(pad, pad, pad + halfW, pad + row1H),
                 "GPU", hw.GpuTempC, hw.GpuLoadPercent,
-                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 40f, strokeWidth: 9.5f);
+                theme, cardAlpha, radius: 40f, strokeWidth: 9.5f);
 
             DrawSemicircleGaugeCard(
                 canvas, new SKRect(pad + halfW + gap, pad, w - pad, pad + row1H),
                 "CPU", hw.CpuTempC, hw.CpuLoadPercent,
-                accent, LemonVioletSecondary, cardAlpha, cyberpunk, radius: 40f, strokeWidth: 9.5f);
+                theme, cardAlpha, radius: 40f, strokeWidth: 9.5f);
 
-            DrawHudRamCard(canvas, new SKRect(pad, row2Top, w - pad, row2Top + row2H), hw, config.Display.ShowRamInGb, accent, cardAlpha, cyberpunk);
+            DrawHudRamCard(canvas, new SKRect(pad, row2Top, w - pad, row2Top + row2H), hw, config.Display.ShowRamInGb, theme, cardAlpha);
 
             float fpsW = 104f;
-            DrawHudFpsCard(canvas, new SKRect(pad, row3Top, pad + fpsW, h - pad), fps, accent, cardAlpha, cyberpunk);
-            DrawHudClockWeatherDateCard(canvas, new SKRect(pad + fpsW + gap, row3Top, w - pad, h - pad), now, weather, config.Weather.UseFahrenheit, accent, cardAlpha, cyberpunk);
+            DrawHudFpsCard(canvas, new SKRect(pad, row3Top, pad + fpsW, h - pad), fps, theme, cardAlpha);
+            DrawHudClockWeatherDateCard(canvas, new SKRect(pad + fpsW + gap, row3Top, w - pad, h - pad), now, weather, config.Weather.UseFahrenheit, theme, cardAlpha);
         }
 
         return animated;
@@ -303,20 +337,18 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         string label,
         float tempC,
         float loadPercent,
-        SKColor accent,
-        SKColor secondary,
+        LcdThemeDescriptor theme,
         byte cardAlpha,
-        bool cyberpunk,
         float radius,
         float strokeWidth)
     {
-        DrawHudCardBackground(canvas, rect, accent, secondary, cardAlpha, cyberpunk);
+        _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha);
 
         // Header: Label top-left, Usage % top-right
-        _textPaint.Color = cyberpunk ? secondary : LemonVioletMuted;
+        _textPaint.Color = theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted;
         canvas.DrawText(label, rect.Left + 10f, rect.Top + 16f, SKTextAlign.Left, _fontSmall, _textPaint);
 
-        _textPaint.Color = accent;
+        _textPaint.Color = theme.PrimaryAccent;
         canvas.DrawText($"{Math.Clamp(loadPercent, 0f, 100f):0}%", rect.Right - 10f, rect.Top + 16f, SKTextAlign.Right, _fontSmall, _textPaint);
 
         // Large semicircle gauge: 165° to 375° (210° sweep across top)
@@ -328,13 +360,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         const float startAngle = 165f;
         const float totalSweep = 210f;
         float fraction = Math.Clamp(loadPercent / 100f, 0f, 1f);
-        SKColor fillColor = GetHudArcColor(tempC, accent);
+        SKColor fillColor = GetHudArcColor(tempC, theme.PrimaryAccent);
 
-        if (cyberpunk)
+        if (theme.SegmentedArcs)
         {
-            // Gaming / Cyberpunk: segmented 18-block arc gauge with neon glow
-            const int segments = 18;
-            const float segGapDeg = 3.2f;
+            int segments = theme.FrameStyle == LcdCardFrameStyle.PixelStep ? 12 : 18;
+            float segGapDeg = theme.FrameStyle == LcdCardFrameStyle.PixelStep ? 4.8f : 3.2f;
             float segSpan = (totalSweep - segGapDeg * (segments - 1)) / segments;
             int activeSegments = (int)Math.Round(fraction * segments);
 
@@ -347,9 +378,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
                 if (lit)
                 {
-                    _strokePaint.Color = fillColor.WithAlpha(72);
-                    _strokePaint.StrokeWidth = strokeWidth + 4.5f;
-                    canvas.DrawArc(arcRect, a0, segSpan, false, _strokePaint);
+                    if (theme.UseGlow)
+                    {
+                        _strokePaint.Color = fillColor.WithAlpha(72);
+                        _strokePaint.StrokeWidth = strokeWidth + 4.5f;
+                        canvas.DrawArc(arcRect, a0, segSpan, false, _strokePaint);
+                    }
 
                     _strokePaint.Color = fillColor;
                     _strokePaint.StrokeWidth = strokeWidth;
@@ -357,7 +391,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 }
                 else
                 {
-                    _strokePaint.Color = LemonVioletTrack;
+                    _strokePaint.Color = theme.TrackColor;
                     _strokePaint.StrokeWidth = strokeWidth;
                     canvas.DrawArc(arcRect, a0, segSpan, false, _strokePaint);
                 }
@@ -367,15 +401,21 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         }
         else
         {
-            // Clean & Modern: continuous smooth rounded arc with NO glow and NO segments
             _strokePaint.StrokeCap = SKStrokeCap.Round;
             _strokePaint.StrokeWidth = strokeWidth - 1f;
-            _strokePaint.Color = LemonVioletTrack;
+            _strokePaint.Color = theme.TrackColor;
             canvas.DrawArc(arcRect, startAngle, totalSweep, false, _strokePaint);
 
             float activeSweep = totalSweep * fraction;
             if (activeSweep > 0.5f)
             {
+                if (theme.UseGlow)
+                {
+                    _strokePaint.Color = fillColor.WithAlpha(68);
+                    _strokePaint.StrokeWidth = strokeWidth + 3.5f;
+                    canvas.DrawArc(arcRect, startAngle, activeSweep, false, _strokePaint);
+                }
+
                 _strokePaint.Color = fillColor;
                 _strokePaint.StrokeWidth = strokeWidth - 1f;
                 canvas.DrawArc(arcRect, startAngle, activeSweep, false, _strokePaint);
@@ -385,40 +425,40 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         // Large bold temperature centered inside semicircle + "CELSIUS" sub-label
         string tempText = tempC > 0 ? $"{tempC:0}°" : "--°";
         var tempFont = clampedRadius >= 44f ? _fontGaugeTemp : _fontMetric;
-        _textPaint.Color = LemonVioletText;
+        _textPaint.Color = theme.TextPrimary;
         canvas.DrawText(tempText, cx + 2f, cy + (clampedRadius >= 44f ? 7f : 5f), SKTextAlign.Center, tempFont, _textPaint);
 
-        _textPaint.Color = LemonVioletMuted;
+        _textPaint.Color = theme.TextMuted;
         canvas.DrawText("CELSIUS", cx, cy + (clampedRadius >= 44f ? 21f : 17f), SKTextAlign.Center, _fontMicro, _textPaint);
     }
 
     private void DrawHudFpsCard(
-        SKCanvas canvas, SKRect rect, FpsSnapshot fps, SKColor accent, byte cardAlpha, bool cyberpunk)
+        SKCanvas canvas, SKRect rect, FpsSnapshot fps, LcdThemeDescriptor theme, byte cardAlpha)
     {
         bool active = fps.IsGameActive && fps.CurrentFps > 0;
-        DrawHudCardBackground(canvas, rect, active ? accent : LemonVioletBorder, LemonVioletSecondary, cardAlpha, cyberpunk);
+        _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha, active ? theme.PrimaryAccent : null);
 
-        _textPaint.Color = active ? accent : (cyberpunk ? LemonVioletSecondary : LemonVioletMuted);
+        _textPaint.Color = active ? theme.PrimaryAccent : (theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted);
         canvas.DrawText("FPS", rect.MidX, rect.Top + 20f, SKTextAlign.Center, _fontSmall, _textPaint);
 
         string fpsVal = active ? $"{fps.CurrentFps}" : "--";
         var numFont = fpsVal.Length >= 4 ? _fontMetric : _fontBig;
-        _textPaint.Color = active ? accent : LemonVioletMuted.WithAlpha(155);
+        _textPaint.Color = active ? theme.PrimaryAccent : theme.TextMuted.WithAlpha(165);
         canvas.DrawText(fpsVal, rect.MidX, rect.MidY + 11f, SKTextAlign.Center, numFont, _textPaint);
 
-        _textPaint.Color = active ? LemonVioletText.WithAlpha(180) : LemonVioletMuted.WithAlpha(135);
+        _textPaint.Color = active ? theme.TextPrimary.WithAlpha(190) : theme.TextMuted.WithAlpha(140);
         canvas.DrawText(active ? fps.Source.ToUpperInvariant() : "IDLE", rect.MidX, rect.Bottom - 12f, SKTextAlign.Center, _fontMicro, _textPaint);
     }
 
     private void DrawHudRamCard(
-        SKCanvas canvas, SKRect rect, HardwareSnapshot hw, bool showRamInGb, SKColor accent, byte cardAlpha, bool cyberpunk)
+        SKCanvas canvas, SKRect rect, HardwareSnapshot hw, bool showRamInGb, LcdThemeDescriptor theme, byte cardAlpha)
     {
-        DrawHudCardBackground(canvas, rect, accent, LemonVioletSecondary, cardAlpha, cyberpunk);
+        _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha);
 
         float ramPct = Math.Clamp(hw.RamLoadPercent, 0f, 100f);
 
         // Top-left: RAM, Top-right: secondary metric (% + total when showRamInGb, or used/total GB when %)
-        _textPaint.Color = cyberpunk ? LemonVioletSecondary : LemonVioletMuted;
+        _textPaint.Color = theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted;
         canvas.DrawText("RAM", rect.Left + 9f, rect.Top + 20f, SKTextAlign.Left, _fontSmall, _textPaint);
 
         string topRightText = showRamInGb
@@ -428,18 +468,18 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             : (hw.RamTotalGb > 0.1f
                 ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}/{1:0} GB", hw.RamUsedGb, hw.RamTotalGb)
                 : "-- GB");
-        _textPaint.Color = LemonVioletText;
+        _textPaint.Color = theme.TextPrimary;
         canvas.DrawText(topRightText, rect.Right - 9f, rect.Top + 20f, SKTextAlign.Right, _fontTiny, _textPaint);
 
-        // Center: thick horizontal rounded (Clean) or segmented (Cyberpunk) progress bar
+        // Center: thick horizontal rounded or segmented progress bar
         float barH = 13f;
         float barTop = rect.MidY - barH * 0.5f - 3f;
         var trackRect = new SKRect(rect.Left + 9f, barTop, rect.Right - 9f, barTop + barH);
         float ramFrac = ramPct / 100f;
 
-        if (cyberpunk)
+        if (theme.SegmentedArcs)
         {
-            const int blocks = 12;
+            int blocks = theme.FrameStyle == LcdCardFrameStyle.PixelStep ? 10 : 12;
             const float blockGap = 2.5f;
             float blockW = (trackRect.Width - blockGap * (blocks - 1)) / blocks;
             int litBlocks = (int)Math.Round(ramFrac * blocks);
@@ -450,34 +490,38 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 var bRect = new SKRect(bx, trackRect.Top, bx + blockW, trackRect.Bottom);
                 if (i < litBlocks)
                 {
-                    _fillPaint.Color = accent.WithAlpha(55);
-                    canvas.DrawRect(new SKRect(bRect.Left - 1, bRect.Top - 1, bRect.Right + 1, bRect.Bottom + 1), _fillPaint);
-                    _fillPaint.Color = i >= blocks - 2 ? LemonVioletSecondary : accent;
+                    if (theme.UseGlow)
+                    {
+                        _fillPaint.Color = theme.PrimaryAccent.WithAlpha(55);
+                        canvas.DrawRect(new SKRect(bRect.Left - 1, bRect.Top - 1, bRect.Right + 1, bRect.Bottom + 1), _fillPaint);
+                    }
+                    _fillPaint.Color = i >= blocks - 2 ? theme.SecondaryAccent : theme.PrimaryAccent;
                 }
                 else
                 {
-                    _fillPaint.Color = LemonVioletTrack;
+                    _fillPaint.Color = theme.TrackColor;
                 }
                 canvas.DrawRect(bRect, _fillPaint);
             }
         }
         else
         {
-            _fillPaint.Color = LemonVioletTrack;
-            canvas.DrawRoundRect(trackRect, 6.5f, 6.5f, _fillPaint);
+            float barRadius = theme.CornerRadius > 0f ? 6.5f : 0f;
+            _fillPaint.Color = theme.TrackColor;
+            canvas.DrawRoundRect(trackRect, barRadius, barRadius, _fillPaint);
 
             float fillW = trackRect.Width * ramFrac;
             if (fillW >= 2f)
             {
                 float clampedFillW = Math.Max(10f, fillW);
                 var fillRect = new SKRect(trackRect.Left, trackRect.Top, Math.Min(trackRect.Right, trackRect.Left + clampedFillW), trackRect.Bottom);
-                _fillPaint.Color = accent;
-                canvas.DrawRoundRect(fillRect, 6.5f, 6.5f, _fillPaint);
+                _fillPaint.Color = theme.PrimaryAccent;
+                canvas.DrawRoundRect(fillRect, barRadius, barRadius, _fillPaint);
             }
         }
 
         // Bottom-left: large bold primary metric (GB when showRamInGb is true, % otherwise)
-        _textPaint.Color = LemonVioletText;
+        _textPaint.Color = theme.TextPrimary;
         if (showRamInGb)
         {
             string primaryNum = hw.RamTotalGb > 0.1f
@@ -489,7 +533,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             float numW = numFont.MeasureText(primaryNum);
             canvas.DrawText(primaryNum, rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, numFont, _textPaint);
 
-            _textPaint.Color = LemonVioletMuted;
+            _textPaint.Color = theme.TextMuted;
             canvas.DrawText("GB", rect.Left + 12f + numW, rect.Bottom - 14f, SKTextAlign.Left, _fontSmall, _textPaint);
         }
         else
@@ -497,7 +541,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             canvas.DrawText($"{ramPct:0}%", rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, _fontMetric, _textPaint);
         }
 
-        _textPaint.Color = LemonVioletMuted;
+        _textPaint.Color = theme.TextMuted;
         canvas.DrawText("MEM", rect.Right - 9f, rect.Bottom - 14f, SKTextAlign.Right, _fontMicro, _textPaint);
     }
 
@@ -507,14 +551,13 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         DateTime now,
         WeatherSnapshot weather,
         bool useFahrenheit,
-        SKColor accent,
-        byte cardAlpha,
-        bool cyberpunk)
+        LcdThemeDescriptor theme,
+        byte cardAlpha)
     {
-        DrawHudCardBackground(canvas, rect, accent, LemonVioletSecondary, cardAlpha, cyberpunk);
+        _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha);
 
         // Top: Large readable Clock (HH:mm)
-        _textPaint.Color = LemonVioletText;
+        _textPaint.Color = theme.TextPrimary;
         canvas.DrawText(now.ToString("HH:mm", CultureInfo.InvariantCulture), rect.MidX, rect.Top + 30f, SKTextAlign.Center, _fontClockCompact, _textPaint);
 
         // Middle: Compact vector weather icon + temperature
@@ -531,60 +574,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         canvas.Save();
         canvas.Translate(startX + iconW * 0.5f, rowCy);
         canvas.Scale(0.46f, 0.46f);
-        DrawWeatherIcon(canvas, 0f, 0f, weather.WeatherCode, weather.IsDay, accent);
+        DrawWeatherIcon(canvas, 0f, 0f, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
         canvas.Restore();
 
-        _textPaint.Color = accent;
+        _textPaint.Color = theme.PrimaryAccent;
         canvas.DrawText(weatherText, startX + iconW + 4f, rowCy + 4.5f, SKTextAlign.Left, _fontSmall, _textPaint);
 
         // Bottom: Date strictly in DD/MM/YY format (e.g. 17/12/26)
         string dateText = now.ToString("dd/MM/yy", CultureInfo.InvariantCulture);
-        _textPaint.Color = LemonVioletMuted;
+        _textPaint.Color = theme.TextMuted;
         canvas.DrawText(dateText, rect.MidX, rect.Bottom - 12f, SKTextAlign.Center, _fontSmall, _textPaint);
-    }
-
-    private void DrawHudCardBackground(
-        SKCanvas canvas, SKRect rect, SKColor accent, SKColor secondary, byte alpha, bool cyberpunk)
-    {
-        if (cyberpunk)
-        {
-            // Sharp chamfered Cyberpunk card with glowing corner ticks
-            const float cut = 7f;
-            _scratchPath.Reset();
-            _scratchPath.MoveTo(rect.Left + cut, rect.Top);
-            _scratchPath.LineTo(rect.Right, rect.Top);
-            _scratchPath.LineTo(rect.Right, rect.Bottom - cut);
-            _scratchPath.LineTo(rect.Right - cut, rect.Bottom);
-            _scratchPath.LineTo(rect.Left, rect.Bottom);
-            _scratchPath.LineTo(rect.Left, rect.Top + cut);
-            _scratchPath.Close();
-
-            _fillPaint.Color = LemonVioletCard.WithAlpha(alpha);
-            canvas.DrawPath(_scratchPath, _fillPaint);
-
-            _strokePaint.StrokeCap = SKStrokeCap.Square;
-            _strokePaint.Color = secondary.WithAlpha(165);
-            _strokePaint.StrokeWidth = 1.2f;
-            canvas.DrawPath(_scratchPath, _strokePaint);
-
-            // Glowing corner ticks
-            const float tick = 10f;
-            _strokePaint.Color = accent.WithAlpha(235);
-            _strokePaint.StrokeWidth = 2f;
-            canvas.DrawLine(rect.Left + cut, rect.Top, rect.Left + cut + tick, rect.Top, _strokePaint);
-            canvas.DrawLine(rect.Right - cut - tick, rect.Bottom, rect.Right - cut, rect.Bottom, _strokePaint);
-            _strokePaint.StrokeCap = SKStrokeCap.Round;
-        }
-        else
-        {
-            // Clean & Modern: soft rounded card, subtle border, zero ticks/glow
-            _fillPaint.Color = LemonVioletCard.WithAlpha(alpha);
-            canvas.DrawRoundRect(rect, 12f, 12f, _fillPaint);
-
-            _strokePaint.Color = LemonVioletBorder.WithAlpha(180);
-            _strokePaint.StrokeWidth = 1f;
-            canvas.DrawRoundRect(rect, 12f, 12f, _strokePaint);
-        }
     }
 
     private static SKColor GetHudArcColor(float tempC, SKColor accent) => tempC switch
@@ -595,21 +594,21 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     };
 
     // =========================================================================
-    // MODE 2: MUSIC (NOW PLAYING) — 3 SYNTHWAVE PRESETS
+    // MODE 2: MUSIC (NOW PLAYING) — 13 UNIFIED THEMES (REAL SMTC + REAL FFT)
     // =========================================================================
     private bool RenderMusicMode(
-        SKCanvas canvas, int w, int h, AppConfig config, SKColor userAccent, bool cyberpunk, TimeSpan elapsed)
+        SKCanvas canvas, int w, int h, AppConfig config, LcdThemeDescriptor theme, TimeSpan elapsed)
     {
         var media = _mediaProvider();
         EnsureAlbumArtCached(media, w, h, elapsed);
         SampleAudioSpectrum(media.IsPlaying, elapsed);
 
-        return config.Display.MusicAmbientStyle switch
+        if (theme.Style == LcdThemeStyle.CyberpunkSynthwave)
         {
-            MusicAmbientStyle.OutrunSunset => RenderMusicOutrunSunset(canvas, w, h, media, elapsed),
-            MusicAmbientStyle.VaporNeon => RenderMusicVaporNeon(canvas, w, h, media, elapsed),
-            _ => RenderMusicCyberTerminal(canvas, w, h, media, userAccent, elapsed)
-        };
+            return RenderMusicOutrunSunset(canvas, w, h, media, elapsed);
+        }
+
+        return RenderMusicThemed(canvas, w, h, media, theme, elapsed);
     }
 
     private void SampleAudioSpectrum(bool isPlaying, TimeSpan elapsed)
@@ -629,99 +628,116 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         }
     }
 
-    private bool RenderMusicCyberTerminal(SKCanvas canvas, int w, int h, MediaSnapshot media, SKColor userAccent, TimeSpan elapsed)
+    private bool RenderMusicThemed(
+        SKCanvas canvas, int w, int h, MediaSnapshot media, LcdThemeDescriptor theme, TimeSpan elapsed)
     {
-        SKColor lemon = userAccent;
         var now = DateTime.Now;
         bool isPortrait = h > w;
 
-        // 1. Dark Lemon & Violet backdrop + subtle blurred album art tint + violet floor grid
-        _fillPaint.Color = LemonVioletBg;
-        canvas.DrawRect(0, 0, w, h, _fillPaint);
-
+        // 1. Procedural theme backdrop + subtle blurred album art tint
+        bool bgAnimated = _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
         if (_cachedBlurredBg is not null)
         {
-            _fillPaint.Color = new SKColor(255, 255, 255, 58);
+            _fillPaint.Color = new SKColor(255, 255, 255, 36);
             canvas.DrawBitmap(_cachedBlurredBg, 0, 0, _fillPaint);
-            _fillPaint.Color = LemonVioletBg.WithAlpha(165);
-            canvas.DrawRect(0, 0, w, h, _fillPaint);
         }
 
-        DrawPerspectiveGrid(canvas, w, h, h * 0.66f, LemonVioletSecondary.WithAlpha(78), elapsed, animated: false);
+        // 2. Top themed header tag + current clock
+        string sourceTag = FormatMediaSourceTag(media.SourceAppName);
+        _textPaint.Color = theme.SecondaryAccent;
+        DrawEllipsizedText(canvas, $"{theme.HeaderPrefix} // {sourceTag}", 10f, 16f, w - 82f, _fontMicro, _textPaint);
 
-        // 2. Top tech micro-header: AUDIO_LINK // SPOTIFY   DD/MM/YY
-        string sourceLabel = FormatMediaSourceTag(media.SourceAppName);
-        _textPaint.Color = LemonVioletSecondary;
-        canvas.DrawText($"AUDIO_LINK // {sourceLabel}", 10f, 16f, SKTextAlign.Left, _fontMicro, _textPaint);
-        _textPaint.Color = lemon;
-        canvas.DrawText($"{now:dd/MM/yy}  {now:HH:mm}", w - 10f, 16f, SKTextAlign.Right, _fontMicro, _textPaint);
+        _textPaint.Color = theme.PrimaryAccent;
+        canvas.DrawText(now.ToString("HH:mm"), w - 10f, 16f, SKTextAlign.Right, _fontMicro, _textPaint);
 
-        bool needsAnimation = media.IsPlaying;
+        bool needsAnimation = media.IsPlaying || bgAnimated;
+        float artRadius = Math.Min(8f, theme.CornerRadius);
 
         if (!isPortrait)
         {
-            // Main chamfered card (320x240)
-            var mainCard = new SKRect(8f, 22f, w - 8f, 190f);
-            DrawChamferedCard(canvas, mainCard, 10f, LemonVioletCard.WithAlpha(226), LemonVioletBorder, lemon);
+            var artFrame = new SKRect(10f, 24f, 126f, 140f);
+            _themePainter.DrawThemedCard(canvas, artFrame, theme, 235, theme.PrimaryAccent);
 
-            // Left album art with Lemon Yellow corner brackets
-            const float artSize = 108f;
-            var artRect = new SKRect(20f, 38f, 20f + artSize, 38f + artSize);
-            DrawAlbumArtSquare(canvas, artRect, lemon, cornerRadius: 4f, drawBorder: false);
-            DrawCornerBrackets(canvas, new SKRect(artRect.Left - 3f, artRect.Top - 3f, artRect.Right + 3f, artRect.Bottom + 3f), lemon, 12f, 2f);
+            var artRect = new SKRect(artFrame.Left + 5f, artFrame.Top + 5f, artFrame.Right - 5f, artFrame.Bottom - 5f);
+            DrawAlbumArtSquare(canvas, artRect, theme.PrimaryAccent, cornerRadius: artRadius, drawBorder: false);
 
-            // Right metadata + violet->lemon real FFT EQ bars
-            float textX = artRect.Right + 14f;
-            float textMaxW = mainCard.Right - textX - 10f;
+            float textX = 136f;
+            float textMaxW = w - textX - 10f;
 
-            if (DrawMarqueeText(canvas, media.Title, textX, 58f, textMaxW, _fontTitle, LemonVioletText, elapsed) && media.IsPlaying)
+            SKColor statusColor = media.IsPlaying ? theme.PrimaryAccent : theme.TextMuted;
+            DrawMiniPlayPauseIcon(canvas, textX, 30.5f, 7.5f, media.IsPlaying, statusColor);
+            _textPaint.Color = statusColor;
+            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, 38f, SKTextAlign.Left, _fontMicro, _textPaint);
+
+            if (DrawMarqueeText(canvas, media.Title, textX, 60f, textMaxW, _fontTitle, theme.TextPrimary, elapsed) && media.IsPlaying)
                 needsAnimation = true;
 
-            _textPaint.Color = LemonVioletMuted;
-            DrawEllipsizedText(canvas, media.Artist, textX, 78f, textMaxW, _fontBody, _textPaint);
+            _textPaint.Color = theme.TextMuted;
+            DrawEllipsizedText(canvas, media.Artist, textX, 79f, textMaxW, _fontBody, _textPaint);
 
-            if (!string.IsNullOrWhiteSpace(media.AlbumTitle))
-            {
-                _textPaint.Color = LemonVioletSecondary.WithAlpha(210);
-                DrawEllipsizedText(canvas, media.AlbumTitle, textX, 95f, textMaxW, _fontTiny, _textPaint);
-            }
+            DrawGradientEqBars(canvas, textX, 138f, textMaxW, 40f, SpectrumAnalyzer.BandCount, media.IsPlaying, theme.EqStart, theme.EqEnd);
 
-            DrawGradientEqBars(canvas, textX, artRect.Bottom - 2f, textMaxW, 34f, SpectrumAnalyzer.BandCount, media.IsPlaying, LemonVioletSecondary, lemon);
-
-            // Bottom real SMTC timeline chamfered bar
-            var barCard = new SKRect(8f, 195f, w - 8f, h - 7f);
-            DrawChamferedCard(canvas, barCard, 7f, LemonVioletCard.WithAlpha(232), LemonVioletBorder, LemonVioletSecondary);
-            DrawCyberProgressFooter(canvas, barCard, media, LemonVioletSecondary, lemon);
+            var footerCard = new SKRect(10f, 152f, w - 10f, h - 10f);
+            _themePainter.DrawThemedCard(canvas, footerCard, theme, 232);
+            DrawThemedMusicFooter(canvas, footerCard, media, theme);
         }
         else
         {
-            // Portrait 240x320 adaptation
-            var mainCard = new SKRect(8f, 22f, w - 8f, h - 50f);
-            DrawChamferedCard(canvas, mainCard, 10f, LemonVioletCard.WithAlpha(226), LemonVioletBorder, lemon);
+            const float frameSize = 138f;
+            var artFrame = new SKRect((w - frameSize) / 2f, 24f, (w + frameSize) / 2f, 24f + frameSize);
+            _themePainter.DrawThemedCard(canvas, artFrame, theme, 235, theme.PrimaryAccent);
 
-            const float artSize = 124f;
-            var artRect = new SKRect((w - artSize) / 2f, 36f, (w + artSize) / 2f, 36f + artSize);
-            DrawAlbumArtSquare(canvas, artRect, lemon, cornerRadius: 4f, drawBorder: false);
-            DrawCornerBrackets(canvas, new SKRect(artRect.Left - 3f, artRect.Top - 3f, artRect.Right + 3f, artRect.Bottom + 3f), lemon, 12f, 2f);
+            var artRect = new SKRect(artFrame.Left + 6f, artFrame.Top + 6f, artFrame.Right - 6f, artFrame.Bottom - 6f);
+            DrawAlbumArtSquare(canvas, artRect, theme.PrimaryAccent, cornerRadius: artRadius, drawBorder: false);
 
-            float textX = 18f;
-            float textMaxW = w - 36f;
-            if (DrawMarqueeText(canvas, media.Title, textX, artRect.Bottom + 26f, textMaxW, _fontTitle, LemonVioletText, elapsed) && media.IsPlaying)
+            float textX = 14f;
+            float textMaxW = w - 28f;
+            SKColor statusColor = media.IsPlaying ? theme.PrimaryAccent : theme.TextMuted;
+            DrawMiniPlayPauseIcon(canvas, textX, artFrame.Bottom + 11.5f, 7.5f, media.IsPlaying, statusColor);
+            _textPaint.Color = statusColor;
+            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, artFrame.Bottom + 19f, SKTextAlign.Left, _fontMicro, _textPaint);
+
+            if (DrawMarqueeText(canvas, media.Title, textX, artFrame.Bottom + 41f, textMaxW, _fontTitle, theme.TextPrimary, elapsed) && media.IsPlaying)
                 needsAnimation = true;
 
-            _textPaint.Color = LemonVioletMuted;
-            DrawEllipsizedText(canvas, media.Artist, textX, artRect.Bottom + 46f, textMaxW, _fontBody, _textPaint);
+            _textPaint.Color = theme.TextMuted;
+            DrawEllipsizedText(canvas, media.Artist, textX, artFrame.Bottom + 60f, textMaxW, _fontBody, _textPaint);
 
-            DrawGradientEqBars(canvas, textX, mainCard.Bottom - 10f, textMaxW, 28f, SpectrumAnalyzer.BandCount, media.IsPlaying, LemonVioletSecondary, lemon);
+            DrawGradientEqBars(canvas, textX, h - 66f, textMaxW, 28f, SpectrumAnalyzer.BandCount, media.IsPlaying, theme.EqStart, theme.EqEnd);
 
-            var barCard = new SKRect(8f, h - 44f, w - 8f, h - 7f);
-            DrawChamferedCard(canvas, barCard, 7f, LemonVioletCard.WithAlpha(232), LemonVioletBorder, LemonVioletSecondary);
-            DrawCyberProgressFooter(canvas, barCard, media, LemonVioletSecondary, lemon);
+            var footerCard = new SKRect(10f, h - 56f, w - 10f, h - 10f);
+            _themePainter.DrawThemedCard(canvas, footerCard, theme, 232);
+            DrawThemedMusicFooter(canvas, footerCard, media, theme);
         }
 
-        // Ultra-light CRT scanlines
-        DrawCrtScanlines(canvas, w, h, alpha: 14);
         return needsAnimation;
+    }
+
+    private void DrawThemedMusicFooter(SKCanvas canvas, SKRect footer, MediaSnapshot media, LcdThemeDescriptor theme)
+    {
+        float padX = 12f;
+        string album = !string.IsNullOrWhiteSpace(media.AlbumTitle) ? media.AlbumTitle : media.Artist;
+        _textPaint.Color = theme.TextMuted;
+        DrawEllipsizedText(canvas, album, footer.Left + padX, footer.Top + 19f, footer.Width - 78f, _fontTiny, _textPaint);
+
+        _textPaint.Color = media.IsPlaying ? theme.PrimaryAccent : theme.TextMuted;
+        canvas.DrawText(media.IsPlaying ? "LIVE" : "PAUSED", footer.Right - padX, footer.Top + 19f, SKTextAlign.Right, _fontTiny, _textPaint);
+
+        float barY = footer.Bottom - 20f;
+        DrawTimelineProgressRow(
+            canvas,
+            left: footer.Left + padX,
+            right: footer.Right - padX,
+            centerY: barY,
+            barHeight: 5f,
+            knobRadius: 3.5f,
+            media,
+            trackColor: theme.TrackColor,
+            startColor: theme.EqStart,
+            endColor: theme.PrimaryAccent,
+            knobColor: theme.TextPrimary,
+            elapsedTimeColor: theme.TextPrimary,
+            totalTimeColor: theme.TextMuted);
     }
 
     private bool RenderMusicOutrunSunset(SKCanvas canvas, int w, int h, MediaSnapshot media, TimeSpan elapsed)
@@ -800,80 +816,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         return needsAnimation;
     }
 
-    private bool RenderMusicVaporNeon(SKCanvas canvas, int w, int h, MediaSnapshot media, TimeSpan elapsed)
-    {
-        bool isPortrait = h > w;
-
-        // 1. Clean modern dark violet/magenta radial gradient backdrop
-        DrawVaporRadialBackdrop(canvas, w, h);
-
-        if (_cachedBlurredBg is not null)
-        {
-            _fillPaint.Color = new SKColor(255, 255, 255, 42);
-            canvas.DrawBitmap(_cachedBlurredBg, 0, 0, _fillPaint);
-        }
-
-        bool needsAnimation = media.IsPlaying;
-        float spinAngle = media.IsPlaying ? (float)((elapsed.TotalSeconds * 42.0) % 360.0) : 0f;
-
-        if (!isPortrait)
-        {
-            // Spinning circular vinyl cover art on left with glowing neon fuchsia ring & spindle hole
-            float cx = 74f;
-            float cy = 104f;
-            float radius = 56f;
-            DrawSpinningVinylCover(canvas, cx, cy, radius, spinAngle, SynthFuchsia);
-
-            // Right: clean title, artist, cyan->fuchsia real FFT EQ bars
-            float textX = 144f;
-            float textMaxW = w - textX - 14f;
-
-            SKColor statusColor = media.IsPlaying ? SynthCyan : LemonVioletMuted;
-            DrawMiniPlayPauseIcon(canvas, textX, 38.5f, 7.5f, media.IsPlaying, statusColor);
-            _textPaint.Color = statusColor;
-            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, 46f, SKTextAlign.Left, _fontTiny, _textPaint);
-            _textPaint.Color = LemonVioletMuted;
-            canvas.DrawText(DateTime.Now.ToString("HH:mm"), w - 14f, 46f, SKTextAlign.Right, _fontTiny, _textPaint);
-
-            if (DrawMarqueeText(canvas, media.Title, textX, 74f, textMaxW, _fontTitle, SKColors.White, elapsed) && media.IsPlaying)
-                needsAnimation = true;
-
-            _textPaint.Color = new SKColor(0xD8, 0xB4, 0xFE);
-            DrawEllipsizedText(canvas, media.Artist, textX, 95f, textMaxW, _fontBody, _textPaint);
-
-            DrawGradientEqBars(canvas, textX, 154f, textMaxW, 38f, SpectrumAnalyzer.BandCount, media.IsPlaying, SynthCyan, SynthFuchsia);
-
-            // Thin neon real SMTC timeline bar at bottom
-            DrawVaporProgressBar(canvas, 18f, 196f, w - 36f, media);
-        }
-        else
-        {
-            float cx = w * 0.5f;
-            float cy = 90f;
-            float radius = 64f;
-            DrawSpinningVinylCover(canvas, cx, cy, radius, spinAngle, SynthFuchsia);
-
-            float textX = 18f;
-            float textMaxW = w - 36f;
-
-            if (DrawMarqueeText(canvas, media.Title, textX, 184f, textMaxW, _fontTitle, SKColors.White, elapsed) && media.IsPlaying)
-                needsAnimation = true;
-
-            _textPaint.Color = new SKColor(0xD8, 0xB4, 0xFE);
-            DrawEllipsizedText(canvas, media.Artist, textX, 206f, textMaxW, _fontBody, _textPaint);
-
-            DrawGradientEqBars(canvas, textX, 260f, textMaxW, 32f, SpectrumAnalyzer.BandCount, media.IsPlaying, SynthCyan, SynthFuchsia);
-            DrawVaporProgressBar(canvas, 18f, 280f, w - 36f, media);
-        }
-
-        return needsAnimation;
-    }
-
     // =========================================================================
-    // MODE 3: AMBIENT & WEATHER — 3 SYNTHWAVE PRESETS
+    // MODE 3: AMBIENT WEATHER — 13 UNIFIED THEMES (WEATHER-REACTIVE SCENES)
     // =========================================================================
     private bool RenderAmbientMode(
-        SKCanvas canvas, int w, int h, AppConfig config, SKColor accent, bool cyberpunk, TimeSpan elapsed)
+        SKCanvas canvas, int w, int h, AppConfig config, LcdThemeDescriptor theme, TimeSpan elapsed)
     {
         bool hasCustomBg = false;
         bool bgAnimated = false;
@@ -895,12 +842,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 elapsed);
         }
 
-        bool styleAnimated = config.Display.MusicAmbientStyle switch
-        {
-            MusicAmbientStyle.OutrunSunset => RenderAmbientOutrunSunset(canvas, w, h, config, hasCustomBg, elapsed),
-            MusicAmbientStyle.VaporNeon => RenderAmbientVaporNeon(canvas, w, h, config, hasCustomBg, elapsed),
-            _ => RenderAmbientCyberTerminal(canvas, w, h, config, accent, hasCustomBg, elapsed)
-        };
+        bool styleAnimated = theme.Style == LcdThemeStyle.CyberpunkSynthwave
+            ? RenderAmbientOutrunSunset(canvas, w, h, config, hasCustomBg, elapsed)
+            : RenderAmbientThemed(canvas, w, h, config, theme, hasCustomBg, elapsed);
 
         return bgAnimated || styleAnimated;
     }
@@ -937,95 +881,104 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         return weather.IsDay ? SynthWeatherScene.ClearDay : SynthWeatherScene.ClearNight;
     }
 
-    private bool RenderAmbientCyberTerminal(
-        SKCanvas canvas, int w, int h, AppConfig config, SKColor accent, bool hasCustomBg, TimeSpan elapsed)
+    private bool RenderAmbientThemed(
+        SKCanvas canvas, int w, int h, AppConfig config, LcdThemeDescriptor theme, bool hasCustomBg, TimeSpan elapsed)
     {
         var now = DateTime.Now;
         var weather = _weatherProvider();
         bool isPortrait = h > w;
         var scene = ClassifyWeatherScene(weather);
-        bool weatherAnimated = false;
+        bool animated = false;
 
         if (!hasCustomBg)
         {
-            weatherAnimated = DrawWeatherReactiveSynthBackdrop(
-                canvas, w, h, h * 0.65f, scene, elapsed,
-                isOutrunStyle: false,
-                baseBgColor: ParseColor(config.Display.AmbientBackgroundColorHex, LemonVioletBg),
-                gridColor: LemonVioletSecondary.WithAlpha(88),
-                animateGrid: false);
+            animated = _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
+            if (DrawThemedWeatherAtmosphere(canvas, w, h, scene, theme, elapsed))
+                animated = true;
         }
 
-        // Top tech micro-header: ENV_HUD // CITY   DD/MM/YY
         string cityTag = string.IsNullOrWhiteSpace(weather.CityName) ? "LOCAL" : weather.CityName.ToUpperInvariant();
-        _textPaint.Color = LemonVioletSecondary;
-        DrawEllipsizedText(canvas, $"ENV_HUD // {cityTag}", 10f, 16f, w - 82f, _fontMicro, _textPaint);
-        _textPaint.Color = accent;
+        _textPaint.Color = theme.SecondaryAccent;
+        DrawEllipsizedText(canvas, $"{theme.HeaderPrefix} // {cityTag}", 10f, 16f, w - 82f, _fontMicro, _textPaint);
+        _textPaint.Color = theme.PrimaryAccent;
         canvas.DrawText(now.ToString("dd/MM/yy"), w - 10f, 16f, SKTextAlign.Right, _fontMicro, _textPaint);
 
         string timeStr = now.ToString("HH:mm");
         string extendedDate = ItalianCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMMM", ItalianCulture));
         string tempText = FormatWeatherTemp(weather, config.Weather.UseFahrenheit);
-        byte cardAlpha = hasCustomBg ? (byte)195 : (byte)188;
+        byte cardAlpha = hasCustomBg ? (byte)195 : (byte)204;
 
         if (!isPortrait)
         {
-            // Upper chamfered card: large clock with subtle Lemon Yellow glow + extended date
             var topCard = new SKRect(8f, 22f, w - 8f, 130f);
-            DrawChamferedCard(canvas, topCard, 10f, LemonVioletCard.WithAlpha(cardAlpha), LemonVioletBorder, accent);
+            _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
 
-            DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 68f, SKTextAlign.Center, _fontHero, LemonVioletText, accent, glowRadius: 7f, glowAlpha: 135);
+            if (theme.UseGlow)
+            {
+                DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 68f, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
+            }
+            else
+            {
+                _textPaint.Color = theme.TextPrimary;
+                canvas.DrawText(timeStr, topCard.MidX, topCard.Top + 68f, SKTextAlign.Center, _fontHero, _textPaint);
+            }
 
-            _textPaint.Color = LemonVioletSecondary;
+            _textPaint.Color = theme.SecondaryAccent;
             DrawEllipsizedText(canvas, extendedDate, topCard.MidX, topCard.Bottom - 15f, topCard.Width - 24f, _fontTitle, _textPaint, SKTextAlign.Center);
 
-            // Lower chamfered card: vector weather icon, large temp, description, humidity & wind details
             var botCard = new SKRect(8f, 138f, w - 8f, h - 8f);
-            DrawChamferedCard(canvas, botCard, 10f, LemonVioletCard.WithAlpha(cardAlpha), LemonVioletBorder, LemonVioletSecondary);
+            _themePainter.DrawThemedCard(canvas, botCard, theme, cardAlpha);
 
-            float iconCx = botCard.Left + 36f;
-            float iconCy = botCard.MidY;
-            DrawWeatherIcon(canvas, iconCx, iconCy, weather.WeatherCode, weather.IsDay, accent);
+            DrawWeatherIcon(canvas, botCard.Left + 36f, botCard.MidY, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
 
-            _textPaint.Color = accent;
+            _textPaint.Color = theme.PrimaryAccent;
             canvas.DrawText(tempText, botCard.Left + 70f, botCard.MidY + 4f, SKTextAlign.Left, _fontBig, _textPaint);
 
-            _textPaint.Color = LemonVioletText;
+            _textPaint.Color = theme.TextPrimary;
             DrawEllipsizedText(canvas, weather.Description, botCard.Left + 70f, botCard.Bottom - 14f, 128f, _fontSmall, _textPaint);
 
-            // Humidity & Wind telemetry on right
             if (weather.HasData && (weather.HumidityPercent > 0 || weather.WindSpeedKmh > 0))
             {
-                _textPaint.Color = LemonVioletMuted;
+                _textPaint.Color = theme.TextMuted;
                 canvas.DrawText($"HUM {weather.HumidityPercent}%", botCard.Right - 12f, botCard.Top + 34f, SKTextAlign.Right, _fontTiny, _textPaint);
-                _textPaint.Color = LemonVioletSecondary;
+                _textPaint.Color = theme.SecondaryAccent;
                 canvas.DrawText($"{weather.WindSpeedKmh:0} km/h", botCard.Right - 12f, botCard.Top + 54f, SKTextAlign.Right, _fontTiny, _textPaint);
             }
             else
             {
-                _textPaint.Color = LemonVioletMuted;
+                _textPaint.Color = theme.TextMuted;
                 DrawEllipsizedText(canvas, weather.CityName, botCard.Right - 12f, botCard.Top + 36f, 95f, _fontTiny, _textPaint, SKTextAlign.Right);
             }
         }
         else
         {
             var topCard = new SKRect(8f, 22f, w - 8f, 162f);
-            DrawChamferedCard(canvas, topCard, 10f, LemonVioletCard.WithAlpha(cardAlpha), LemonVioletBorder, accent);
-            DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 82f, SKTextAlign.Center, _fontHero, LemonVioletText, accent, glowRadius: 7f, glowAlpha: 135);
-            _textPaint.Color = LemonVioletSecondary;
+            _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
+
+            if (theme.UseGlow)
+            {
+                DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 82f, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
+            }
+            else
+            {
+                _textPaint.Color = theme.TextPrimary;
+                canvas.DrawText(timeStr, topCard.MidX, topCard.Top + 82f, SKTextAlign.Center, _fontHero, _textPaint);
+            }
+
+            _textPaint.Color = theme.SecondaryAccent;
             DrawEllipsizedText(canvas, extendedDate, topCard.MidX, topCard.Bottom - 20f, topCard.Width - 20f, _fontTitle, _textPaint, SKTextAlign.Center);
 
             var botCard = new SKRect(8f, 170f, w - 8f, h - 8f);
-            DrawChamferedCard(canvas, botCard, 10f, LemonVioletCard.WithAlpha(cardAlpha), LemonVioletBorder, LemonVioletSecondary);
-            DrawWeatherIcon(canvas, botCard.Left + 38f, botCard.Top + 44f, weather.WeatherCode, weather.IsDay, accent);
-            _textPaint.Color = accent;
+            _themePainter.DrawThemedCard(canvas, botCard, theme, cardAlpha);
+            DrawWeatherIcon(canvas, botCard.Left + 38f, botCard.Top + 44f, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
+            _textPaint.Color = theme.PrimaryAccent;
             canvas.DrawText(tempText, botCard.Left + 76f, botCard.Top + 54f, SKTextAlign.Left, _fontBig, _textPaint);
-            _textPaint.Color = LemonVioletText;
+            _textPaint.Color = theme.TextPrimary;
             DrawEllipsizedText(canvas, weather.Description, botCard.Left + 16f, botCard.Top + 90f, botCard.Width - 32f, _fontBody, _textPaint);
 
             if (weather.HasData && (weather.HumidityPercent > 0 || weather.WindSpeedKmh > 0))
             {
-                _textPaint.Color = LemonVioletMuted;
+                _textPaint.Color = theme.TextMuted;
                 canvas.DrawText($"HUM {weather.HumidityPercent}%  •  {weather.WindSpeedKmh:0} km/h", botCard.Left + 16f, botCard.Bottom - 18f, SKTextAlign.Left, _fontSmall, _textPaint);
             }
         }
@@ -1035,8 +988,52 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: true);
         }
 
-        DrawCrtScanlines(canvas, w, h, alpha: 14);
-        return weatherAnimated;
+        return animated;
+    }
+
+    private bool DrawThemedWeatherAtmosphere(
+        SKCanvas canvas, int w, int h, SynthWeatherScene scene, LcdThemeDescriptor theme, TimeSpan elapsed)
+    {
+        switch (scene)
+        {
+            case SynthWeatherScene.ClearNight:
+            case SynthWeatherScene.CloudyNight:
+                DrawSynthStars(canvas, w, h * 0.45f, elapsed);
+                DrawSynthCrescentMoon(canvas, w - 34f, 44f, 14f);
+                if (scene == SynthWeatherScene.CloudyNight)
+                    DrawSynthwaveCloud(canvas, w * 0.25f, 42f, 64f, stormy: false, rimColor: theme.SecondaryAccent.WithAlpha(140));
+                return false;
+
+            case SynthWeatherScene.ClearDay:
+                _fillPaint.Color = theme.PrimaryAccent.WithAlpha(24);
+                canvas.DrawCircle(w - 30f, 36f, 42f, _fillPaint);
+                _fillPaint.Color = theme.PrimaryAccent.WithAlpha(44);
+                canvas.DrawCircle(w - 30f, 36f, 22f, _fillPaint);
+                return false;
+
+            case SynthWeatherScene.CloudyDay:
+                DrawSynthwaveCloud(canvas, w * 0.28f, 40f, 68f, stormy: false, rimColor: theme.PrimaryAccent.WithAlpha(120));
+                DrawSynthwaveCloud(canvas, w * 0.74f, 48f, 58f, stormy: false, rimColor: theme.SecondaryAccent.WithAlpha(120));
+                return false;
+
+            case SynthWeatherScene.Rain:
+            case SynthWeatherScene.Thunderstorm:
+                DrawSynthwaveCloud(canvas, w * 0.3f, 36f, 74f, stormy: true, rimColor: theme.SecondaryAccent.WithAlpha(155));
+                DrawSynthwaveCloud(canvas, w * 0.72f, 42f, 68f, stormy: true, rimColor: theme.PrimaryAccent.WithAlpha(145));
+                return true;
+
+            case SynthWeatherScene.Snow:
+                _fillPaint.Color = new SKColor(0x90, 0xD8, 0xFF, 22);
+                canvas.DrawRect(0, 0, w, h, _fillPaint);
+                return true;
+
+            case SynthWeatherScene.Fog:
+                DrawSynthFogBands(canvas, w, h * 0.56f, elapsed);
+                return false;
+
+            default:
+                return false;
+        }
     }
 
     private bool RenderAmbientOutrunSunset(
@@ -1095,64 +1092,6 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
         // Animated perspective grid & weather particles when using built-in Outrun backdrop
         return !hasCustomBg;
-    }
-
-    private bool RenderAmbientVaporNeon(
-        SKCanvas canvas, int w, int h, AppConfig config, bool hasCustomBg, TimeSpan elapsed)
-    {
-        var now = DateTime.Now;
-        var weather = _weatherProvider();
-        bool isPortrait = h > w;
-        var scene = ClassifyWeatherScene(weather);
-        bool weatherAnimated = false;
-
-        if (!hasCustomBg)
-        {
-            weatherAnimated = DrawVaporWeatherBackdrop(canvas, w, h, scene, elapsed);
-        }
-
-        string timeStr = now.ToString("HH:mm");
-        string dateStr = ItalianCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM", ItalianCulture));
-        string tempText = FormatWeatherTemp(weather, config.Weather.UseFahrenheit);
-
-        // Huge clean centered clock
-        float clockY = isPortrait ? 102f : 84f;
-        DrawGlowingText(canvas, timeStr, w * 0.5f, clockY, SKTextAlign.Center, _fontHuge, SKColors.White, SynthFuchsia, glowRadius: 8f, glowAlpha: 145);
-
-        // Cyan date beneath
-        _textPaint.Color = SynthCyan;
-        canvas.DrawText(dateStr, w * 0.5f, clockY + 30f, SKTextAlign.Center, _fontTitle, _textPaint);
-
-        // Neon fuchsia horizon line
-        float horizonY = isPortrait ? 156f : 134f;
-        DrawNeonHorizonLine(canvas, 18f, w - 18f, horizonY, scene == SynthWeatherScene.Snow ? SynthCyan : SynthFuchsia);
-
-        // Rounded pill card at bottom with weather icon, Lemon Yellow temp, and city
-        var pillRect = isPortrait
-            ? new SKRect(14f, h - 98f, w - 14f, h - 22f)
-            : new SKRect(14f, 156f, w - 14f, 224f);
-        float pillRadius = pillRect.Height * 0.5f;
-
-        DrawGlassBar(canvas, pillRect, pillRadius, new SKColor(0x1B, 0x0F, 0x2E, 218), SynthFuchsia.WithAlpha(170));
-
-        DrawWeatherIcon(canvas, pillRect.Left + 36f, pillRect.MidY, weather.WeatherCode, weather.IsDay, SynthCyan);
-
-        _textPaint.Color = LemonYellow;
-        canvas.DrawText(tempText, pillRect.Left + 68f, pillRect.MidY + 10f, SKTextAlign.Left, _fontBig, _textPaint);
-
-        float cityMaxW = Math.Max(60f, pillRect.Width - 156f);
-        _textPaint.Color = SKColors.White;
-        DrawEllipsizedText(canvas, weather.CityName, pillRect.Right - 20f, pillRect.MidY - 2f, cityMaxW, _fontTitle, _textPaint, SKTextAlign.Right);
-
-        _textPaint.Color = LemonVioletMuted;
-        DrawEllipsizedText(canvas, weather.Description, pillRect.Right - 20f, pillRect.MidY + 16f, cityMaxW, _fontTiny, _textPaint, SKTextAlign.Right);
-
-        if (!hasCustomBg)
-        {
-            DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: false);
-        }
-
-        return weatherAnimated;
     }
 
     // =========================================================================
@@ -2283,5 +2222,6 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _strokePaint.Dispose();
         _textPaint.Dispose();
         _scratchPath.Dispose();
+        _themePainter.Dispose();
     }
 }

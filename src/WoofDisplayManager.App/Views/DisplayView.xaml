@@ -148,7 +148,7 @@
                 <!-- Right column: 3 Well-Separated Logical Cards -->
                 <StackPanel Grid.Column="2" VerticalAlignment="Top">
 
-                    <!-- CARD 1: Modalità & Auto-Switch -->
+                    <!-- CARD 1: Modalità & Auto Smart -->
                     <Border Background="{DynamicResource AppCardBrush}"
                             BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="1"
@@ -162,22 +162,43 @@
                                        Foreground="{DynamicResource AppTextBrush}"
                                        Margin="0,0,0,10" />
 
-                            <TextBlock Text="{DynamicResource Str_QuickModeSelect}"
-                                       FontSize="11.5"
-                                       Foreground="{DynamicResource AppMutedTextBrush}"
-                                       Margin="0,0,0,6" />
-                            <UniformGrid Columns="4" Margin="0,0,0,12">
-                                <ui:Button Content="{DynamicResource Str_ModeGamingStats}"
+                            <UniformGrid Columns="5" Margin="0,0,0,12">
+                                <ui:Button Content="{DynamicResource Str_ModeAutoSmart}"
+                                           Icon="{ui:SymbolIcon Sparkle24}"
                                            HorizontalAlignment="Stretch"
                                            Margin="0,0,4,0"
-                                           Padding="6,7"
+                                           Padding="4,7"
+                                           FontSize="11.5"
+                                           Command="{Binding SetQuickModeCommand}"
+                                           CommandParameter="Auto">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveModeButtonKey}" Value="Auto">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+
+                                <ui:Button Content="{DynamicResource Str_ModeGamingStats}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="2,0,2,0"
+                                           Padding="4,7"
+                                           FontSize="11.5"
                                            Command="{Binding SetQuickModeCommand}"
                                            CommandParameter="GamingResources">
                                     <ui:Button.Style>
                                         <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
                                             <Setter Property="Appearance" Value="Secondary" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="GamingResources">
+                                                <DataTrigger Binding="{Binding ActiveModeButtonKey}" Value="GamingResources">
                                                     <Setter Property="Appearance" Value="Primary" />
                                                     <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
                                                     <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
@@ -192,14 +213,15 @@
                                 <ui:Button Content="{DynamicResource Str_ModeMusic}"
                                            HorizontalAlignment="Stretch"
                                            Margin="2,0,2,0"
-                                           Padding="6,7"
+                                           Padding="4,7"
+                                           FontSize="11.5"
                                            Command="{Binding SetQuickModeCommand}"
                                            CommandParameter="MusicNowPlaying">
                                     <ui:Button.Style>
                                         <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
                                             <Setter Property="Appearance" Value="Secondary" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="MusicNowPlaying">
+                                                <DataTrigger Binding="{Binding ActiveModeButtonKey}" Value="MusicNowPlaying">
                                                     <Setter Property="Appearance" Value="Primary" />
                                                     <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
                                                     <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
@@ -214,14 +236,15 @@
                                 <ui:Button Content="{DynamicResource Str_ModeAmbientWeather}"
                                            HorizontalAlignment="Stretch"
                                            Margin="2,0,2,0"
-                                           Padding="6,7"
+                                           Padding="4,7"
+                                           FontSize="11.5"
                                            Command="{Binding SetQuickModeCommand}"
                                            CommandParameter="AmbientWeather">
                                     <ui:Button.Style>
                                         <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
                                             <Setter Property="Appearance" Value="Secondary" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="AmbientWeather">
+                                                <DataTrigger Binding="{Binding ActiveModeButtonKey}" Value="AmbientWeather">
                                                     <Setter Property="Appearance" Value="Primary" />
                                                     <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
                                                     <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
@@ -236,14 +259,15 @@
                                 <ui:Button Content="{DynamicResource Str_ModeScreenCast}"
                                            HorizontalAlignment="Stretch"
                                            Margin="4,0,0,0"
-                                           Padding="6,7"
+                                           Padding="4,7"
+                                           FontSize="11.5"
                                            Command="{Binding SetQuickModeCommand}"
                                            CommandParameter="ScreenCast">
                                     <ui:Button.Style>
                                         <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
                                             <Setter Property="Appearance" Value="Secondary" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="ScreenCast">
+                                                <DataTrigger Binding="{Binding ActiveModeButtonKey}" Value="ScreenCast">
                                                     <Setter Property="Appearance" Value="Primary" />
                                                     <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
                                                     <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
@@ -256,49 +280,7 @@
                                 </ui:Button>
                             </UniformGrid>
 
-                            <!-- Auto-Switch Paused for Screen Cast Banner -->
-                            <Border Background="#261E3D"
-                                    BorderBrush="{DynamicResource AppAccentBrush}"
-                                    BorderThickness="1.5"
-                                    CornerRadius="8"
-                                    Padding="10,8"
-                                    Margin="0,0,0,10">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsAutoSwitchPausedForScreenCast}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <DockPanel>
-                                    <ui:Button DockPanel.Dock="Right"
-                                               Content="{DynamicResource Str_ResumeAutoSwitch}"
-                                               Command="{Binding ResumeAutoSwitchCommand}"
-                                               Appearance="Primary"
-                                               Background="{DynamicResource AppAccentBrush}"
-                                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
-                                               Foreground="{DynamicResource AppAccentForegroundBrush}"
-                                               FontWeight="SemiBold"
-                                               Padding="10,5"
-                                               Margin="10,0,0,0"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="{DynamicResource Str_AutoSwitchPausedScreenCast}"
-                                               FontSize="12"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AppAccentBrush}"
-                                               VerticalAlignment="Center"
-                                               TextWrapping="Wrap" />
-                                </DockPanel>
-                            </Border>
-
-                            <CheckBox Content="{DynamicResource Str_AutoSwitch}"
-                                      IsChecked="{Binding AutoSwitchEnabled}"
-                                      Margin="0,0,0,8" />
-
-                            <!-- Live Auto-Switch Status Pill -->
+                            <!-- Live Auto Smart Status Pill -->
                             <Border Background="{DynamicResource AppInnerCardBrush}"
                                     BorderBrush="{DynamicResource AppBorderBrush}"
                                     BorderThickness="1"
@@ -312,86 +294,26 @@
                                            TextWrapping="Wrap" />
                             </Border>
 
-                            <!-- 3 Reorderable Priority Rules -->
-                            <StackPanel IsEnabled="{Binding AutoSwitchEnabled}" Margin="0,0,0,10">
-                                <ItemsControl ItemsSource="{Binding AutoSwitchRules}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Background="{DynamicResource AppInnerCardBrush}"
-                                                    BorderBrush="{DynamicResource AppBorderBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="8"
-                                                    Padding="8,6"
-                                                    Margin="0,0,0,6">
-                                                <DockPanel>
-                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                        <ui:Button Icon="{ui:SymbolIcon ArrowUp24}"
-                                                                   Padding="6,4"
-                                                                   Margin="0,0,4,0"
-                                                                   IsEnabled="{Binding CanMoveUp}"
-                                                                   Command="{Binding DataContext.MoveAutoSwitchRuleUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                   CommandParameter="{Binding}" />
-                                                        <ui:Button Icon="{ui:SymbolIcon ArrowDown24}"
-                                                                   Padding="6,4"
-                                                                   IsEnabled="{Binding CanMoveDown}"
-                                                                   Command="{Binding DataContext.MoveAutoSwitchRuleDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                   CommandParameter="{Binding}" />
-                                                    </StackPanel>
-
-                                                    <Border DockPanel.Dock="Left"
-                                                            Background="{DynamicResource AppAccentBrush}"
-                                                            CornerRadius="5"
-                                                            Padding="6,2"
-                                                            VerticalAlignment="Center"
-                                                            Margin="0,0,8,0">
-                                                        <TextBlock Text="{Binding PriorityBadge}"
-                                                                   FontSize="11"
-                                                                   FontWeight="Bold"
-                                                                   Foreground="{DynamicResource AppAccentForegroundBrush}" />
-                                                    </Border>
-
-                                                    <CheckBox Content="{Binding Title}"
-                                                              IsChecked="{Binding IsEnabled}"
-                                                              IsEnabled="{Binding IsToggleable}"
-                                                              VerticalAlignment="Center" />
-                                                </DockPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
-                                    <TextBlock Text="{DynamicResource Str_AutoSwitchDebounce}"
-                                               FontSize="11.5"
-                                               Foreground="{DynamicResource AppMutedTextBrush}" />
-                                    <TextBlock Text="{Binding GameIdleGraceSeconds, StringFormat=': {0} s'}"
-                                               FontSize="11.5"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AppTextBrush}" />
-                                </StackPanel>
-                                <Slider Minimum="0" Maximum="10"
-                                        Value="{Binding GameIdleGraceSeconds}"
-                                        TickFrequency="1"
-                                        IsSnapToTickEnabled="True"
-                                        IsMoveToPointEnabled="True"
-                                        Margin="0,0,0,8" />
-
-                                <TextBlock Text="{DynamicResource Str_FallbackMode}"
-                                           FontSize="11.5"
-                                           Foreground="{DynamicResource AppMutedTextBrush}"
-                                           Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
-                                          SelectedItem="{Binding SelectedFallbackModeOption}"
-                                          DisplayMemberPath="DisplayName" />
-                            </StackPanel>
-
-                            <TextBlock Text="{DynamicResource Str_ManualMode}"
-                                       FontSize="11.5"
+                            <TextBlock Text="{DynamicResource Str_AutoSmartSummaryHint}"
+                                       FontSize="11"
                                        Foreground="{DynamicResource AppMutedTextBrush}"
-                                       Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableManualDisplayModes}"
-                                      SelectedItem="{Binding SelectedManualModeOption}"
-                                      DisplayMemberPath="DisplayName" />
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,10" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                <TextBlock Text="{DynamicResource Str_AutoSwitchDebounce}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}" />
+                                <TextBlock Text="{Binding GameIdleGraceSeconds, StringFormat=': {0} s'}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextBrush}" />
+                            </StackPanel>
+                            <Slider Minimum="0" Maximum="10"
+                                    Value="{Binding GameIdleGraceSeconds}"
+                                    TickFrequency="1"
+                                    IsSnapToTickEnabled="True"
+                                    IsMoveToPointEnabled="True" />
                         </StackPanel>
                     </Border>
 
@@ -687,7 +609,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- CARD 2: Aspetto & Sfondi Schermo LCD -->
+                    <!-- CARD 2: Theme & Style -->
                     <Border Background="{DynamicResource AppCardBrush}"
                             BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="1"
@@ -695,37 +617,21 @@
                             Padding="18"
                             Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource Str_DisplayCardAppearanceBg}"
+                            <TextBlock Text="{DynamicResource Str_ThemeAndStyle}"
                                        FontWeight="SemiBold"
                                        FontSize="15"
                                        Foreground="{DynamicResource AppTextBrush}"
-                                       Margin="0,0,0,12" />
+                                       Margin="0,0,0,4" />
+                            <TextBlock Text="{DynamicResource Str_ThemeAndStyleHint}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8" />
 
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{DynamicResource Str_VisualPreset}"
-                                               FontSize="11.5"
-                                               Foreground="{DynamicResource AppMutedTextBrush}"
-                                               Margin="0,0,0,4" />
-                                    <ComboBox ItemsSource="{Binding AvailableHudStyles}"
-                                              SelectedItem="{Binding SelectedHudStyleOption}"
-                                              DisplayMemberPath="DisplayName" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="{DynamicResource Str_MusicAmbientStyle}"
-                                               FontSize="11.5"
-                                               Foreground="{DynamicResource AppMutedTextBrush}"
-                                               Margin="0,0,0,4" />
-                                    <ComboBox ItemsSource="{Binding AvailableMusicAmbientStyles}"
-                                              SelectedItem="{Binding SelectedMusicAmbientStyleOption}"
-                                              DisplayMemberPath="DisplayName" />
-                                </StackPanel>
-                            </Grid>
+                            <ComboBox ItemsSource="{Binding AvailableLcdThemes}"
+                                      SelectedItem="{Binding SelectedLcdThemeOption}"
+                                      DisplayMemberPath="DisplayName"
+                                      Margin="0,0,0,12" />
 
                             <!-- Clarified LCD Screen Accent Color -->
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,2">

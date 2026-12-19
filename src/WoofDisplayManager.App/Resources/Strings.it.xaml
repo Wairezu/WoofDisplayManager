@@ -6,6 +6,7 @@
     <sys:String x:Key="Str_AppName">WoofDisplayHub</sys:String>
     <sys:String x:Key="Str_AppTagline">Controller LCD • Ventole • ARGB</sys:String>
     <sys:String x:Key="Str_NavHeader">NAVIGAZIONE</sys:String>
+    <sys:String x:Key="Str_NavHome">Home</sys:String>
     <sys:String x:Key="Str_NavDisplay">Display</sys:String>
     <sys:String x:Key="Str_NavFans">Ventole</sys:String>
     <sys:String x:Key="Str_NavArgb">LED ARGB</sys:String>
@@ -13,10 +14,15 @@
     <sys:String x:Key="Str_UsbTitle">USB 0402:3922</sys:String>
     <sys:String x:Key="Str_UpdateNow">Aggiorna ora</sys:String>
 
+    <!-- Home Dashboard -->
+    <sys:String x:Key="Str_HomeTitle">Home</sys:String>
+    <sys:String x:Key="Str_HomeCardModes">Modalità Display</sys:String>
+    <sys:String x:Key="Str_HomeCardArgb">Controllo Globale LED ARGB</sys:String>
+
     <!-- System Tray -->
     <sys:String x:Key="Str_TrayTooltip">WoofDisplayHub — Thermalright 360 LCD</sys:String>
     <sys:String x:Key="Str_TrayOpen">Apri WoofDisplayHub</sys:String>
-    <sys:String x:Key="Str_TrayModeAuto">Modalità: Auto-Switch</sys:String>
+    <sys:String x:Key="Str_TrayModeAuto">Modalità: ✨ Auto Smart</sys:String>
     <sys:String x:Key="Str_TrayModeGaming">Modalità: Gaming Stats</sys:String>
     <sys:String x:Key="Str_TrayModeMusic">Modalità: Music</sys:String>
     <sys:String x:Key="Str_TrayModeAmbient">Modalità: Ambient Weather</sys:String>
@@ -46,14 +52,21 @@
     <sys:String x:Key="Str_OverlayOpacity">Overlay scuro leggibilità sfondo</sys:String>
     <sys:String x:Key="Str_WeatherCity">Città Meteo (Open-Meteo)</sys:String>
     <sys:String x:Key="Str_Search">Cerca</sys:String>
-    <sys:String x:Key="Str_DisplayCardModes">Modalità &amp; Auto-Switch</sys:String>
-    <sys:String x:Key="Str_DisplayCardAppearanceBg">Aspetto &amp; Sfondi Schermo LCD</sys:String>
+    <sys:String x:Key="Str_DisplayCardModes">Modalità &amp; Auto Smart</sys:String>
+    <sys:String x:Key="Str_DisplayCardAppearanceBg">Theme &amp; Style</sys:String>
+    <sys:String x:Key="Str_ThemeAndStyle">Theme &amp; Style</sys:String>
+    <sys:String x:Key="Str_ThemeAndStyleHint">Applica lo stile grafico scelto in modo coerente a Gaming Stats, Music, Ambient Weather e Popup Batteria.</sys:String>
     <sys:String x:Key="Str_DisplayCardAdvanced">Opzioni Avanzate &amp; Diagnostica</sys:String>
     <sys:String x:Key="Str_QuickModeSelect">Selezione rapida modalità</sys:String>
+    <sys:String x:Key="Str_ModeAutoSmart">Auto Smart</sys:String>
     <sys:String x:Key="Str_ModeGamingStats">Gaming Stats</sys:String>
     <sys:String x:Key="Str_ModeMusic">Music</sys:String>
     <sys:String x:Key="Str_ModeAmbientWeather">Ambient Weather</sys:String>
     <sys:String x:Key="Str_ModeScreenCast">Screen Cast</sys:String>
+    <sys:String x:Key="Str_AutoSmartSummaryHint">Priorità fissa: 1. Gioco attivo → Gaming Stats  •  2. Musica (SMTC) → Music  •  3. Idle → Ambient Weather</sys:String>
+    <sys:String x:Key="Str_AutoSmartLiveGame">✨ Auto Smart attivo — Gioco ({0}) → Gaming Stats</sys:String>
+    <sys:String x:Key="Str_AutoSmartLiveMusic">✨ Auto Smart attivo — Musica ({0}) → Music</sys:String>
+    <sys:String x:Key="Str_AutoSmartLiveIdle">✨ Auto Smart attivo — Idle (Ambient Weather)</sys:String>
     <sys:String x:Key="Str_AutoSwitchPausedScreenCast">Auto-Switch in pausa (Screen Cast attivo)</sys:String>
     <sys:String x:Key="Str_ResumeAutoSwitch">Riattiva Auto-Switch</sys:String>
     <sys:String x:Key="Str_ScreenCastCardTitle">Screen Cast — Sorgente &amp; Adattamento</sys:String>
@@ -198,7 +211,18 @@
     <sys:String x:Key="Str_PatchNotesSubtitle">WoofDisplayHub è stato aggiornato correttamente. Ecco il riepilogo delle modifiche:</sys:String>
     <sys:String x:Key="Str_PatchNotesClose">Fantastico, chiudi</sys:String>
     <sys:String x:Key="Str_PatchNotesFallback">Aggiornamento completato con successo! Consulta il CHANGELOG o GitHub Releases per tutti i dettagli.</sys:String>
-    <sys:String x:Key="Str_StartWithWindows">Avvia con Windows (ridotto a icona via Task Scheduler elevato — senza UAC)</sys:String>
+    <sys:String x:Key="Str_StartWithWindows">Avvia automaticamente all'accensione di Windows (in background)</sys:String>
+    <sys:String x:Key="Str_StartupVerified">Attivo — Task Scheduler verificato</sys:String>
+    <sys:String x:Key="Str_StartupNeedsSync">Attivo — percorso da ri-sincronizzare</sys:String>
+    <sys:String x:Key="Str_StartupInactive">Disattivo</sys:String>
+    <sys:String x:Key="Str_CardWirelessBattery">Batteria Dispositivi Wireless</sys:String>
+    <sys:String x:Key="Str_BatteryAlertsToggle">Notifiche batteria dispositivi wireless</sys:String>
+    <sys:String x:Key="Str_BatteryThresholdLabel">Soglia avviso batteria scarica</sys:String>
+    <sys:String x:Key="Str_BatteryDetectedDevices">Dispositivi wireless rilevati (XInput / Bluetooth / BLE)</sys:String>
+    <sys:String x:Key="Str_BatteryNoDevices">Nessun dispositivo wireless con livello batteria esposto rilevato al momento (controllo automatico ogni 60s).</sys:String>
+    <sys:String x:Key="Str_BatteryTestPopup">Test Popup Batteria</sys:String>
+    <sys:String x:Key="Str_BatteryPopupHeader">Batteria Wireless Scarica</sys:String>
+    <sys:String x:Key="Str_BatteryPopupBodyFormat">Batteria al {0}% — Ricordati di metterlo in carica.</sys:String>
     <sys:String x:Key="Str_MinimizeToTray">Riduci nella System Tray alla chiusura (X) e metti in pausa anteprima UI</sys:String>
     <sys:String x:Key="Str_SensorPollInterval">Intervallo aggiornamento sensori hardware</sys:String>
     <sys:String x:Key="Str_AutoCheckUpdates">Controlla automaticamente nuovi aggiornamenti all'avvio</sys:String>
