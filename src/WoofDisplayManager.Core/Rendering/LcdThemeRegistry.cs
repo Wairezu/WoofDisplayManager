@@ -29,8 +29,7 @@ public enum LcdBackdropMotif
     MarvelHud = 8,
     PompompurinKawaii = 9,
     ZeldaHyrule = 10,
-    Retro8BitGrid = 11,
-    CybersecuritySoc = 12
+    Retro8BitGrid = 11
 }
 
 /// <summary>
@@ -403,34 +402,7 @@ public static class LcdThemeRegistry
             SegmentedArcs: true,
             UseGlow: false,
             UseMonospace: true,
-            HeaderPrefix: "8-BIT"),
-
-        // 13. Cybersecurity — Nero/blu SOC, verde/ciano radar, griglia esagonale
-        [LcdThemeStyle.Cybersecurity] = new LcdThemeDescriptor(
-            Style: LcdThemeStyle.Cybersecurity,
-            DisplayNameIt: "Cybersecurity",
-            DisplayNameEn: "Cybersecurity",
-            Background: new SKColor(0x07, 0x11, 0x1A),
-            BackgroundAlt: new SKColor(0x0C, 0x1D, 0x2C),
-            CardBackground: new SKColor(0x0C, 0x1C, 0x2A),
-            CardBorder: new SKColor(0x00, 0xB8, 0xD4),
-            TrackColor: new SKColor(0x14, 0x31, 0x47),
-            PrimaryAccent: new SKColor(0x00, 0xE6, 0x76),
-            SecondaryAccent: new SKColor(0x00, 0xB8, 0xD4),
-            TextPrimary: new SKColor(0xE6, 0xF7, 0xFF),
-            TextMuted: new SKColor(0x7C, 0xB8, 0xCC),
-            BadgeForeground: new SKColor(0x07, 0x11, 0x1A),
-            EqStart: new SKColor(0x00, 0xB8, 0xD4),
-            EqEnd: new SKColor(0x00, 0xE6, 0x76),
-            GlowColor: new SKColor(0x00, 0xE6, 0x76),
-            CornerRadius: 3f,
-            BorderWidth: 1.3f,
-            FrameStyle: LcdCardFrameStyle.BracketTech,
-            BackdropMotif: LcdBackdropMotif.CybersecuritySoc,
-            SegmentedArcs: true,
-            UseGlow: true,
-            UseMonospace: true,
-            HeaderPrefix: "SYS_SEC // OK")
+            HeaderPrefix: "8-BIT")
     };
 
     public static IReadOnlyList<LcdThemeDescriptor> All { get; } =
@@ -446,8 +418,7 @@ public static class LcdThemeRegistry
         Registry[LcdThemeStyle.MarvelStyle],
         Registry[LcdThemeStyle.Pompompurin],
         Registry[LcdThemeStyle.Zelda],
-        Registry[LcdThemeStyle.Retro8Bit],
-        Registry[LcdThemeStyle.Cybersecurity]
+        Registry[LcdThemeStyle.Retro8Bit]
     ];
 
     public static LcdThemeDescriptor Get(LcdThemeStyle style) =>

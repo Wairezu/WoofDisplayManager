@@ -170,9 +170,14 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _diagnosticsSummary = "RAM: -- MB • LCD: -- FPS";
 
     // Auto-Updater state
+    private readonly UpdateCheckCooldownGate _updateCooldownGate = new(TimeSpan.FromSeconds(10));
+    private DispatcherTimer? _updateCooldownTimer;
     [ObservableProperty] private bool _isUpdateAvailable;
     [ObservableProperty] private bool _isCheckingUpdates;
     [ObservableProperty] private bool _isDownloadingUpdate;
+    [ObservableProperty] private bool _canCheckForUpdates = true;
+    [ObservableProperty] private string _checkUpdatesButtonText = "Controlla ora";
+    [ObservableProperty] private string _copyPatchNotesButtonText = "Copia";
     [ObservableProperty] private double _updateDownloadProgress;
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private string _updateReleaseNotes = string.Empty;
@@ -403,6 +408,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (string.IsNullOrEmpty(ConnectionStatusText))
             ConnectionStatusText = _localizationService.GetString("Str_UsbSearching", "Ricerca dispositivo 0402:3922...");
 
+        CopyPatchNotesButtonText = _localizationService.GetString("Str_Copy", "Copia");
+        RefreshUpdateCheckCooldownUi();
         RefreshAutoSwitchLiveStatus();
     }
 
@@ -868,10 +875,37 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task CheckForUpdatesAsync()
     {
-        if (IsCheckingUpdates || IsDownloadingUpdate)
+        if (IsDownloadingUpdate)
             return;
 
+        if (!_updateCooldownGate.TryBeginManualCheck(DateTime.UtcNow, out _))
+        {
+            RefreshUpdateCheckCooldownUi();
+            return;
+        }
+
+        EnsureCooldownTimerRunning();
+        await ExecuteUpdateCheckCoreAsync();
+    }
+
+    /// <summary>
+    /// Runs the automatic startup update check without engaging or being blocked by the manual 10s cooldown.
+    /// </summary>
+    public async Task CheckForUpdatesAutomaticAsync()
+    {
+        if (IsDownloadingUpdate)
+            return;
+
+        if (!_updateCooldownGate.TryBeginAutomaticCheck())
+            return;
+
+        await ExecuteUpdateCheckCoreAsync();
+    }
+
+    private async Task ExecuteUpdateCheckCoreAsync()
+    {
         IsCheckingUpdates = true;
+        RefreshUpdateCheckCooldownUi();
         UpdateStatusText = _localizationService.GetString("Str_UpdateChecking", "Controllo aggiornamenti su GitHub in corso...");
 
         try
@@ -887,9 +921,76 @@ public sealed partial class MainViewModel : ObservableObject
                 ? string.Format(bannerFmt, result.LatestVersion)
                 : string.Empty;
         }
+        catch
+        {
+            UpdateStatusText = _localizationService.GetString(
+                "Str_UpdateCheckError",
+                "Impossibile verificare gli aggiornamenti (errore di rete).");
+        }
         finally
         {
+            _updateCooldownGate.CompleteCheck();
             IsCheckingUpdates = false;
+            RefreshUpdateCheckCooldownUi();
+        }
+    }
+
+    private void EnsureCooldownTimerRunning()
+    {
+        if (_updateCooldownTimer is null)
+        {
+            _updateCooldownTimer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(500)
+            };
+            _updateCooldownTimer.Tick += (_, _) => RefreshUpdateCheckCooldownUi();
+        }
+
+        if (!_updateCooldownTimer.IsEnabled)
+            _updateCooldownTimer.Start();
+    }
+
+    private void RefreshUpdateCheckCooldownUi()
+    {
+        DateTime now = DateTime.UtcNow;
+        int remaining = _updateCooldownGate.GetRemainingCooldownSeconds(now);
+        bool running = _updateCooldownGate.IsRunning;
+
+        CanCheckForUpdates = !running && !IsDownloadingUpdate && remaining == 0;
+
+        if (running)
+        {
+            CheckUpdatesButtonText = _localizationService.GetString("Str_CheckNow", "Controlla ora");
+        }
+        else if (remaining > 0)
+        {
+            string fmt = _localizationService.GetString("Str_UpdateCooldownFormat", "Attendi {0}s...");
+            CheckUpdatesButtonText = string.Format(fmt, remaining);
+        }
+        else
+        {
+            CheckUpdatesButtonText = _localizationService.GetString("Str_CheckNow", "Controlla ora");
+            if (_updateCooldownTimer is { IsEnabled: true })
+                _updateCooldownTimer.Stop();
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopyUpdateReleaseNotesAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UpdateReleaseNotes))
+            return;
+
+        try
+        {
+            System.Windows.Clipboard.SetText(UpdateReleaseNotes);
+            CopyPatchNotesButtonText = _localizationService.GetString("Str_Copied", "Copiato!");
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            CopyPatchNotesButtonText = _localizationService.GetString("Str_Copy", "Copia");
+        }
+        catch
+        {
+            // Clipboard may be transiently locked by another process
         }
     }
 

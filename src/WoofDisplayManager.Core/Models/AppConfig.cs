@@ -29,9 +29,9 @@ public enum ScreenCastFitMode
 }
 
 /// <summary>
-/// Unified 13-theme selector ("Theme &amp; Style") applied consistently across
+/// Unified 12-theme selector ("Theme &amp; Style") applied consistently across
 /// Gaming Stats, Music, Ambient Weather, Screen Cast status cards, and Wireless Battery Alert popups.
-/// Includes automatic migration from legacy CyberTerminal / VaporNeon / OutrunSunset / GamingCyberpunk values.
+/// Includes automatic migration from legacy CyberTerminal / VaporNeon / OutrunSunset / GamingCyberpunk / Cybersecurity values.
 /// </summary>
 [JsonConverter(typeof(LcdThemeStyleJsonConverter))]
 public enum LcdThemeStyle
@@ -47,13 +47,12 @@ public enum LcdThemeStyle
     MarvelStyle = 8,
     Pompompurin = 9,
     Zelda = 10,
-    Retro8Bit = 11,
-    Cybersecurity = 12
+    Retro8Bit = 11
 }
 
 /// <summary>
 /// Tolerant JSON converter for <see cref="LcdThemeStyle"/> that cleanly migrates legacy theme strings
-/// (e.g. "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") to <see cref="LcdThemeStyle.CyberpunkSynthwave"/>.
+/// (e.g. "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") and removed themes ("Cybersecurity").
 /// </summary>
 public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
 {
@@ -63,6 +62,11 @@ public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
             return LcdThemeStyle.CleanModern;
 
         string trimmed = raw.Trim();
+
+        // Removed theme: fall back safely to Clean
+        if (trimmed.Equals("Cybersecurity", StringComparison.OrdinalIgnoreCase))
+            return LcdThemeStyle.CleanModern;
+
         if (Enum.TryParse<LcdThemeStyle>(trimmed, ignoreCase: true, out var parsed)
             && Enum.IsDefined(typeof(LcdThemeStyle), parsed))
         {

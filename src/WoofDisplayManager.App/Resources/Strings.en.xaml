@@ -211,7 +211,12 @@
     <sys:String x:Key="Str_ConfigPath">JSON configuration file path</sys:String>
     <sys:String x:Key="Str_CardAbout">About WOOF Display Hub</sys:String>
     <sys:String x:Key="Str_AboutSubtitle">Lightweight native Windows app for USB LCD display control, PWM fan curves, OpenRGB ARGB lighting, and hardware monitoring.</sys:String>
-    <sys:String x:Key="Str_ExitCompletely">Exit completely</sys:String>
+    <sys:String x:Key="Str_ExitCompletely">exit</sys:String>
+    <sys:String x:Key="Str_LatestPatchHeader">Latest Patch</sys:String>
+    <sys:String x:Key="Str_Copy">Copy</sys:String>
+    <sys:String x:Key="Str_Copied">Copied!</sys:String>
+    <sys:String x:Key="Str_UpdateCooldownFormat">Wait {0}s...</sys:String>
+    <sys:String x:Key="Str_UpdateCheckError">Unable to check for updates (network error).</sys:String>
     <sys:String x:Key="Str_UpdateReady">Ready to check for updates on GitHub Releases.</sys:String>
     <sys:String x:Key="Str_UpdateChecking">Checking GitHub for updates...</sys:String>
     <sys:String x:Key="Str_UpdateDownloading">Downloading update...</sys:String>

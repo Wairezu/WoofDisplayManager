@@ -149,7 +149,7 @@ public partial class App : Application
                 await Task.Delay(TimeSpan.FromSeconds(6));
                 if (!_isExiting && _mainViewModel is not null)
                 {
-                    await Dispatcher.InvokeAsync(() => _mainViewModel.CheckForUpdatesAsync());
+                    await Dispatcher.InvokeAsync(() => _mainViewModel.CheckForUpdatesAutomaticAsync());
                 }
             });
         }
