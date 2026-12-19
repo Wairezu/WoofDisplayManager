@@ -166,11 +166,11 @@
                                        FontSize="11.5"
                                        Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,6" />
-                            <UniformGrid Columns="3" Margin="0,0,0,12">
+                            <UniformGrid Columns="4" Margin="0,0,0,12">
                                 <ui:Button Content="{DynamicResource Str_ModeGamingStats}"
                                            HorizontalAlignment="Stretch"
-                                           Margin="0,0,6,0"
-                                           Padding="8,7"
+                                           Margin="0,0,4,0"
+                                           Padding="6,7"
                                            Command="{Binding SetQuickModeCommand}"
                                            CommandParameter="GamingResources">
                                     <ui:Button.Style>
@@ -191,8 +191,8 @@
 
                                 <ui:Button Content="{DynamicResource Str_ModeMusic}"
                                            HorizontalAlignment="Stretch"
-                                           Margin="3,0,3,0"
-                                           Padding="8,7"
+                                           Margin="2,0,2,0"
+                                           Padding="6,7"
                                            Command="{Binding SetQuickModeCommand}"
                                            CommandParameter="MusicNowPlaying">
                                     <ui:Button.Style>
@@ -213,8 +213,8 @@
 
                                 <ui:Button Content="{DynamicResource Str_ModeAmbientWeather}"
                                            HorizontalAlignment="Stretch"
-                                           Margin="6,0,0,0"
-                                           Padding="8,7"
+                                           Margin="2,0,2,0"
+                                           Padding="6,7"
                                            Command="{Binding SetQuickModeCommand}"
                                            CommandParameter="AmbientWeather">
                                     <ui:Button.Style>
@@ -232,7 +232,67 @@
                                         </Style>
                                     </ui:Button.Style>
                                 </ui:Button>
+
+                                <ui:Button Content="{DynamicResource Str_ModeScreenCast}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="4,0,0,0"
+                                           Padding="6,7"
+                                           Command="{Binding SetQuickModeCommand}"
+                                           CommandParameter="ScreenCast">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveDisplayMode}" Value="ScreenCast">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
                             </UniformGrid>
+
+                            <!-- Auto-Switch Paused for Screen Cast Banner -->
+                            <Border Background="#261E3D"
+                                    BorderBrush="{DynamicResource AppAccentBrush}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="8"
+                                    Padding="10,8"
+                                    Margin="0,0,0,10">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAutoSwitchPausedForScreenCast}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DockPanel>
+                                    <ui:Button DockPanel.Dock="Right"
+                                               Content="{DynamicResource Str_ResumeAutoSwitch}"
+                                               Command="{Binding ResumeAutoSwitchCommand}"
+                                               Appearance="Primary"
+                                               Background="{DynamicResource AppAccentBrush}"
+                                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                                               Foreground="{DynamicResource AppAccentForegroundBrush}"
+                                               FontWeight="SemiBold"
+                                               Padding="10,5"
+                                               Margin="10,0,0,0"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource Str_AutoSwitchPausedScreenCast}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AppAccentBrush}"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="Wrap" />
+                                </DockPanel>
+                            </Border>
 
                             <CheckBox Content="{DynamicResource Str_AutoSwitch}"
                                       IsChecked="{Binding AutoSwitchEnabled}"
@@ -329,9 +389,301 @@
                                        FontSize="11.5"
                                        Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableDisplayModes}"
+                            <ComboBox ItemsSource="{Binding AvailableManualDisplayModes}"
                                       SelectedItem="{Binding SelectedManualModeOption}"
                                       DisplayMemberPath="DisplayName" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- CARD 1.5 (Dedicated): Screen Cast — Sorgente & Adattamento -->
+                    <Border Background="{DynamicResource AppCardBrush}"
+                            BorderBrush="{DynamicResource AppAccentBrush}"
+                            BorderThickness="1.5"
+                            CornerRadius="12"
+                            Padding="18"
+                            Margin="0,0,0,14">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsScreenCastActive}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource Str_ScreenCastCardTitle}"
+                                       FontWeight="SemiBold"
+                                       FontSize="15"
+                                       Foreground="{DynamicResource AppAccentBrush}"
+                                       Margin="0,0,0,10" />
+
+                            <TextBlock Text="{DynamicResource Str_ScreenCastSourceLabel}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       Margin="0,0,0,6" />
+                            <UniformGrid Columns="3" Margin="0,0,0,12">
+                                <ui:Button Content="{DynamicResource Str_ScreenCastSrcMonitor}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="0,0,6,0"
+                                           Padding="8,7"
+                                           Command="{Binding SetScreenCastSourceCommand}"
+                                           CommandParameter="Monitor">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ScreenCastSourceKind}" Value="Monitor">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+
+                                <ui:Button Content="{DynamicResource Str_ScreenCastSrcWindow}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="3,0,3,0"
+                                           Padding="8,7"
+                                           Command="{Binding SetScreenCastSourceCommand}"
+                                           CommandParameter="Window">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ScreenCastSourceKind}" Value="Window">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+
+                                <ui:Button Content="{DynamicResource Str_ScreenCastSrcRegion}"
+                                           HorizontalAlignment="Stretch"
+                                           Margin="6,0,0,0"
+                                           Padding="8,7"
+                                           Command="{Binding SetScreenCastSourceCommand}"
+                                           CommandParameter="Region">
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                            <Setter Property="Appearance" Value="Secondary" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ScreenCastSourceKind}" Value="Region">
+                                                    <Setter Property="Appearance" Value="Primary" />
+                                                    <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                    <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                </ui:Button>
+                            </UniformGrid>
+
+                            <!-- Source 1: Full Monitor -->
+                            <StackPanel Margin="0,0,0,12">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ScreenCastSourceKind}" Value="Monitor">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="{DynamicResource Str_ScreenCastMonitorLabel}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           Margin="0,0,0,4" />
+                                <DockPanel>
+                                    <ui:Button DockPanel.Dock="Right"
+                                               Icon="{ui:SymbolIcon ArrowSync24}"
+                                               Content="{DynamicResource Str_ScreenCastRefreshList}"
+                                               Command="{Binding RefreshMonitorsCommand}"
+                                               Margin="8,0,0,0"
+                                               Padding="10,6" />
+                                    <ComboBox ItemsSource="{Binding AvailableMonitors}"
+                                              SelectedItem="{Binding SelectedMonitor}"
+                                              DisplayMemberPath="DisplayLabel" />
+                                </DockPanel>
+                            </StackPanel>
+
+                            <!-- Source 2: Single Window -->
+                            <StackPanel Margin="0,0,0,12">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ScreenCastSourceKind}" Value="Window">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="{DynamicResource Str_ScreenCastWindowLabel}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           Margin="0,0,0,4" />
+                                <DockPanel>
+                                    <ui:Button DockPanel.Dock="Right"
+                                               Icon="{ui:SymbolIcon ArrowSync24}"
+                                               Content="{DynamicResource Str_ScreenCastRefreshList}"
+                                               Command="{Binding RefreshWindowsCommand}"
+                                               Margin="8,0,0,0"
+                                               Padding="10,6" />
+                                    <ComboBox ItemsSource="{Binding AvailableWindows}"
+                                              SelectedItem="{Binding SelectedWindow}"
+                                              DisplayMemberPath="DisplayLabel" />
+                                </DockPanel>
+                            </StackPanel>
+
+                            <!-- Source 3: Cropped Screen Region -->
+                            <StackPanel Margin="0,0,0,12">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ScreenCastSourceKind}" Value="Region">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <ui:Button Content="{DynamicResource Str_ScreenCastSelectRegion}"
+                                           Icon="{ui:SymbolIcon Crop24}"
+                                           Command="{Binding SelectScreenRegionCommand}"
+                                           Appearance="Primary"
+                                           Background="{DynamicResource AppAccentBrush}"
+                                           MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                                           Foreground="{DynamicResource AppAccentForegroundBrush}"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Stretch"
+                                           Padding="12,8"
+                                           Margin="0,0,0,8" />
+                                <CheckBox Content="{DynamicResource Str_ScreenCastLock43}"
+                                          IsChecked="{Binding ScreenCastLockAspect4By3}"
+                                          Margin="0,0,0,8" />
+                                <Border Background="{DynamicResource AppInnerCardBrush}"
+                                        BorderBrush="{DynamicResource AppBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,7">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{DynamicResource Str_ScreenCastActiveRegion}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                                   Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding ScreenCastRegionSummary}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AppAccentBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Fit Mode + Screen Cast FPS -->
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{DynamicResource Str_ScreenCastFitLabel}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding AvailableScreenCastFits}"
+                                              SelectedItem="{Binding SelectedScreenCastFitOption}"
+                                              DisplayMemberPath="DisplayName" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{DynamicResource Str_ScreenCastFpsLabel}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               Margin="0,0,0,4" />
+                                    <UniformGrid Columns="3">
+                                        <ui:Button Content="10 FPS"
+                                                   HorizontalAlignment="Stretch"
+                                                   Margin="0,0,4,0"
+                                                   Padding="6,6"
+                                                   Command="{Binding SetScreenCastFpsCommand}"
+                                                   CommandParameter="10">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Setter Property="Appearance" Value="Secondary" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ScreenCastFps}" Value="10">
+                                                            <Setter Property="Appearance" Value="Primary" />
+                                                            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                            <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                        <ui:Button Content="15 FPS"
+                                                   HorizontalAlignment="Stretch"
+                                                   Margin="2,0,2,0"
+                                                   Padding="6,6"
+                                                   Command="{Binding SetScreenCastFpsCommand}"
+                                                   CommandParameter="15">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Setter Property="Appearance" Value="Secondary" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ScreenCastFps}" Value="15">
+                                                            <Setter Property="Appearance" Value="Primary" />
+                                                            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                            <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                        <ui:Button Content="20 FPS"
+                                                   HorizontalAlignment="Stretch"
+                                                   Margin="4,0,0,0"
+                                                   Padding="6,6"
+                                                   Command="{Binding SetScreenCastFpsCommand}"
+                                                   CommandParameter="20">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Setter Property="Appearance" Value="Secondary" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ScreenCastFps}" Value="20">
+                                                            <Setter Property="Appearance" Value="Primary" />
+                                                            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                                            <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Grid>
+
+                            <CheckBox Content="{DynamicResource Str_ScreenCastShowCursor}"
+                                      IsChecked="{Binding ScreenCastShowCursor}" />
                         </StackPanel>
                     </Border>
 

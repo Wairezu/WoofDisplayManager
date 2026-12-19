@@ -7,7 +7,8 @@ public enum AutoSwitchRuleKind
     Manual = 0,
     Gaming = 1,
     Music = 2,
-    Idle = 3
+    Idle = 3,
+    ScreenCastOverride = 4
 }
 
 public sealed record AutoSwitchDecision(
@@ -20,7 +21,7 @@ public sealed record AutoSwitchDecision(
 /// <summary>
 /// Pure, deterministic 3-priority Auto-Switch resolver that picks the active LCD DisplayMode
 /// based on user-ordered priorities (Gaming, Music, Idle Fallback), active game detection
-/// with Alt+Tab debounce grace period, and media playback.
+/// with Alt+Tab debounce grace period, media playback, and temporary Screen Cast manual pause.
 /// </summary>
 public static class AutoSwitchService
 {
@@ -67,6 +68,25 @@ public static class AutoSwitchService
         MediaSnapshot media,
         DateTime utcNow)
     {
+        // Screen Cast is a manual override mode: temporarily pauses Auto-Switch so casting is never interrupted
+        if (config.Display.ManualMode == DisplayMode.ScreenCast && (config.AutoSwitch.PausedForScreenCast || !config.AutoSwitch.Enabled))
+        {
+            return new AutoSwitchDecision(
+                DisplayMode.ScreenCast,
+                config.AutoSwitch.Enabled ? AutoSwitchRuleKind.ScreenCastOverride : AutoSwitchRuleKind.Manual,
+                0,
+                FormatModeLabel(DisplayMode.ScreenCast));
+        }
+
+        if (config.AutoSwitch.PausedForScreenCast)
+        {
+            return new AutoSwitchDecision(
+                DisplayMode.ScreenCast,
+                AutoSwitchRuleKind.ScreenCastOverride,
+                0,
+                FormatModeLabel(DisplayMode.ScreenCast));
+        }
+
         if (!config.AutoSwitch.Enabled)
         {
             return new AutoSwitchDecision(
@@ -141,6 +161,7 @@ public static class AutoSwitchService
         DisplayMode.GamingResources => "Gaming Stats",
         DisplayMode.MusicNowPlaying => "Music",
         DisplayMode.AmbientWeather => "Ambient Weather",
+        DisplayMode.ScreenCast => "Screen Cast",
         _ => mode.ToString()
     };
 }

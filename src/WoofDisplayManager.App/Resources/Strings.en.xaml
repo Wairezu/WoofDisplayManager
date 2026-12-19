@@ -20,6 +20,7 @@
     <sys:String x:Key="Str_TrayModeGaming">Mode: Gaming Stats</sys:String>
     <sys:String x:Key="Str_TrayModeMusic">Mode: Music</sys:String>
     <sys:String x:Key="Str_TrayModeAmbient">Mode: Ambient Weather</sys:String>
+    <sys:String x:Key="Str_TrayModeScreenCast">Mode: Screen Cast</sys:String>
     <sys:String x:Key="Str_TraySettings">Settings</sys:String>
     <sys:String x:Key="Str_TrayExit">Exit</sys:String>
 
@@ -52,6 +53,27 @@
     <sys:String x:Key="Str_ModeGamingStats">Gaming Stats</sys:String>
     <sys:String x:Key="Str_ModeMusic">Music</sys:String>
     <sys:String x:Key="Str_ModeAmbientWeather">Ambient Weather</sys:String>
+    <sys:String x:Key="Str_ModeScreenCast">Screen Cast</sys:String>
+    <sys:String x:Key="Str_AutoSwitchPausedScreenCast">Auto-Switch paused (Screen Cast active)</sys:String>
+    <sys:String x:Key="Str_ResumeAutoSwitch">Resume Auto-Switch</sys:String>
+    <sys:String x:Key="Str_ScreenCastCardTitle">Screen Cast — Source &amp; Scaling</sys:String>
+    <sys:String x:Key="Str_ScreenCastSourceLabel">Capture source</sys:String>
+    <sys:String x:Key="Str_ScreenCastSrcMonitor">Full Monitor</sys:String>
+    <sys:String x:Key="Str_ScreenCastSrcWindow">Single Window</sys:String>
+    <sys:String x:Key="Str_ScreenCastSrcRegion">Cropped Region</sys:String>
+    <sys:String x:Key="Str_ScreenCastMonitorLabel">Monitor to cast</sys:String>
+    <sys:String x:Key="Str_ScreenCastWindowLabel">Open window to cast</sys:String>
+    <sys:String x:Key="Str_ScreenCastRefreshList">Refresh list</sys:String>
+    <sys:String x:Key="Str_ScreenCastSelectRegion">Select region on screen</sys:String>
+    <sys:String x:Key="Str_ScreenCastLock43">Lock 4:3 aspect ratio (320×240)</sys:String>
+    <sys:String x:Key="Str_ScreenCastActiveRegion">Active region:</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitLabel">Image scaling (Fit Mode)</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitLetterbox">Fit (Letterbox)</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitCrop">Fill (Crop)</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitStretch">Stretch</sys:String>
+    <sys:String x:Key="Str_ScreenCastFpsLabel">Screen Cast FPS</sys:String>
+    <sys:String x:Key="Str_ScreenCastShowCursor">Show mouse cursor</sys:String>
+    <sys:String x:Key="Str_ScreenCastOverlayHint">Drag a rectangle to select the region to cast • Esc to cancel</sys:String>
     <sys:String x:Key="Str_LcdRotationLabel">LCD screen rotation</sys:String>
     <sys:String x:Key="Str_LcdBackgroundSection">LCD background (Image / GIF / Video)</sys:String>
     <sys:String x:Key="Str_ControlAndStyle">Control, Auto-Switch &amp; Style</sys:String>

@@ -1,0 +1,86 @@
+<Window x:Class="WoofDisplayManager.App.RegionSelectorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Cursor="Cross"
+        KeyDown="OnWindowKeyDown">
+    <Grid x:Name="RootGrid"
+          Background="#01000000"
+          MouseLeftButtonDown="OnCanvasMouseDown"
+          MouseMove="OnCanvasMouseMove"
+          MouseLeftButtonUp="OnCanvasMouseUp">
+
+        <!-- Dimmed overlay with transparent cutout over the dragged selection -->
+        <Path x:Name="DimOverlayPath" Fill="#88090612" IsHitTestVisible="False">
+            <Path.Data>
+                <CombinedGeometry x:Name="OverlayCutoutGeometry" GeometryCombineMode="Exclude">
+                    <CombinedGeometry.Geometry1>
+                        <RectangleGeometry x:Name="FullScreenRectGeometry" />
+                    </CombinedGeometry.Geometry1>
+                    <CombinedGeometry.Geometry2>
+                        <RectangleGeometry x:Name="SelectionCutoutGeometry" Rect="0,0,0,0" />
+                    </CombinedGeometry.Geometry2>
+                </CombinedGeometry>
+            </Path.Data>
+        </Path>
+
+        <!-- Crisp Lemon Yellow selection rectangle + floating coordinate badge -->
+        <Canvas x:Name="SelectionCanvas" IsHitTestVisible="False">
+            <Rectangle x:Name="SelectionBorderRect"
+                       Stroke="#F4F738"
+                       StrokeThickness="2"
+                       Visibility="Collapsed" />
+
+            <Border x:Name="CoordsBadge"
+                    Background="#E6120E1B"
+                    BorderBrush="#F4F738"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="8,4"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="CoordsBadgeText"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           Foreground="#F4F738" />
+            </Border>
+        </Canvas>
+
+        <!-- Top-center floating control bar (Esc / 4:3 Aspect Lock) -->
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,24,0,0"
+                Background="#F01C152B"
+                BorderBrush="#F4F738"
+                BorderThickness="1.5"
+                CornerRadius="10"
+                Padding="16,10"
+                Cursor="Arrow"
+                MouseLeftButtonDown="OnToolbarMouseDown">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource Str_ScreenCastOverlayHint}"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="#F7F5FF"
+                           VerticalAlignment="Center"
+                           Margin="0,0,16,0" />
+                <CheckBox x:Name="Lock4By3CheckBox"
+                          Content="{DynamicResource Str_ScreenCastLock43}"
+                          Foreground="#F4F738"
+                          FontWeight="SemiBold"
+                          VerticalAlignment="Center"
+                          Margin="0,0,14,0" />
+                <Button Content="{DynamicResource Str_Cancel}"
+                        Padding="10,4"
+                        Background="#2A2042"
+                        Foreground="#F7F5FF"
+                        BorderBrush="#3A2C59"
+                        Click="OnCancelClicked" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

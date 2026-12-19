@@ -22,6 +22,7 @@ public sealed record ThemeOption(AppTheme Theme, string DisplayName);
 public sealed record DisplayModeOption(DisplayMode Mode, string DisplayName);
 public sealed record HudStyleOption(VisualStyle Style, string DisplayName);
 public sealed record MusicAmbientStyleOption(MusicAmbientStyle Style, string DisplayName);
+public sealed record ScreenCastFitOption(ScreenCastFitMode Mode, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
 
 public sealed partial class AutoSwitchPriorityRuleItem : ObservableObject
@@ -70,6 +71,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly FpsMonitorService _fpsService;
     private readonly MediaSmtcService _mediaService;
     private readonly WeatherService _weatherService;
+    private readonly IScreenCaptureService _screenCaptureService;
     private readonly UpdateService _updateService;
     private readonly LocalizationService _localizationService;
     private readonly ThemeService _themeService;
@@ -101,7 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.7.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.8.0";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -117,9 +119,20 @@ public sealed partial class MainViewModel : ObservableObject
         new(DisplayMode.AmbientWeather, "Ambient Weather")
     ];
 
+    public ObservableCollection<DisplayModeOption> AvailableManualDisplayModes { get; } =
+    [
+        new(DisplayMode.GamingResources, "Gaming Stats"),
+        new(DisplayMode.MusicNowPlaying, "Music"),
+        new(DisplayMode.AmbientWeather, "Ambient Weather"),
+        new(DisplayMode.ScreenCast, "Screen Cast")
+    ];
+
     public ObservableCollection<ThemeOption> AvailableThemes { get; } = new();
     public ObservableCollection<HudStyleOption> AvailableHudStyles { get; } = new();
     public ObservableCollection<MusicAmbientStyleOption> AvailableMusicAmbientStyles { get; } = new();
+    public ObservableCollection<ScreenCastFitOption> AvailableScreenCastFits { get; } = new();
+    public ObservableCollection<ScreenMonitorInfo> AvailableMonitors { get; } = new();
+    public ObservableCollection<ScreenWindowInfo> AvailableWindows { get; } = new();
 
     public ObservableCollection<PollIntervalOption> AvailableSensorIntervals { get; } =
     [
@@ -136,6 +149,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private DisplayModeOption? _selectedFallbackModeOption;
     [ObservableProperty] private HudStyleOption? _selectedHudStyleOption;
     [ObservableProperty] private MusicAmbientStyleOption? _selectedMusicAmbientStyleOption;
+    [ObservableProperty] private ScreenCastFitOption? _selectedScreenCastFitOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
 
     [ObservableProperty] private int _selectedSectionIndex;
@@ -147,6 +161,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private DisplayMode _selectedManualMode;
     [ObservableProperty] private DisplayMode _activeDisplayMode;
     public string ActiveDisplayModeName => FormatDisplayModeName(ActiveDisplayMode);
+    public bool IsScreenCastActive => ActiveDisplayMode == DisplayMode.ScreenCast;
     [ObservableProperty] private VisualStyle _selectedVisualStyle;
     [ObservableProperty] private string _accentColorHex = "#F4F738";
     [ObservableProperty] private int _brightnessPercent = 100;
@@ -163,6 +178,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isDropTargetAmbient = true;
     [ObservableProperty] private string _backgroundFeedbackMessage = string.Empty;
     [ObservableProperty] private bool _isBackgroundFeedbackError;
+
+    // Screen Cast (Monitor / Window / Cropped Region)
+    [ObservableProperty] private bool _isAutoSwitchPausedForScreenCast;
+    [ObservableProperty] private ScreenCastSourceKind _screenCastSourceKind = ScreenCastSourceKind.Monitor;
+    [ObservableProperty] private ScreenMonitorInfo? _selectedMonitor;
+    [ObservableProperty] private ScreenWindowInfo? _selectedWindow;
+    [ObservableProperty] private int _screenCastFps = 15;
+    [ObservableProperty] private bool _screenCastShowCursor;
+    [ObservableProperty] private bool _screenCastLockAspect4By3 = true;
+    [ObservableProperty] private string _screenCastRegionSummary = "0, 0 — 640×480";
 
     // Auto-Switch (3 priorities + debounce + live status)
     [ObservableProperty] private bool _autoSwitchEnabled = true;
@@ -219,6 +244,7 @@ public sealed partial class MainViewModel : ObservableObject
         WeatherService weatherService,
         FanControllerService fanControllerService,
         OpenRgbService openRgbService,
+        IScreenCaptureService screenCaptureService,
         UpdateService updateService,
         LocalizationService localizationService,
         ThemeService themeService,
@@ -231,6 +257,7 @@ public sealed partial class MainViewModel : ObservableObject
         _fpsService = fpsService;
         _mediaService = mediaService;
         _weatherService = weatherService;
+        _screenCaptureService = screenCaptureService;
         _updateService = updateService;
         _localizationService = localizationService;
         _themeService = themeService;
@@ -261,7 +288,10 @@ public sealed partial class MainViewModel : ObservableObject
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         RebuildLocalizedHudStyleOptions(_configService.Current.Display.Style);
         RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
+        RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
         LoadFromConfig(_configService.Current);
+        RefreshMonitors();
+        RefreshWindows();
         RefreshLocalizedDynamicStrings();
 
         _displayService.DeviceInfoChanged += OnDeviceInfoChanged;
@@ -345,11 +375,37 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void RebuildLocalizedScreenCastFitOptions(ScreenCastFitMode selectedMode)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableScreenCastFits.Clear();
+            AvailableScreenCastFits.Add(new ScreenCastFitOption(
+                ScreenCastFitMode.Letterbox,
+                _localizationService.GetString("Str_ScreenCastFitLetterbox", "Adatta (Letterbox)")));
+            AvailableScreenCastFits.Add(new ScreenCastFitOption(
+                ScreenCastFitMode.Crop,
+                _localizationService.GetString("Str_ScreenCastFitCrop", "Riempi (Crop)")));
+            AvailableScreenCastFits.Add(new ScreenCastFitOption(
+                ScreenCastFitMode.Stretch,
+                _localizationService.GetString("Str_ScreenCastFitStretch", "Stira (Stretch)")));
+
+            SelectedScreenCastFitOption = AvailableScreenCastFits.FirstOrDefault(f => f.Mode == selectedMode)
+                ?? AvailableScreenCastFits[1];
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         RebuildLocalizedHudStyleOptions(_configService.Current.Display.Style);
         RebuildLocalizedMusicAmbientStyleOptions(_configService.Current.Display.MusicAmbientStyle);
+        RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
         RebuildAutoSwitchRules(_configService.Current.AutoSwitch);
         RefreshLocalizedDynamicStrings();
     }
@@ -396,6 +452,7 @@ public sealed partial class MainViewModel : ObservableObject
         DisplayMode.GamingResources => "Gaming Stats",
         DisplayMode.MusicNowPlaying => "Music",
         DisplayMode.AmbientWeather => "Ambient Weather",
+        DisplayMode.ScreenCast => "Screen Cast",
         _ => mode.ToString()
     };
 
@@ -460,6 +517,9 @@ public sealed partial class MainViewModel : ObservableObject
 
         return decision.TriggeredRule switch
         {
+            AutoSwitchRuleKind.ScreenCastOverride => _localizationService.GetString(
+                "Str_AutoSwitchPausedScreenCast",
+                "Auto-Switch in pausa (Screen Cast attivo)"),
             AutoSwitchRuleKind.Gaming => string.Format(
                 _localizationService.GetString("Str_AutoSwitchLiveGame", "Attivo: Priorità {0} — Gioco ({1})"),
                 decision.ActivePrioritySlot,
@@ -509,7 +569,9 @@ public sealed partial class MainViewModel : ObservableObject
             ConfigFilePath = _configService.ConfigFilePath;
             IsMockMode = cfg.Display.UseMockDisplay;
             SelectedManualMode = cfg.Display.ManualMode;
-            ActiveDisplayMode = cfg.Display.ManualMode;
+            ActiveDisplayMode = cfg.AutoSwitch.Enabled && cfg.AutoSwitch.PausedForScreenCast
+                ? DisplayMode.ScreenCast
+                : cfg.Display.ManualMode;
             SelectedVisualStyle = cfg.Display.Style;
             AccentColorHex = cfg.Display.AccentColorHex;
             BrightnessPercent = cfg.Display.BrightnessPercent;
@@ -524,11 +586,22 @@ public sealed partial class MainViewModel : ObservableObject
             BackgroundOverlayOpacity = cfg.Display.BackgroundOverlayOpacity;
 
             AutoSwitchEnabled = cfg.AutoSwitch.Enabled;
+            IsAutoSwitchPausedForScreenCast = cfg.AutoSwitch.Enabled && cfg.AutoSwitch.PausedForScreenCast;
             SwitchToGamingWhenGameActive = cfg.AutoSwitch.SwitchToGamingWhenGameActive;
             SwitchToMusicWhenPlaying = cfg.AutoSwitch.SwitchToMusicWhenPlaying;
             AutoSwitchFallbackMode = cfg.AutoSwitch.FallbackMode;
             GameIdleGraceSeconds = cfg.AutoSwitch.GameIdleGraceSeconds;
             RebuildAutoSwitchRules(cfg.AutoSwitch);
+
+            ScreenCastSourceKind = cfg.ScreenCast.SourceKind;
+            ScreenCastFps = cfg.ScreenCast.TargetFps is 10 or 15 or 20 ? cfg.ScreenCast.TargetFps : 15;
+            ScreenCastShowCursor = cfg.ScreenCast.ShowCursor;
+            ScreenCastLockAspect4By3 = cfg.ScreenCast.LockAspect4By3;
+            ScreenCastRegionSummary = FormatRegionSummary(
+                cfg.ScreenCast.RegionX,
+                cfg.ScreenCast.RegionY,
+                cfg.ScreenCast.RegionWidth,
+                cfg.ScreenCast.RegionHeight);
 
             WeatherCityQuery = cfg.Weather.CityName;
 
@@ -543,14 +616,16 @@ public sealed partial class MainViewModel : ObservableObject
                 l => l.Code.Equals(cfg.General.Language, StringComparison.OrdinalIgnoreCase)) ?? AvailableLanguages[0];
             SelectedThemeOption = AvailableThemes.FirstOrDefault(
                 t => t.Theme == cfg.General.Theme) ?? AvailableThemes[0];
-            SelectedManualModeOption = AvailableDisplayModes.FirstOrDefault(
-                m => m.Mode == cfg.Display.ManualMode) ?? AvailableDisplayModes[0];
+            SelectedManualModeOption = AvailableManualDisplayModes.FirstOrDefault(
+                m => m.Mode == cfg.Display.ManualMode) ?? AvailableManualDisplayModes[0];
             SelectedFallbackModeOption = AvailableDisplayModes.FirstOrDefault(
                 m => m.Mode == cfg.AutoSwitch.FallbackMode) ?? AvailableDisplayModes[2];
             SelectedHudStyleOption = AvailableHudStyles.FirstOrDefault(
                 s => s.Style == cfg.Display.Style) ?? AvailableHudStyles[0];
             SelectedMusicAmbientStyleOption = AvailableMusicAmbientStyles.FirstOrDefault(
                 s => s.Style == cfg.Display.MusicAmbientStyle) ?? AvailableMusicAmbientStyles[0];
+            SelectedScreenCastFitOption = AvailableScreenCastFits.FirstOrDefault(
+                f => f.Mode == cfg.ScreenCast.FitMode) ?? AvailableScreenCastFits[1];
             SelectedSensorIntervalOption = AvailableSensorIntervals.FirstOrDefault(
                 i => i.Milliseconds == cfg.General.SensorPollIntervalMs) ?? AvailableSensorIntervals[1];
         }
@@ -562,6 +637,9 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshHardwareProtocolBar();
         RefreshAutoSwitchLiveStatus();
     }
+
+    private static string FormatRegionSummary(int x, int y, int width, int height)
+        => $"{x}, {y} — {width}×{height}";
 
     private void RefreshHardwareProtocolBar()
     {
@@ -672,7 +750,11 @@ public sealed partial class MainViewModel : ObservableObject
         _configService.Update(mutator);
     }
 
-    partial void OnActiveDisplayModeChanged(DisplayMode value) => OnPropertyChanged(nameof(ActiveDisplayModeName));
+    partial void OnActiveDisplayModeChanged(DisplayMode value)
+    {
+        OnPropertyChanged(nameof(ActiveDisplayModeName));
+        OnPropertyChanged(nameof(IsScreenCastActive));
+    }
 
     partial void OnSelectedLanguageOptionChanged(LanguageOption? value)
     {
@@ -717,6 +799,68 @@ public sealed partial class MainViewModel : ObservableObject
         _displayService.RequestImmediateRefresh();
     }
 
+    partial void OnSelectedScreenCastFitOptionChanged(ScreenCastFitOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c => c.ScreenCast.FitMode = value.Mode);
+        _displayService.RequestImmediateRefresh();
+    }
+
+    partial void OnScreenCastSourceKindChanged(ScreenCastSourceKind value)
+    {
+        if (_isLoadingConfig) return;
+        UpdateConfig(c => c.ScreenCast.SourceKind = value);
+        if (value == ScreenCastSourceKind.Monitor)
+            RefreshMonitors();
+        else if (value == ScreenCastSourceKind.Window)
+            RefreshWindows();
+        _displayService.RequestImmediateRefresh();
+    }
+
+    partial void OnSelectedMonitorChanged(ScreenMonitorInfo? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c => c.ScreenCast.MonitorDeviceName = value.DeviceName);
+        _displayService.RequestImmediateRefresh();
+    }
+
+    partial void OnSelectedWindowChanged(ScreenWindowInfo? value)
+    {
+        if (value is not null)
+        {
+            _screenCaptureService.SelectedWindowHandle = value.Handle;
+        }
+
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c =>
+        {
+            c.ScreenCast.WindowTitleHint = value.Title;
+            c.ScreenCast.WindowProcessHint = value.ProcessName;
+        });
+        _displayService.RequestImmediateRefresh();
+    }
+
+    partial void OnScreenCastFpsChanged(int value)
+    {
+        if (_isLoadingConfig) return;
+        int clamped = value is 10 or 15 or 20 ? value : Math.Clamp(value, 10, 20);
+        UpdateConfig(c => c.ScreenCast.TargetFps = clamped);
+        _displayService.RequestImmediateRefresh();
+    }
+
+    partial void OnScreenCastShowCursorChanged(bool value)
+    {
+        if (_isLoadingConfig) return;
+        UpdateConfig(c => c.ScreenCast.ShowCursor = value);
+        _displayService.RequestImmediateRefresh();
+    }
+
+    partial void OnScreenCastLockAspect4By3Changed(bool value)
+    {
+        if (_isLoadingConfig) return;
+        UpdateConfig(c => c.ScreenCast.LockAspect4By3 = value);
+    }
+
     partial void OnSelectedSensorIntervalOptionChanged(PollIntervalOption? value)
     {
         if (_isLoadingConfig || value is null) return;
@@ -729,9 +873,30 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateConfig(c => c.Display.ManualMode = value);
         if (!_isLoadingConfig)
         {
-            var match = AvailableDisplayModes.FirstOrDefault(m => m.Mode == value);
+            var match = AvailableManualDisplayModes.FirstOrDefault(m => m.Mode == value);
             if (match is not null && !Equals(SelectedManualModeOption, match))
                 SelectedManualModeOption = match;
+
+            if (value == DisplayMode.ScreenCast)
+            {
+                if (AutoSwitchEnabled)
+                {
+                    IsAutoSwitchPausedForScreenCast = true;
+                    UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = true);
+                }
+
+                ActiveDisplayMode = DisplayMode.ScreenCast;
+                if (ScreenCastSourceKind == ScreenCastSourceKind.Monitor)
+                    RefreshMonitors();
+                else if (ScreenCastSourceKind == ScreenCastSourceKind.Window)
+                    RefreshWindows();
+            }
+            else if (IsAutoSwitchPausedForScreenCast)
+            {
+                IsAutoSwitchPausedForScreenCast = false;
+                UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = false);
+            }
+
             RefreshAutoSwitchLiveStatus();
             _displayService.RequestImmediateRefresh();
         }
@@ -781,7 +946,25 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnAutoSwitchEnabledChanged(bool value)
     {
-        UpdateConfig(c => c.AutoSwitch.Enabled = value);
+        if (!_isLoadingConfig)
+        {
+            IsAutoSwitchPausedForScreenCast = false;
+            UpdateConfig(c =>
+            {
+                c.AutoSwitch.Enabled = value;
+                c.AutoSwitch.PausedForScreenCast = false;
+            });
+
+            if (value && SelectedManualMode == DisplayMode.ScreenCast)
+            {
+                SelectedManualMode = DisplayMode.GamingResources;
+            }
+        }
+        else
+        {
+            UpdateConfig(c => c.AutoSwitch.Enabled = value);
+        }
+
         RefreshAutoSwitchLiveStatus();
         _displayService.RequestImmediateRefresh();
     }
@@ -951,14 +1134,162 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (modeName == "Auto")
         {
+            IsAutoSwitchPausedForScreenCast = false;
+            UpdateConfig(c =>
+            {
+                c.AutoSwitch.Enabled = true;
+                c.AutoSwitch.PausedForScreenCast = false;
+            });
+
+            if (SelectedManualMode == DisplayMode.ScreenCast)
+            {
+                SelectedManualMode = DisplayMode.GamingResources;
+            }
+
             AutoSwitchEnabled = true;
+            RefreshAutoSwitchLiveStatus();
+            _displayService.RequestImmediateRefresh();
             return;
         }
 
         if (Enum.TryParse<DisplayMode>(modeName, out var mode))
         {
+            if (mode == DisplayMode.ScreenCast)
+            {
+                // Manual override: temporarily pause Auto-Switch without overwriting user's AutoSwitch.Enabled preference
+                if (AutoSwitchEnabled)
+                {
+                    IsAutoSwitchPausedForScreenCast = true;
+                    UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = true);
+                }
+
+                SelectedManualMode = DisplayMode.ScreenCast;
+                ActiveDisplayMode = DisplayMode.ScreenCast;
+                if (ScreenCastSourceKind == ScreenCastSourceKind.Monitor)
+                    RefreshMonitors();
+                else if (ScreenCastSourceKind == ScreenCastSourceKind.Window)
+                    RefreshWindows();
+
+                RefreshAutoSwitchLiveStatus();
+                _displayService.RequestImmediateRefresh();
+                return;
+            }
+
+            IsAutoSwitchPausedForScreenCast = false;
+            UpdateConfig(c => c.AutoSwitch.PausedForScreenCast = false);
             AutoSwitchEnabled = false;
             SelectedManualMode = mode;
+            RefreshAutoSwitchLiveStatus();
+            _displayService.RequestImmediateRefresh();
+        }
+    }
+
+    [RelayCommand]
+    private void ResumeAutoSwitch()
+    {
+        SetQuickMode("Auto");
+    }
+
+    [RelayCommand]
+    private void SetScreenCastSource(string sourceName)
+    {
+        if (Enum.TryParse<ScreenCastSourceKind>(sourceName, out var kind))
+        {
+            ScreenCastSourceKind = kind;
+        }
+    }
+
+    [RelayCommand]
+    private void SetScreenCastFps(string fpsText)
+    {
+        if (int.TryParse(fpsText, out int fps) && fps is 10 or 15 or 20)
+        {
+            ScreenCastFps = fps;
+        }
+    }
+
+    [RelayCommand]
+    private void RefreshMonitors()
+    {
+        var monitors = _screenCaptureService.EnumerateMonitors();
+        string desiredDevice = _configService.Current.ScreenCast.MonitorDeviceName;
+
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableMonitors.Clear();
+            foreach (var m in monitors)
+                AvailableMonitors.Add(m);
+
+            SelectedMonitor = AvailableMonitors.FirstOrDefault(
+                    m => !string.IsNullOrWhiteSpace(desiredDevice)
+                         && string.Equals(m.DeviceName, desiredDevice, StringComparison.OrdinalIgnoreCase))
+                ?? AvailableMonitors.FirstOrDefault(m => m.IsPrimary)
+                ?? AvailableMonitors.FirstOrDefault();
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
+    [RelayCommand]
+    private void RefreshWindows()
+    {
+        var windows = _screenCaptureService.EnumerateWindows();
+        nint currentHandle = _screenCaptureService.SelectedWindowHandle;
+        string titleHint = _configService.Current.ScreenCast.WindowTitleHint;
+        string procHint = _configService.Current.ScreenCast.WindowProcessHint;
+
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableWindows.Clear();
+            foreach (var w in windows)
+                AvailableWindows.Add(w);
+
+            var match = AvailableWindows.FirstOrDefault(w => currentHandle != 0 && w.Handle == currentHandle)
+                ?? AvailableWindows.FirstOrDefault(w =>
+                    !string.IsNullOrWhiteSpace(titleHint)
+                    && string.Equals(w.Title, titleHint, StringComparison.OrdinalIgnoreCase))
+                ?? AvailableWindows.FirstOrDefault(w =>
+                    !string.IsNullOrWhiteSpace(procHint)
+                    && string.Equals(w.ProcessName, procHint, StringComparison.OrdinalIgnoreCase))
+                ?? AvailableWindows.FirstOrDefault();
+
+            SelectedWindow = match;
+            if (match is not null)
+            {
+                _screenCaptureService.SelectedWindowHandle = match.Handle;
+            }
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectScreenRegion()
+    {
+        var overlay = new RegionSelectorWindow(ScreenCastLockAspect4By3);
+        if (overlay.ShowDialog() == true && overlay.SelectedPhysicalRegion is { } r)
+        {
+            ScreenCastLockAspect4By3 = overlay.LockAspect4By3Result;
+            ScreenCastRegionSummary = FormatRegionSummary(r.X, r.Y, r.Width, r.Height);
+
+            UpdateConfig(c =>
+            {
+                c.ScreenCast.SourceKind = ScreenCastSourceKind.Region;
+                c.ScreenCast.RegionX = r.X;
+                c.ScreenCast.RegionY = r.Y;
+                c.ScreenCast.RegionWidth = r.Width;
+                c.ScreenCast.RegionHeight = r.Height;
+                c.ScreenCast.LockAspect4By3 = overlay.LockAspect4By3Result;
+            });
+
+            ScreenCastSourceKind = ScreenCastSourceKind.Region;
+            _displayService.RequestImmediateRefresh();
         }
     }
 

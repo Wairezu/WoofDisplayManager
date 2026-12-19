@@ -21,6 +21,7 @@ public sealed class DisplayService : IDisposable
     private readonly IFrameRenderer _renderer;
     private readonly Func<bool>? _isMusicPlayingProvider;
     private readonly Action<bool>? _onAudioCaptureActiveChanged;
+    private readonly Action<bool>? _onScreenCaptureActiveChanged;
 
     // Reusable Opaque BGRA8888 surfaces (zero per-frame heap allocations, no premultiplied alpha artifacts)
     private readonly SKBitmap _composeLandscape;
@@ -46,6 +47,7 @@ public sealed class DisplayService : IDisposable
     private volatile bool _isSuspended;
     private volatile bool _forceRefresh;
     private bool _lastAudioCaptureActive;
+    private bool _lastScreenCaptureActive;
     private long _testPatternUntilUtcTicks;
     private bool _disposed;
 
@@ -82,13 +84,15 @@ public sealed class DisplayService : IDisposable
         IFrameRenderer renderer,
         Func<DisplayMode>? effectiveModeResolver = null,
         Func<bool>? isMusicPlayingProvider = null,
-        Action<bool>? onAudioCaptureActiveChanged = null)
+        Action<bool>? onAudioCaptureActiveChanged = null,
+        Action<bool>? onScreenCaptureActiveChanged = null)
     {
         _configService = configService;
         _renderer = renderer;
         _effectiveModeResolver = effectiveModeResolver ?? (() => _configService.Current.Display.ManualMode);
         _isMusicPlayingProvider = isMusicPlayingProvider;
         _onAudioCaptureActiveChanged = onAudioCaptureActiveChanged;
+        _onScreenCaptureActiveChanged = onScreenCaptureActiveChanged;
 
         var landscapeInfo = new SKImageInfo(ScsiProtocol.DisplayWidth, ScsiProtocol.DisplayHeight, SKColorType.Bgra8888, SKAlphaType.Opaque);
         var portraitInfo = new SKImageInfo(ScsiProtocol.DisplayHeight, ScsiProtocol.DisplayWidth, SKColorType.Bgra8888, SKAlphaType.Opaque);
@@ -141,6 +145,7 @@ public sealed class DisplayService : IDisposable
     {
         _isSuspended = true;
         UpdateAudioCaptureState(false);
+        UpdateScreenCaptureState(false);
         _frameIoGate.Wait();
         try
         {
@@ -177,6 +182,7 @@ public sealed class DisplayService : IDisposable
     public async Task StopAsync()
     {
         UpdateAudioCaptureState(false);
+        UpdateScreenCaptureState(false);
         if (_cts is null)
             return;
 
@@ -226,6 +232,22 @@ public sealed class DisplayService : IDisposable
         }
     }
 
+    private void UpdateScreenCaptureState(bool shouldCapture)
+    {
+        if (shouldCapture == _lastScreenCaptureActive)
+            return;
+
+        _lastScreenCaptureActive = shouldCapture;
+        try
+        {
+            _onScreenCaptureActiveChanged?.Invoke(shouldCapture);
+        }
+        catch
+        {
+            // Never let screen capture errors disrupt the display loop
+        }
+    }
+
     private async Task RunLoopAsync(CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -240,6 +262,7 @@ public sealed class DisplayService : IDisposable
                 if (_isSuspended)
                 {
                     UpdateAudioCaptureState(false);
+                    UpdateScreenCaptureState(false);
                     await Task.Delay(500, ct).ConfigureAwait(false);
                     continue;
                 }
@@ -285,9 +308,11 @@ public sealed class DisplayService : IDisposable
                         ActiveModeChanged?.Invoke(this, mode);
                     }
 
-                    // Capture WASAPI Loopback ONLY when Music mode is active AND media is actively playing (0% CPU in games/idle/paused)
+                    // Strict 0% CPU gating: WASAPI runs ONLY in playing Music; ScreenCapture runs ONLY in ScreenCast
                     bool captureAudio = mode == DisplayMode.MusicNowPlaying && (_isMusicPlayingProvider?.Invoke() ?? false);
+                    bool captureScreen = mode == DisplayMode.ScreenCast && !IsTestPatternActive;
                     UpdateAudioCaptureState(captureAudio);
+                    UpdateScreenCaptureState(captureScreen);
 
                     var geometry = ScsiProtocol.ComputeFrameGeometry(config.Display.Rotation, config.Display.SwapWireAxes);
                     bool usePortraitCompose = geometry.ComposeHeight > geometry.ComposeWidth;
@@ -376,6 +401,7 @@ public sealed class DisplayService : IDisposable
                 else
                 {
                     UpdateAudioCaptureState(false);
+                    UpdateScreenCaptureState(false);
                 }
 
                 _forceRefresh = false;
@@ -384,6 +410,11 @@ public sealed class DisplayService : IDisposable
                 if (!animated)
                 {
                     targetDelayMs = 1000;
+                }
+                else if (mode == DisplayMode.ScreenCast)
+                {
+                    int castFps = Math.Clamp(config.ScreenCast.TargetFps, 10, 20);
+                    targetDelayMs = Math.Clamp(1000 / castFps, 50, 100);
                 }
                 else if (mode == DisplayMode.MusicNowPlaying)
                 {

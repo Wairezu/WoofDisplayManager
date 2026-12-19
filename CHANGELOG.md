@@ -8,6 +8,21 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [0.8.0] — 2026-12-19 *(Modifica principale — Nuova Modalità Display Screen Cast)*
+### Nuova Modalità: Screen Cast in Tempo Reale
+- **4ª modalità display manuale (`Screen Cast`)**:
+  - Ora puoi trasmettere in diretta sul display LCD del dissipatore un **Monitor intero**, una **Singola finestra** oppure un'**Area ritagliata dello schermo** (selezionabile dalla tab **Display** e dal menu rapido della **System Tray**).
+  - Quando attivi **Screen Cast**, l'**Auto-Switch si mette automaticamente in pausa** con un badge dedicato e un pulsante **Riattiva Auto-Switch** a 1 clic, così lo streaming non viene interrotto da notifiche o cambi finestra finché non decidi di tornare alle altre modalità.
+- **3 sorgenti di cattura (100% anti-cheat safe, senza DLL injection)**:
+  - **Monitor intero**: elenco automatico di tutti i monitor collegati (principale e secondari/virtuali) con risoluzione.
+  - **Singola finestra**: elenco delle finestre aperte con pulsante **Aggiorna lista**; continua a trasmettere anche se la finestra viene parzialmente coperta e mostra un avviso pulito sul display (*"Finestra chiusa / minimizzata"*) se viene ridotta a icona o chiusa.
+  - **Area ritagliata dello schermo**: overlay trasparente a tutto schermo stile *Strumento di Cattura* con bordo **Giallo Lemon** (`Esc` per annullare), opzione **Blocca proporzione 4:3** attiva di default per riempire esattamente il `320×240` senza bande nere e salvataggio automatico delle coordinate.
+- **Adattamento immagine, fluidità e consumo zero quando inattivo**:
+  - Scegli come adattare l'immagine tra **Riempi (Crop)**, **Adatta (Letterbox)** e **Stira (Stretch)**, imposta la fluidità a **10 / 15 / 20 FPS** (default **15 FPS**) e decidi se mostrare o nascondere il cursore del mouse.
+  - **0,0% CPU quando non in uso**: la cattura schermo si attiva solo quando `Screen Cast` è selezionato e rilascia istantaneamente tutta la memoria video appena cambi modalità o metti il PC in sospensione.
+
+---
+
 ## [0.7.0] — 2026-12-18 *(Modifica principale — Minutaggio Reale Spotify/SMTC & Vero Audio Spectrum Visualizer)*
 ### Novità Principali in Modalità Music
 - **Barra del Minutaggio Reale (`m:ss ━━●━━ m:ss`)**:

@@ -25,6 +25,7 @@ public partial class App : Application
     private FpsMonitorService? _fpsService;
     private MediaSmtcService? _mediaService;
     private AudioSpectrumService? _audioSpectrumService;
+    private ScreenCaptureService? _screenCaptureService;
     private WeatherService? _weatherService;
     private UpdateService? _updateService;
     private IFrameRenderer? _renderer;
@@ -58,11 +59,19 @@ public partial class App : Application
         _fanControllerService = new FanControllerService(_configService, _hardwareService, () => _fpsService.Current);
         _mediaService = new MediaSmtcService();
         _audioSpectrumService = new AudioSpectrumService();
+        _screenCaptureService = new ScreenCaptureService();
         _weatherService = new WeatherService(_configService);
         _openRgbService = new OpenRgbService(_configService, _hardwareService, _mediaService);
         _updateService = new UpdateService();
 
-        _renderer = new LcdFrameRenderer(_hardwareService, _fpsService, _mediaService, _weatherService, _audioSpectrumService);
+        _renderer = new LcdFrameRenderer(
+            _hardwareService,
+            _fpsService,
+            _mediaService,
+            _weatherService,
+            _audioSpectrumService,
+            _screenCaptureService);
+
         _displayService = new DisplayService(
             _configService,
             _renderer,
@@ -72,7 +81,8 @@ public partial class App : Application
                 _mediaService.Current,
                 DateTime.UtcNow),
             isMusicPlayingProvider: () => _mediaService.Current.IsPlaying,
-            onAudioCaptureActiveChanged: active => _audioSpectrumService.SetCaptureActive(active));
+            onAudioCaptureActiveChanged: active => _audioSpectrumService.SetCaptureActive(active),
+            onScreenCaptureActiveChanged: active => _screenCaptureService.SetCaptureActive(active));
 
         _mediaService.MediaChanged += (_, _) => _displayService.RequestImmediateRefresh();
         _weatherService.WeatherUpdated += (_, _) => _displayService.RequestImmediateRefresh();
@@ -86,6 +96,7 @@ public partial class App : Application
             _weatherService,
             _fanControllerService,
             _openRgbService,
+            _screenCaptureService,
             _updateService,
             _localizationService,
             _themeService,
@@ -244,6 +255,10 @@ public partial class App : Application
         ambientItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("AmbientWeather");
         contextMenu.Items.Add(ambientItem);
 
+        var screenCastItem = new MenuItem { Header = _localizationService.GetString("Str_TrayModeScreenCast", "Modalità: Screen Cast") };
+        screenCastItem.Click += (_, _) => _mainViewModel?.SetQuickModeCommand.Execute("ScreenCast");
+        contextMenu.Items.Add(screenCastItem);
+
         contextMenu.Items.Add(new Separator());
 
         var settingsItem = new MenuItem { Header = _localizationService.GetString("Str_TraySettings", "Impostazioni") };
@@ -338,6 +353,7 @@ public partial class App : Application
             _hardwareService.Dispose();
         }
 
+        _screenCaptureService?.Dispose();
         _audioSpectrumService?.Dispose();
         _mediaService?.Dispose();
         _weatherService?.Dispose();

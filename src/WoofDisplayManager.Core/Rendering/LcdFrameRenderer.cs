@@ -22,6 +22,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     private readonly Func<WeatherSnapshot> _weatherProvider;
     private readonly SpectrumSampleProvider? _spectrumProvider;
     private readonly Func<DateTimeOffset> _utcNowProvider;
+    private readonly IScreenCaptureService? _screenCaptureService;
 
     private readonly GifFramePlayer _gamingBgPlayer = new();
     private readonly GifFramePlayer _ambientBgPlayer = new();
@@ -82,14 +83,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         FpsMonitorService fpsService,
         MediaSmtcService mediaService,
         WeatherService weatherService,
-        AudioSpectrumService? audioSpectrumService = null)
+        AudioSpectrumService? audioSpectrumService = null,
+        IScreenCaptureService? screenCaptureService = null)
         : this(
             () => hardwareService.Current,
             () => fpsService.Current,
             () => mediaService.Current,
             () => weatherService.Current,
             audioSpectrumService is not null ? audioSpectrumService.GetSpectrumBands : null,
-            null)
+            null,
+            screenCaptureService)
     {
     }
 
@@ -99,7 +102,8 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         Func<MediaSnapshot> mediaProvider,
         Func<WeatherSnapshot> weatherProvider,
         SpectrumSampleProvider? spectrumProvider = null,
-        Func<DateTimeOffset>? utcNowProvider = null)
+        Func<DateTimeOffset>? utcNowProvider = null,
+        IScreenCaptureService? screenCaptureService = null)
     {
         _hardwareProvider = hardwareProvider;
         _fpsProvider = fpsProvider;
@@ -107,6 +111,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _weatherProvider = weatherProvider;
         _spectrumProvider = spectrumProvider;
         _utcNowProvider = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
+        _screenCaptureService = screenCaptureService;
 
         _regularTypeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Normal) ?? SKTypeface.Default;
         _boldTypeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold) ?? SKTypeface.Default;
@@ -140,8 +145,67 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             DisplayMode.GamingResources => RenderGamingMode(canvas, w, h, config, accent, cyberpunk, elapsed),
             DisplayMode.MusicNowPlaying => RenderMusicMode(canvas, w, h, config, accent, cyberpunk, elapsed),
             DisplayMode.AmbientWeather => RenderAmbientMode(canvas, w, h, config, accent, cyberpunk, elapsed),
+            DisplayMode.ScreenCast => RenderScreenCastMode(canvas, w, h, config, accent),
             _ => RenderGamingMode(canvas, w, h, config, accent, cyberpunk, elapsed)
         };
+    }
+
+    private bool RenderScreenCastMode(SKCanvas canvas, int w, int h, AppConfig config, SKColor accent)
+    {
+        if (_screenCaptureService is not null)
+        {
+            var status = _screenCaptureService.CaptureToCanvas(canvas, w, h, config.ScreenCast);
+            if (status == ScreenCaptureStatus.Ok)
+                return true;
+
+            string title = status switch
+            {
+                ScreenCaptureStatus.WindowUnavailable => "Finestra chiusa / minimizzata",
+                ScreenCaptureStatus.RegionInvalid => "Area non selezionata",
+                _ => "Screen Cast in attesa"
+            };
+
+            string subtitle = status switch
+            {
+                ScreenCaptureStatus.WindowUnavailable => "Ripristina o scegli un'altra finestra",
+                ScreenCaptureStatus.RegionInvalid => "Usa 'Seleziona area sullo schermo'",
+                _ => "Verifica la sorgente selezionata"
+            };
+
+            DrawScreenCastStatusCard(canvas, w, h, title, subtitle, accent);
+            return false;
+        }
+
+        DrawScreenCastStatusCard(canvas, w, h, "Screen Cast", "Cattura disponibile su Windows", accent);
+        return false;
+    }
+
+    private void DrawScreenCastStatusCard(SKCanvas canvas, int w, int h, string title, string subtitle, SKColor accent)
+    {
+        _fillPaint.Color = LemonVioletBg;
+        canvas.DrawRect(0, 0, w, h, _fillPaint);
+
+        var card = new SKRect(14f, h * 0.24f, w - 14f, h * 0.76f);
+        _fillPaint.Color = LemonVioletCard;
+        canvas.DrawRoundRect(card, 12f, 12f, _fillPaint);
+
+        _strokePaint.Color = accent.WithAlpha(185);
+        _strokePaint.StrokeWidth = 1.5f;
+        canvas.DrawRoundRect(card, 12f, 12f, _strokePaint);
+
+        // Top badge
+        var badgeRect = new SKRect(card.MidX - 48f, card.Top + 14f, card.MidX + 48f, card.Top + 32f);
+        _fillPaint.Color = accent;
+        canvas.DrawRoundRect(badgeRect, 5f, 5f, _fillPaint);
+
+        _textPaint.Color = LemonVioletBg;
+        canvas.DrawText("SCREEN CAST", card.MidX, badgeRect.Bottom - 5f, SKTextAlign.Center, _fontTiny, _textPaint);
+
+        _textPaint.Color = LemonVioletText;
+        DrawEllipsizedText(canvas, title, card.MidX, card.MidY + 8f, card.Width - 20f, _fontTitle, _textPaint, SKTextAlign.Center);
+
+        _textPaint.Color = LemonVioletMuted;
+        DrawEllipsizedText(canvas, subtitle, card.MidX, card.Bottom - 16f, card.Width - 20f, _fontSmall, _textPaint, SKTextAlign.Center);
     }
 
     // =========================================================================

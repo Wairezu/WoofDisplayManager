@@ -7,7 +7,24 @@ public enum DisplayMode
 {
     GamingResources = 0,
     MusicNowPlaying = 1,
-    AmbientWeather = 2
+    AmbientWeather = 2,
+    ScreenCast = 3
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ScreenCastSourceKind
+{
+    Monitor = 0,
+    Window = 1,
+    Region = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ScreenCastFitMode
+{
+    Letterbox = 0,
+    Crop = 1,
+    Stretch = 2
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -56,11 +73,28 @@ public enum ArgbEffectMode
 public sealed class AppConfig
 {
     public DisplayConfig Display { get; set; } = new();
+    public ScreenCastConfig ScreenCast { get; set; } = new();
     public AutoSwitchConfig AutoSwitch { get; set; } = new();
     public WeatherConfig Weather { get; set; } = new();
     public FanConfig Fans { get; set; } = new();
     public ArgbConfig Argb { get; set; } = new();
     public GeneralConfig General { get; set; } = new();
+}
+
+public sealed class ScreenCastConfig
+{
+    public ScreenCastSourceKind SourceKind { get; set; } = ScreenCastSourceKind.Monitor;
+    public string MonitorDeviceName { get; set; } = string.Empty;
+    public string WindowTitleHint { get; set; } = string.Empty;
+    public string WindowProcessHint { get; set; } = string.Empty;
+    public int RegionX { get; set; } = 0;
+    public int RegionY { get; set; } = 0;
+    public int RegionWidth { get; set; } = 640;
+    public int RegionHeight { get; set; } = 480;
+    public bool LockAspect4By3 { get; set; } = true;
+    public ScreenCastFitMode FitMode { get; set; } = ScreenCastFitMode.Crop;
+    public int TargetFps { get; set; } = 15;
+    public bool ShowCursor { get; set; } = false;
 }
 
 public sealed class DisplayConfig
@@ -87,6 +121,7 @@ public sealed class DisplayConfig
 public sealed class AutoSwitchConfig
 {
     public bool Enabled { get; set; } = true;
+    public bool PausedForScreenCast { get; set; } = false;
     public bool SwitchToGamingWhenGameActive { get; set; } = true;
     public bool SwitchToMusicWhenPlaying { get; set; } = true;
     public DisplayMode FallbackMode { get; set; } = DisplayMode.AmbientWeather;

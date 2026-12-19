@@ -20,6 +20,7 @@
     <sys:String x:Key="Str_TrayModeGaming">Modalità: Gaming Stats</sys:String>
     <sys:String x:Key="Str_TrayModeMusic">Modalità: Music</sys:String>
     <sys:String x:Key="Str_TrayModeAmbient">Modalità: Ambient Weather</sys:String>
+    <sys:String x:Key="Str_TrayModeScreenCast">Modalità: Screen Cast</sys:String>
     <sys:String x:Key="Str_TraySettings">Impostazioni</sys:String>
     <sys:String x:Key="Str_TrayExit">Esci</sys:String>
 
@@ -52,6 +53,27 @@
     <sys:String x:Key="Str_ModeGamingStats">Gaming Stats</sys:String>
     <sys:String x:Key="Str_ModeMusic">Music</sys:String>
     <sys:String x:Key="Str_ModeAmbientWeather">Ambient Weather</sys:String>
+    <sys:String x:Key="Str_ModeScreenCast">Screen Cast</sys:String>
+    <sys:String x:Key="Str_AutoSwitchPausedScreenCast">Auto-Switch in pausa (Screen Cast attivo)</sys:String>
+    <sys:String x:Key="Str_ResumeAutoSwitch">Riattiva Auto-Switch</sys:String>
+    <sys:String x:Key="Str_ScreenCastCardTitle">Screen Cast — Sorgente &amp; Adattamento</sys:String>
+    <sys:String x:Key="Str_ScreenCastSourceLabel">Sorgente di cattura</sys:String>
+    <sys:String x:Key="Str_ScreenCastSrcMonitor">Monitor intero</sys:String>
+    <sys:String x:Key="Str_ScreenCastSrcWindow">Singola finestra</sys:String>
+    <sys:String x:Key="Str_ScreenCastSrcRegion">Area ritagliata</sys:String>
+    <sys:String x:Key="Str_ScreenCastMonitorLabel">Monitor da trasmettere</sys:String>
+    <sys:String x:Key="Str_ScreenCastWindowLabel">Finestra aperta da trasmettere</sys:String>
+    <sys:String x:Key="Str_ScreenCastRefreshList">Aggiorna lista</sys:String>
+    <sys:String x:Key="Str_ScreenCastSelectRegion">Seleziona area sullo schermo</sys:String>
+    <sys:String x:Key="Str_ScreenCastLock43">Blocca proporzione 4:3 (320×240)</sys:String>
+    <sys:String x:Key="Str_ScreenCastActiveRegion">Area attiva:</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitLabel">Adattamento immagine (Fit Mode)</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitLetterbox">Adatta (Letterbox)</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitCrop">Riempi (Crop)</sys:String>
+    <sys:String x:Key="Str_ScreenCastFitStretch">Stira (Stretch)</sys:String>
+    <sys:String x:Key="Str_ScreenCastFpsLabel">FPS Screen Cast</sys:String>
+    <sys:String x:Key="Str_ScreenCastShowCursor">Mostra cursore mouse</sys:String>
+    <sys:String x:Key="Str_ScreenCastOverlayHint">Trascina un rettangolo per scegliere l'area da trasmettere • Esc per annullare</sys:String>
     <sys:String x:Key="Str_LcdRotationLabel">Rotazione schermo LCD</sys:String>
     <sys:String x:Key="Str_LcdBackgroundSection">Sfondo schermo LCD (Immagine / GIF / Video)</sys:String>
     <sys:String x:Key="Str_ControlAndStyle">Controllo, Auto-Switch &amp; Stile</sys:String>
