@@ -487,8 +487,9 @@
                                        FontSize="11.5"
                                        Foreground="{DynamicResource AppMutedTextBrush}"
                                        Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableEffects}"
-                                      SelectedItem="{Binding GlobalEffect}"
+                            <ComboBox ItemsSource="{Binding AvailableEffectOptions}"
+                                      SelectedItem="{Binding SelectedGlobalEffectOption}"
+                                      DisplayMemberPath="DisplayName"
                                       Margin="0,0,0,10" />
 
                             <ItemsControl ItemsSource="{Binding ColorPresets}" Margin="0,0,0,8">

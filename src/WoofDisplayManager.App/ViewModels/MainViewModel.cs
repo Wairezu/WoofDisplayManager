@@ -229,7 +229,7 @@ public sealed partial class MainViewModel : ObservableObject
         _dispatcher = dispatcher;
 
         Fans = new FansViewModel(configService, fanControllerService, dispatcher);
-        Argb = new ArgbViewModel(configService, openRgbService, dispatcher);
+        Argb = new ArgbViewModel(configService, openRgbService, localizationService, dispatcher);
         Wireless = new WirelessDevicesViewModel(
             configService,
             wirelessBatteryService,
