@@ -158,8 +158,37 @@ public sealed class BatteryMonitorConfig
 {
     public bool Enabled { get; set; } = true;
     public int LowBatteryThresholdPercent { get; set; } = 20;
-    public int PollIntervalSeconds { get; set; } = 60;
+    public int PollIntervalSeconds { get; set; } = 45;
     public int AlertCooldownMinutes { get; set; } = 30;
+
+    // WOOF Wireless Smart Notifications (v1.1)
+    public bool LowBatteryAlertEnabled { get; set; } = true;
+    public bool ChargeCompleteAlertEnabled { get; set; } = true;
+    public bool DisconnectAlertEnabled { get; set; } = false;
+    public bool ConnectAlertEnabled { get; set; } = false;
+    public bool SilenceNonUrgentDuringGaming { get; set; } = true;
+
+    // Persistent WOOF-internal device aliases (StableDeviceId -> CustomAlias)
+    public Dictionary<string, string> DeviceAliases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    // Per-device notification overrides (StableDeviceId -> Rule)
+    public Dictionary<string, WirelessDeviceNotificationRule> DeviceNotificationOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class WirelessDeviceNotificationRule
+{
+    public int? LowBatteryThresholdOverride { get; set; }
+    public bool? LowBatteryAlertEnabled { get; set; }
+    public bool? ChargeCompleteAlertEnabled { get; set; }
+    public bool? DisconnectAlertEnabled { get; set; }
+    public bool? ConnectAlertEnabled { get; set; }
+
+    public bool HasAnyOverride =>
+        LowBatteryThresholdOverride.HasValue
+        || LowBatteryAlertEnabled.HasValue
+        || ChargeCompleteAlertEnabled.HasValue
+        || DisconnectAlertEnabled.HasValue
+        || ConnectAlertEnabled.HasValue;
 }
 
 public sealed class ScreenCastConfig

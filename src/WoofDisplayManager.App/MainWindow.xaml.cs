@@ -15,6 +15,7 @@ namespace WoofDisplayManager.App;
 public partial class MainWindow : FluentWindow
 {
     private const uint WmDropFiles = 0x0233;
+    private const uint WmDeviceChange = 0x0219;
     private const uint WmCopyData = 0x004A;
     private const uint WmCopyGlobalData = 0x0049;
     private const uint MsgFltAllow = 1;
@@ -74,6 +75,10 @@ public partial class MainWindow : FluentWindow
             }
 
             handled = true;
+        }
+        else if (msg == (int)WmDeviceChange)
+        {
+            _viewModel.NotifyHardwareDeviceChanged();
         }
 
         return IntPtr.Zero;

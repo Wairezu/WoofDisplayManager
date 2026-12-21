@@ -913,6 +913,11 @@ public sealed partial class MainViewModel : ObservableObject
         await _wirelessBatteryService.RefreshNowAsync();
     }
 
+    public void NotifyHardwareDeviceChanged()
+    {
+        _wirelessBatteryService.NotifyHardwareDeviceChanged();
+    }
+
     [RelayCommand]
     private void TestBatteryPopup()
     {
