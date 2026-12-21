@@ -8,6 +8,31 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.0.0] — 2026-12-21 *(Prima Release Pubblica — WOOF Visual Theme Engine 2.0, Chiusura Intelligente, Compatibilità Multi-Hardware & Modalità Gaming)*
+
+### Nuovo Motore Visivo: 12 Temi Completamente Ridisegnati
+- **12 temi unici per forma, tipografia e geometria** (non semplici cambi colore): *Clean*, *Cyberpunk*, *Digital Rain*, *S.P.Q.R.*, *Western*, *Eldritch*, *Comic Book*, *Noir Vigilante*, *Heroic Pulse*, *Pastel Paws*, *Enchanted Realms* e *8-Bit Retro*.
+- Ogni tema adatta **indicatori GPU/CPU, cornici, barre dell'equalizzatore musicale, scene meteo e popup batteria wireless** con un proprio stile grafico e tipografico dedicato.
+- Rimosso il vecchio tema *Cybersecurity* (eventuali configurazioni salvate passano automaticamente a *Clean*).
+
+### Chiusura Intelligente (`X`) & System Tray Migliorata
+- **Nuova finestra di conferma alla pressione della `X`**: scegli se **Uscire**, **Ridurre in background** o **Annullare**, con opzione **Non chiedere più** (che non viene mai salvata se clicchi *Annulla*).
+- Nuova sezione **Comportamento alla chiusura** in *Impostazioni* (*Quando premo la X*: *Chiedi ogni volta*, *Riduci in background*, *Esci dall'applicazione*) sincronizzata in tempo reale con il popup.
+- Riducendo in background l'app scompare dalla barra delle applicazioni, mette in pausa l'anteprima UI per risparmiare risorse e resta accessibile dalla **System Tray** (doppio clic per riaprire, tasto destro per cambiare modalità o uscire subito).
+- Gestione sicura dello spegnimento e riavvio di Windows: l'app ripristina automaticamente il controllo delle ventole al BIOS senza mai bloccare l'arresto del PC.
+
+### Interfaccia Più Chiara & Nuova Vista `Ambient Weather`
+- **Etichette riviste e più intuitive** in italiano e inglese, con distinzione netta tra **Display automatico** (contenuto dello schermo LCD) e **Raffreddamento automatico** (profilo ventole).
+- **Layout `Ambient Weather` ripulito**: rimossa la barra superiore superflua, orologio grande con una sola data e nome dinamico della città selezionata al posto della descrizione testuale meteo.
+- **Note di aggiornamento formattate in Impostazioni**: il riquadro *Ultima Patch* ora è leggibile e formattato, con un pulsante **Copia** rapido e protezione anti-spam (attesa di 10 secondi) sulla ricerca manuale degli aggiornamenti.
+
+### Compatibilità Hardware Ampia & Prestazioni in Gaming
+- **Modalità Prestazioni Gaming automatica**: quando avvii un gioco, le animazioni puramente decorative dei temi vengono messe in pausa per ridurre al minimo l'uso di CPU/USB, mantenendo sempre attivi i dati live di *Gaming Stats*, le curve delle ventole e la protezione termica.
+- **Supporto multi-scheda madre e profili separati**: le curve e i nomi personalizzati delle ventole sono ora salvati per scheda madre; sui PC con sensori in sola lettura o non supportati la sezione ventole passa in modalità sicura senza errori né scritture forzate.
+- Aggiunta documentazione pubblica completa per **Compatibilità Hardware**, **Risoluzione Problemi** e **Licenze di Terze Parti**.
+
+---
+
 ## [0.9.0] — 2026-12-19 *(Modifica principale — Dashboard Home, 13 Temi Unificati Theme & Style, Auto Smart Semplificato, Avvio Automatico Affidabile & Batteria Wireless)*
 ### Novità Principali
 - **Nuova Dashboard `Home` come schermata di avvio & Sidebar più pulita**:
