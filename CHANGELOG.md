@@ -8,6 +8,38 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.1.0] — 2026-12-21 *(Nuova Sezione Dispositivi Wireless, Notifiche Smart, Menu ARGB Ridisegnato, 10 Temi Definitivi & Fix Chiusura `X`)*
+
+### Nuova Sezione `Dispositivi wireless` & Riquadro `Batterie dispositivi` nella Home
+- **Nuova scheda dedicata `Dispositivi wireless` nella barra laterale**: gestisci in un unico posto mouse, tastiere, cuffie e controller Bluetooth/BLE/XInput rilevati da Windows, con aggiornamento dinamico su collegamento e scollegamento e dettagli tecnici espandibili.
+- **Nuovo riquadro `Batterie dispositivi` nella Home**: posizionato subito sotto l'*Anteprima LCD* con percentuali reali, barre grafiche, stato di connessione/ricarica e collegamento rapido **Mostra tutti**.
+- **Rinomina persistente (alias interno WOOF)**: assegna un nome personalizzato a ogni periferica wireless (con pulsante *Ripristina nome originale*) senza modificare le impostazioni di Windows; il nome scelto viene mostrato in Home, nella scheda Dispositivi wireless e nelle notifiche.
+- **Deduplicazione cavo/wireless e stati reali**: evita di duplicare un dispositivo quando viene collegato via cavo per la ricarica e mostra solo stati realmente esposti da Windows (*In carica*, *Alimentato ma non in carica*, *Batteria completamente carica*, *Alimentazione da batteria* o *Stato ricarica non disponibile* — nessun dato inventato).
+- Migrazione pulita: rimosso il vecchio riquadro batteria da *Impostazioni*, preservando tutte le preferenze già salvate.
+
+### Notifiche Smart per Dispositivi Wireless (con Modalità Gaming & Anti-Spam)
+- **4 automazioni intelligenti** configurabili globalmente o per singolo dispositivo:
+  1. **Batteria scarica** (soglia personalizzabile + isteresi anti-spam).
+  2. **Ricarica completata** (si attiva solo al termine di una ricarica reale, mai all'avvio se già al 100%).
+  3. **Dispositivo scollegato** (con finestra di tolleranza di 10 secondi per evitare falsi avvisi in caso di breve riconnessione).
+  4. **Nuovo dispositivo connesso** (silenzioso all'avvio dell'app).
+- **Modalità Gaming integrata**: durante i giochi silenzia automaticamente gli avvisi non urgenti mantenendo solo gli avvisi critici di batteria scarica senza mai rubare il focus.
+
+### Menu `Illuminazione ARGB` Più Chiaro e Intuitivo
+- **Etichette effetti comprensibili** in italiano e inglese (*Colore fisso*, *Respiro*, *Arcobaleno*, *Reattivo alla temperatura*, *Reattivo alla musica*, *Spento*).
+- **Nuova sezione `Illuminazione singolo dispositivo`**: mostra chiaramente quale dispositivo è selezionato, include l'anteprima del colore personalizzato e, quando *Sincronizza dispositivi* è attivo, blocca i controlli spiegando il motivo con un pulsante rapido a 1 clic per disattivare la sincronizzazione globale (mantenendo salvate le personalizzazioni dei singoli dispositivi).
+
+### Revisione Definitiva dei 10 Temi LCD
+- **Elenco definitivo di 10 temi**: *Clean*, *Cyberpunk*, *Matrix*, *S.P.Q.R.*, *Western*, *Lovecraft*, *Comics*, *Pompompurin*, *Zelda* e *8-Bit*.
+- Rimossi *Noir Vigilante* e *Heroic Pulse*; le configurazioni v1.0 che utilizzavano nomi precedenti o temi rimossi vengono migrate automaticamente senza errori (con fallback sicuro su *Clean*).
+
+### Fix Critico Chiusura (`X`), System Tray & Impostazioni Riorganizzate
+- **Corretto il popup di conferma alla pressione della `X`**: risolto il problema che impediva la comparsa della finestra *Vuoi chiudere WOOF Display Hub?* su Windows 11; confermata gestione pulita di *Esci*, *Riduci in background*, *Annulla* (`Esc`), *Non chiedere più* e ripristino affidabile dalla System Tray.
+- **Pagina `Impostazioni` riorganizzata in 5 sezioni pulite** (*Generali*, *Avvio e chiusura*, *Prestazioni*, *Display e diagnostica*, *Aggiornamenti e informazioni*), rimuovendo i selettori duplicati.
+- **Nuovi strumenti in *Display e diagnostica***: pulsante **Esporta log diagnostici** (report sanitizzato senza dati personali né credenziali) e **Ripristina impostazioni predefinite** con finestra di conferma (senza eliminare immagini, GIF, video o log esterni).
+
+---
+
 ## [1.0.0] — 2026-12-21 *(Prima Release Pubblica — WOOF Visual Theme Engine 2.0, Chiusura Intelligente, Compatibilità Multi-Hardware & Modalità Gaming)*
 
 ### Nuovo Motore Visivo: 12 Temi Completamente Ridisegnati

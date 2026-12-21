@@ -34,8 +34,12 @@ The following hardware categories use standard vendor-agnostic Windows APIs or o
   - RAM usage always uses native Windows `GlobalMemoryStatusEx` (works on 100% of Windows 10/11 PCs regardless of motherboard or sensor driver).
 - **ARGB Devices via OpenRGB SDK**:
   - Any motherboard, RAM, GPU, fan hub, or peripheral supported by **OpenRGB** (`127.0.0.1:6742`).
-- **Wireless Peripherals Battery Alerts**:
-  - Xbox/XInput controllers (`xinput1_4.dll`) and Bluetooth / BLE peripherals exposing the standard Windows `DEVPKEY_Device_BatteryLevel` property or GATT Battery Service (`0x180F`).
+- **Wireless Peripherals & Smart Battery Monitoring**:
+  - **Xbox / XInput controllers** (`xinput1_4.dll` — native Windows battery level & wireless/wired type).
+  - **Bluetooth Classic & BLE peripherals** (mice, keyboards, headsets, gamepads) exposing standard Windows PnP `DEVPKEY_Device_BatteryLevel` or Bluetooth GATT Battery Service (`0x180F` / `0x2A19` + Battery Power State `0x2A1A`).
+  - **Real-time plug/unplug events** via Windows `WM_DEVICECHANGE` and WinRT BLE `DeviceWatcher`, combined with lightweight 45-second polling.
+  - **Cable / Wireless Deduplication**: when a wireless peripheral is plugged in via USB to charge and shares a reliable hardware identity (`ContainerId`, serial, or VID/PID), WOOF Display Hub merges it into a single entry instead of duplicating it.
+  - **Honest Capability Reporting**: each device reports its actual Windows support tier (`Full`, `Partial`, `Unsupported`). If a peripheral does not expose charging status to Windows (common with proprietary 2.4 GHz USB dongles), WOOF Display Hub displays *Charging state unavailable* rather than guessing or inventing percentages.
 
 ---
 
@@ -45,3 +49,4 @@ The following hardware categories use standard vendor-agnostic Windows APIs or o
 - **Non-`0402:3922` USB LCDs**: HID-based or proprietary non-SCSI displays (e.g., NZXT Kraken, Corsair iCUE LCD, or different Thermalright VID/PID revisions) are not currently supported. You can still test all layouts and use Fan/ARGB/Telemetry features via **Mock / Simulator Display Mode**.
 - **Motherboards with Locked / EC-Only Fan Controllers**: Some laptops and OEM prebuilts lock PWM writes in firmware; those systems gracefully degrade to **Read-Only** or **Unsupported** in the Fan Control tab.
 - **Windows 11 Dynamic Lighting**: Can override OpenRGB SDK writes on compatible motherboards/peripherals unless disabled in Windows Settings (*Personalization → Dynamic Lighting*).
+- **Proprietary 2.4 GHz Wireless Dongles**: Some Logitech/Razer/SteelSeries/Corsair wireless mice and headsets only expose battery percentage and charging status over vendor-proprietary HID protocols rather than standard Windows PnP/GATT APIs. On those devices, Windows does not provide battery or charging telemetry natively, and WOOF Display Hub cleanly reports the exact level of support available without installing custom drivers or fabricating readings.
