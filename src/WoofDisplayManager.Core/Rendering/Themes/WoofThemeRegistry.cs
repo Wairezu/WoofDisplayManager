@@ -4,7 +4,7 @@ using WoofDisplayManager.Core.Models;
 namespace WoofDisplayManager.Core.Rendering.Themes;
 
 /// <summary>
-/// Centralized registry for the 12 WOOF Visual Theme Engine 2.0 themes.
+/// Centralized registry for the 10 WOOF Visual Theme Engine 2.0 themes.
 /// Every theme defines distinct typography, card framing, gauge geometry, spectrum geometry,
 /// and weather styling using 100% original procedural vector art and standard Windows system fonts.
 /// </summary>
@@ -15,7 +15,6 @@ public static class WoofThemeRegistry
     private static readonly ThemeTypography MonoTerminal = new("Consolas", "Courier New", IsMonospace: true, IsSerif: false, UppercaseLabels: true);
     private static readonly ThemeTypography ClassicalSerif = new("Georgia", "Times New Roman", IsMonospace: false, IsSerif: true, UppercaseLabels: true);
     private static readonly ThemeTypography BoldDisplay = new("Impact", "Segoe UI", IsMonospace: false, IsSerif: false, UppercaseLabels: true);
-    private static readonly ThemeTypography HudGeometric = new("Trebuchet MS", "Segoe UI", IsMonospace: false, IsSerif: false, UppercaseLabels: true);
     private static readonly ThemeTypography SoftCozy = new("Trebuchet MS", "Segoe UI", IsMonospace: false, IsSerif: false, UppercaseLabels: false);
 
     private static readonly Dictionary<LcdThemeStyle, ThemeDesignTokens> Registry = new()
@@ -82,11 +81,11 @@ public static class WoofThemeRegistry
             SupportsDecorativeAnimation: true,
             HeaderPrefix: "CYBERPUNK"),
 
-        // 3. Digital Rain — Phosphor terminal monospace + vertical code rain
+        // 3. Matrix — Phosphor terminal monospace + vertical code rain
         [LcdThemeStyle.Matrix] = new ThemeDesignTokens(
             Style: LcdThemeStyle.Matrix,
-            DisplayNameIt: "Digital Rain",
-            DisplayNameEn: "Digital Rain",
+            DisplayNameIt: "Matrix",
+            DisplayNameEn: "Matrix",
             Background: new SKColor(0x02, 0x07, 0x03),
             BackgroundAlt: new SKColor(0x04, 0x14, 0x08),
             CardBackground: new SKColor(0x05, 0x12, 0x08),
@@ -111,7 +110,7 @@ public static class WoofThemeRegistry
             SegmentedArcs: true,
             UseGlow: true,
             SupportsDecorativeAnimation: true,
-            HeaderPrefix: "SIGNAL"),
+            HeaderPrefix: "MATRIX"),
 
         // 4. S.P.Q.R. — Classical marble, imperial gold, Roman columns & laurel arches
         [LcdThemeStyle.AncientRome] = new ThemeDesignTokens(
@@ -175,11 +174,11 @@ public static class WoofThemeRegistry
             SupportsDecorativeAnimation: false,
             HeaderPrefix: "FRONTIER"),
 
-        // 6. Eldritch — Abyssal teal, runic twin rings & cosmic mist
+        // 6. Lovecraft — Abyssal teal, runic twin rings & cosmic mist
         [LcdThemeStyle.Lovecraftian] = new ThemeDesignTokens(
             Style: LcdThemeStyle.Lovecraftian,
-            DisplayNameIt: "Eldritch",
-            DisplayNameEn: "Eldritch",
+            DisplayNameIt: "Lovecraft",
+            DisplayNameEn: "Lovecraft",
             Background: new SKColor(0x07, 0x1A, 0x19),
             BackgroundAlt: new SKColor(0x13, 0x18, 0x2E),
             CardBackground: new SKColor(0x0B, 0x22, 0x23),
@@ -206,11 +205,11 @@ public static class WoofThemeRegistry
             SupportsDecorativeAnimation: true,
             HeaderPrefix: "ABYSS"),
 
-        // 7. Comic Book — Bold inked panel frames, halftone dots & pop starbursts
+        // 7. Comics — Bold inked panel frames, halftone dots & pop starbursts
         [LcdThemeStyle.ComicBook] = new ThemeDesignTokens(
             Style: LcdThemeStyle.ComicBook,
-            DisplayNameIt: "Comic Book",
-            DisplayNameEn: "Comic Book",
+            DisplayNameIt: "Comics",
+            DisplayNameEn: "Comics",
             Background: new SKColor(0x12, 0x24, 0x4A),
             BackgroundAlt: new SKColor(0x1E, 0x35, 0x6B),
             CardBackground: new SKColor(0x1A, 0x2F, 0x5E),
@@ -235,75 +234,13 @@ public static class WoofThemeRegistry
             SegmentedArcs: false,
             UseGlow: false,
             SupportsDecorativeAnimation: false,
-            HeaderPrefix: "COMIC"),
+            HeaderPrefix: "COMICS"),
 
-        // 8. Noir Vigilante — Dramatic angular dark slate, spotlight beams & signal gold
-        [LcdThemeStyle.DcStyle] = new ThemeDesignTokens(
-            Style: LcdThemeStyle.DcStyle,
-            DisplayNameIt: "Noir Vigilante",
-            DisplayNameEn: "Noir Vigilante",
-            Background: new SKColor(0x0D, 0x11, 0x1A),
-            BackgroundAlt: new SKColor(0x15, 0x1C, 0x29),
-            CardBackground: new SKColor(0x12, 0x17, 0x24),
-            CardBorder: new SKColor(0x47, 0x55, 0x69),
-            TrackColor: new SKColor(0x22, 0x2B, 0x3E),
-            PrimaryAccent: new SKColor(0xFF, 0xD4, 0x00),
-            SecondaryAccent: new SKColor(0x94, 0xA3, 0xB8),
-            TextPrimary: new SKColor(0xF1, 0xF5, 0xF9),
-            TextMuted: new SKColor(0x94, 0xA3, 0xB8),
-            BadgeForeground: new SKColor(0x0D, 0x11, 0x1A),
-            EqStart: new SKColor(0x64, 0x74, 0x8B),
-            EqEnd: new SKColor(0xFF, 0xD4, 0x00),
-            GlowColor: new SKColor(0xFF, 0xD4, 0x00),
-            CornerRadius: 1f,
-            BorderWidth: 1.5f,
-            Typography: BoldDisplay,
-            FrameStyle: LcdCardFrameStyle.Chamfered,
-            BackdropMotif: LcdBackdropMotif.GothamNoir,
-            GaugeStyle: ThemeGaugeStyle.NoirSpotlightArc,
-            SpectrumStyle: ThemeSpectrumStyle.NoirAngledSlats,
-            WeatherStyle: ThemeWeatherStyle.GothamNoirSky,
-            SegmentedArcs: true,
-            UseGlow: true,
-            SupportsDecorativeAnimation: false,
-            HeaderPrefix: "NOIR"),
-
-        // 9. Heroic Pulse — High-tech armored HUD, concentric visor reactor & mirrored spectrum
-        [LcdThemeStyle.MarvelStyle] = new ThemeDesignTokens(
-            Style: LcdThemeStyle.MarvelStyle,
-            DisplayNameIt: "Heroic Pulse",
-            DisplayNameEn: "Heroic Pulse",
-            Background: new SKColor(0x18, 0x09, 0x0D),
-            BackgroundAlt: new SKColor(0x28, 0x0E, 0x16),
-            CardBackground: new SKColor(0x22, 0x0D, 0x14),
-            CardBorder: new SKColor(0x00, 0xD8, 0xFF),
-            TrackColor: new SKColor(0x3D, 0x17, 0x20),
-            PrimaryAccent: new SKColor(0x00, 0xD8, 0xFF),
-            SecondaryAccent: new SKColor(0xF5, 0xB7, 0x00),
-            TextPrimary: new SKColor(0xFF, 0xF8, 0xF2),
-            TextMuted: new SKColor(0xE8, 0xB0, 0xB0),
-            BadgeForeground: new SKColor(0x12, 0x08, 0x0A),
-            EqStart: new SKColor(0xE2, 0x36, 0x36),
-            EqEnd: new SKColor(0x00, 0xD8, 0xFF),
-            GlowColor: new SKColor(0x00, 0xD8, 0xFF),
-            CornerRadius: 4f,
-            BorderWidth: 1.5f,
-            Typography: HudGeometric,
-            FrameStyle: LcdCardFrameStyle.ArcHud,
-            BackdropMotif: LcdBackdropMotif.MarvelHud,
-            GaugeStyle: ThemeGaugeStyle.HeroicConcentricReactor,
-            SpectrumStyle: ThemeSpectrumStyle.HeroicMirroredHud,
-            WeatherStyle: ThemeWeatherStyle.HeroicOrbitalHud,
-            SegmentedArcs: true,
-            UseGlow: true,
-            SupportsDecorativeAnimation: false,
-            HeaderPrefix: "PULSE"),
-
-        // 10. Pastel Paws — Cozy buttercream & cocoa, beaded bubble ring, pill capsules & paw accents
+        // 8. Pompompurin — Cozy buttercream & cocoa, beaded bubble ring, pill capsules & paw accents
         [LcdThemeStyle.Pompompurin] = new ThemeDesignTokens(
             Style: LcdThemeStyle.Pompompurin,
-            DisplayNameIt: "Pastel Paws",
-            DisplayNameEn: "Pastel Paws",
+            DisplayNameIt: "Pompompurin",
+            DisplayNameEn: "Pompompurin",
             Background: new SKColor(0x2A, 0x21, 0x18),
             BackgroundAlt: new SKColor(0x38, 0x2B, 0x1E),
             CardBackground: new SKColor(0x34, 0x27, 0x1B),
@@ -330,11 +267,11 @@ public static class WoofThemeRegistry
             SupportsDecorativeAnimation: false,
             HeaderPrefix: "COZY"),
 
-        // 11. Enchanted Realms — Forest emerald, ancient gold & runic triangular crests
+        // 9. Zelda — Forest emerald, ancient gold & runic triangular crests
         [LcdThemeStyle.Zelda] = new ThemeDesignTokens(
             Style: LcdThemeStyle.Zelda,
-            DisplayNameIt: "Enchanted Realms",
-            DisplayNameEn: "Enchanted Realms",
+            DisplayNameIt: "Zelda",
+            DisplayNameEn: "Zelda",
             Background: new SKColor(0x0F, 0x26, 0x1B),
             BackgroundAlt: new SKColor(0x16, 0x36, 0x27),
             CardBackground: new SKColor(0x14, 0x31, 0x23),
@@ -359,13 +296,13 @@ public static class WoofThemeRegistry
             SegmentedArcs: false,
             UseGlow: true,
             SupportsDecorativeAnimation: false,
-            HeaderPrefix: "REALMS"),
+            HeaderPrefix: "ZELDA"),
 
-        // 12. 8-Bit Retro — Crisp stepped pixel borders, discrete LED brick blocks & arcade monospace
+        // 10. 8-Bit — Crisp stepped pixel borders, discrete LED brick blocks & arcade monospace
         [LcdThemeStyle.Retro8Bit] = new ThemeDesignTokens(
             Style: LcdThemeStyle.Retro8Bit,
-            DisplayNameIt: "8-Bit Retro",
-            DisplayNameEn: "8-Bit Retro",
+            DisplayNameIt: "8-Bit",
+            DisplayNameEn: "8-Bit",
             Background: new SKColor(0x11, 0x0D, 0x29),
             BackgroundAlt: new SKColor(0x1B, 0x14, 0x42),
             CardBackground: new SKColor(0x19, 0x13, 0x3B),
@@ -402,8 +339,6 @@ public static class WoofThemeRegistry
         Registry[LcdThemeStyle.Western],
         Registry[LcdThemeStyle.Lovecraftian],
         Registry[LcdThemeStyle.ComicBook],
-        Registry[LcdThemeStyle.DcStyle],
-        Registry[LcdThemeStyle.MarvelStyle],
         Registry[LcdThemeStyle.Pompompurin],
         Registry[LcdThemeStyle.Zelda],
         Registry[LcdThemeStyle.Retro8Bit]

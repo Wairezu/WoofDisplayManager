@@ -29,9 +29,9 @@ public enum ScreenCastFitMode
 }
 
 /// <summary>
-/// Unified 12-theme selector ("Theme &amp; Style") applied consistently across
-/// Gaming Stats, Music, Ambient Weather, Screen Cast status cards, and Wireless Battery Alert popups.
-/// Includes automatic migration from legacy CyberTerminal / VaporNeon / OutrunSunset / GamingCyberpunk / Cybersecurity values.
+/// Unified 10-theme selector ("Temi e stile") applied consistently across
+/// Gaming Stats, Music, Ambient Weather, Screen Cast status cards, and Wireless Notification popups.
+/// Includes automatic migration from v1.0 and legacy/removed theme names.
 /// </summary>
 [JsonConverter(typeof(LcdThemeStyleJsonConverter))]
 public enum LcdThemeStyle
@@ -43,16 +43,16 @@ public enum LcdThemeStyle
     Western = 4,
     Lovecraftian = 5,
     ComicBook = 6,
-    DcStyle = 7,
-    MarvelStyle = 8,
     Pompompurin = 9,
     Zelda = 10,
     Retro8Bit = 11
 }
 
 /// <summary>
-/// Tolerant JSON converter for <see cref="LcdThemeStyle"/> that cleanly migrates legacy theme strings
-/// (e.g. "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") and removed themes ("Cybersecurity").
+/// Tolerant JSON converter for <see cref="LcdThemeStyle"/> that cleanly migrates v1.0/legacy theme strings
+/// (e.g. "Digital Rain", "Eldritch", "Comic Book", "Pastel Paws", "Enchanted Realms", "8-Bit Retro",
+/// "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") and safely falls back removed themes
+/// ("Noir Vigilante", "Heroic Pulse", "DcStyle", "MarvelStyle", "Cybersecurity") to <see cref="LcdThemeStyle.CleanModern"/>.
 /// </summary>
 public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
 {
@@ -63,9 +63,17 @@ public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
 
         string trimmed = raw.Trim();
 
-        // Removed theme: fall back safely to Clean
-        if (trimmed.Equals("Cybersecurity", StringComparison.OrdinalIgnoreCase))
+        // Removed themes: fall back safely to Clean
+        if (trimmed.Equals("Cybersecurity", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("DcStyle", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("MarvelStyle", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("NoirVigilante", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Noir Vigilante", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("HeroicPulse", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Heroic Pulse", StringComparison.OrdinalIgnoreCase))
+        {
             return LcdThemeStyle.CleanModern;
+        }
 
         if (Enum.TryParse<LcdThemeStyle>(trimmed, ignoreCase: true, out var parsed)
             && Enum.IsDefined(typeof(LcdThemeStyle), parsed))
@@ -73,20 +81,19 @@ public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
             return parsed;
         }
 
-        // WOOF Visual Theme Engine 2.0 display/canonical names + legacy aliases
+        // Exact v1.1 display names + v1.0 / legacy aliases
         return trimmed.ToLowerInvariant() switch
         {
             "clean" or "clean & modern" => LcdThemeStyle.CleanModern,
             "cyberpunk" or "cyberterminal" or "vaporneon" or "outrunsunset" or "gamingcyberpunk" => LcdThemeStyle.CyberpunkSynthwave,
-            "digitalrain" or "digital rain" => LcdThemeStyle.Matrix,
+            "matrix" or "digitalrain" or "digital rain" => LcdThemeStyle.Matrix,
             "spqr" or "s.p.q.r." or "antica roma" => LcdThemeStyle.AncientRome,
-            "eldritch" or "lovecraftiano" => LcdThemeStyle.Lovecraftian,
-            "comic book" or "fumetto" => LcdThemeStyle.ComicBook,
-            "noirvigilante" or "noir vigilante" or "dc style" => LcdThemeStyle.DcStyle,
-            "heroicpulse" or "heroic pulse" or "marvel style" => LcdThemeStyle.MarvelStyle,
-            "pastelpaws" or "pastel paws" => LcdThemeStyle.Pompompurin,
-            "enchantedrealms" or "enchanted realms" => LcdThemeStyle.Zelda,
-            "8-bit retro" or "8bit" => LcdThemeStyle.Retro8Bit,
+            "western" => LcdThemeStyle.Western,
+            "lovecraft" or "eldritch" or "lovecraftiano" => LcdThemeStyle.Lovecraftian,
+            "comics" or "comic book" or "fumetto" => LcdThemeStyle.ComicBook,
+            "pompompurin" or "pastelpaws" or "pastel paws" => LcdThemeStyle.Pompompurin,
+            "zelda" or "enchantedrealms" or "enchanted realms" => LcdThemeStyle.Zelda,
+            "8-bit" or "8-bit retro" or "8bit" => LcdThemeStyle.Retro8Bit,
             _ => LcdThemeStyle.CleanModern
         };
     }
