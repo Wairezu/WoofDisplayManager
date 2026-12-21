@@ -8,17 +8,20 @@ namespace WoofDisplayManager.Tests;
 
 public sealed class ThemesAndBatteryTests
 {
-    public static IEnumerable<object[]> AllThirteenThemes()
+    public static IEnumerable<object[]> AllTwelveThemes()
     {
         foreach (var style in Enum.GetValues<LcdThemeStyle>())
             yield return [style];
     }
 
     [Fact]
-    public void LcdThemeRegistry_ExposesAllThirteenRequestedThemes()
+    public void LcdThemeRegistry_ExposesAllTwelveRequestedThemes_WithoutCybersecurity()
     {
-        Assert.Equal(13, LcdThemeRegistry.All.Count);
-        Assert.Equal(13, Enum.GetValues<LcdThemeStyle>().Length);
+        Assert.Equal(12, LcdThemeRegistry.All.Count);
+        Assert.Equal(12, Enum.GetValues<LcdThemeStyle>().Length);
+        Assert.DoesNotContain(LcdThemeRegistry.All, d =>
+            d.DisplayNameIt.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase)
+            || d.DisplayNameEn.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase));
 
         foreach (var style in Enum.GetValues<LcdThemeStyle>())
         {
@@ -31,8 +34,8 @@ public sealed class ThemesAndBatteryTests
     }
 
     [Theory]
-    [MemberData(nameof(AllThirteenThemes))]
-    public void LcdFrameRenderer_AllThirteenThemes_RenderGamingMusicAndAmbientCleanly(LcdThemeStyle style)
+    [MemberData(nameof(AllTwelveThemes))]
+    public void LcdFrameRenderer_AllTwelveThemes_RenderGamingMusicAndAmbientCleanly(LcdThemeStyle style)
     {
         var cfg = new AppConfig();
         cfg.Display.ThemeStyle = style;
@@ -98,6 +101,8 @@ public sealed class ThemesAndBatteryTests
     [InlineData("VaporNeon", LcdThemeStyle.CyberpunkSynthwave)]
     [InlineData("OutrunSunset", LcdThemeStyle.CyberpunkSynthwave)]
     [InlineData("GamingCyberpunk", LcdThemeStyle.CyberpunkSynthwave)]
+    [InlineData("Cybersecurity", LcdThemeStyle.CleanModern)]
+    [InlineData("cybersecurity", LcdThemeStyle.CleanModern)]
     [InlineData("Matrix", LcdThemeStyle.Matrix)]
     [InlineData("Pompompurin", LcdThemeStyle.Pompompurin)]
     [InlineData("UnknownRemovedTheme", LcdThemeStyle.CleanModern)]

@@ -99,10 +99,6 @@ internal sealed class LcdThemePainter : IDisposable
                 DrawRetro8BitGridMotif(canvas, w, h, theme);
                 return false;
 
-            case LcdBackdropMotif.CybersecuritySoc:
-                DrawCybersecuritySocMotif(canvas, w, h, theme, elapsed);
-                return false;
-
             default:
                 return false;
         }
@@ -560,30 +556,6 @@ internal sealed class LcdThemePainter : IDisposable
         for (int y = 0; y < h; y += 16)
             canvas.DrawLine(0, y, w, y, _stroke);
         _stroke.IsAntialias = true;
-    }
-
-    private void DrawCybersecuritySocMotif(SKCanvas canvas, int w, int h, LcdThemeDescriptor theme, TimeSpan elapsed)
-    {
-        // Subtle hexagonal / grid lattice + SOC radar rings
-        _stroke.Color = theme.SecondaryAccent.WithAlpha(24);
-        _stroke.StrokeWidth = 0.9f;
-        for (float x = 0; x < w; x += 28f)
-            canvas.DrawLine(x, 0, x, h, _stroke);
-        for (float y = 0; y < h; y += 28f)
-            canvas.DrawLine(0, y, w, y, _stroke);
-
-        float cx = w * 0.5f;
-        float cy = h * 0.5f;
-        _stroke.Color = theme.PrimaryAccent.WithAlpha(34);
-        _stroke.StrokeWidth = 1f;
-        canvas.DrawCircle(cx, cy, 42f, _stroke);
-        canvas.DrawCircle(cx, cy, 80f, _stroke);
-
-        float sweepAngle = (float)((elapsed.TotalSeconds * 45.0) % 360.0);
-        _stroke.Color = theme.PrimaryAccent.WithAlpha(65);
-        _stroke.StrokeWidth = 1.6f;
-        float rad = sweepAngle * MathF.PI / 180f;
-        canvas.DrawLine(cx, cy, cx + MathF.Cos(rad) * 84f, cy + MathF.Sin(rad) * 84f, _stroke);
     }
 
     private void DrawFourPointSparkle(SKCanvas canvas, float cx, float cy, float r, SKColor color)

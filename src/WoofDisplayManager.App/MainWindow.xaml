@@ -132,6 +132,7 @@
                                        Padding="0"
                                        Appearance="Secondary"
                                        Foreground="{DynamicResource AppTextBrush}"
+                                       IsEnabled="{Binding CanCheckForUpdates}"
                                        ToolTip="{DynamicResource Str_TooltipCheckUpdates}"
                                        Command="{Binding CheckForUpdatesCommand}">
                                 <ui:SymbolIcon Symbol="ArrowSync24" FontSize="18" RenderTransformOrigin="0.5,0.5">

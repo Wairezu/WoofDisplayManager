@@ -97,6 +97,7 @@ public sealed class ConfigService
                 var json = File.ReadAllText(ConfigFilePath);
                 var loaded = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? new AppConfig();
                 MigrateLegacyThemeFields(json, loaded);
+                MigrateLegacyCloseBehavior(json, loaded);
                 return Sanitize(loaded);
             }
             catch
@@ -159,6 +160,47 @@ public sealed class ConfigService
         catch
         {
             // Keep default cleanly if JSON inspection fails
+        }
+    }
+
+    /// <summary>
+    /// Migrates pre-v1.0 configs that stored a boolean General.MinimizeToTrayOnClose
+    /// into the single unified General.CloseBehavior preference.
+    /// Brand-new configs (or configs already containing CloseBehavior) are left untouched.
+    /// </summary>
+    public static void MigrateLegacyCloseBehavior(string rawJson, AppConfig cfg)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            });
+
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return;
+
+            if (!TryGetPropertyCaseInsensitive(doc.RootElement, "General", out var generalEl)
+                || generalEl.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            if (TryGetPropertyCaseInsensitive(generalEl, "CloseBehavior", out _))
+                return;
+
+            if (TryGetPropertyCaseInsensitive(generalEl, "MinimizeToTrayOnClose", out var legacyEl)
+                && (legacyEl.ValueKind == JsonValueKind.True || legacyEl.ValueKind == JsonValueKind.False))
+            {
+                cfg.General.CloseBehavior = legacyEl.GetBoolean()
+                    ? CloseBehavior.MinimizeToTray
+                    : CloseBehavior.ExitApplication;
+            }
+        }
+        catch
+        {
+            // Keep default AskEveryTime if JSON inspection fails
         }
     }
 

@@ -21,6 +21,8 @@ public sealed class HardwareMonitorService : IDisposable
     public object SyncRoot => _computerLock;
     public Computer? Computer => _computer;
     public HardwareSnapshot Current { get; private set; } = HardwareSnapshot.Empty;
+    public string MotherboardName { get; private set; } = "Unknown Motherboard";
+    public string MotherboardId => HardwareCapabilityDetector.NormalizeHardwareId(MotherboardName);
 
     public event EventHandler<HardwareSnapshot>? SnapshotUpdated;
 
@@ -177,6 +179,11 @@ public sealed class HardwareMonitorService : IDisposable
                     case HardwareType.Memory:
                         if (!hasWin32Ram)
                             ExtractMemoryMetrics(hw, out ramUsedGb, out ramAvailableGb, out ramLoad);
+                        break;
+
+                    case HardwareType.Motherboard:
+                        if (!string.IsNullOrWhiteSpace(hw.Name))
+                            MotherboardName = hw.Name.Trim();
                         break;
                 }
             }

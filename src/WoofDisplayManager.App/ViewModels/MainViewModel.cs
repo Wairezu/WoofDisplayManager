@@ -22,6 +22,7 @@ public sealed record ThemeOption(AppTheme Theme, string DisplayName);
 public sealed record LcdThemeOption(LcdThemeStyle Style, string DisplayName);
 public sealed record ScreenCastFitOption(ScreenCastFitMode Mode, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
+public sealed record CloseBehaviorOption(CloseBehavior Behavior, string DisplayName);
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -88,11 +89,14 @@ public sealed partial class MainViewModel : ObservableObject
         new(2000, "2000 ms (2 s)")
     ];
 
+    public ObservableCollection<CloseBehaviorOption> AvailableCloseBehaviors { get; } = new();
+
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
     [ObservableProperty] private LcdThemeOption? _selectedLcdThemeOption;
     [ObservableProperty] private ScreenCastFitOption? _selectedScreenCastFitOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
+    [ObservableProperty] private CloseBehaviorOption? _selectedCloseBehaviorOption;
 
     // Navigation: 0 = Home (default), 1 = Display, 2 = Fans, 3 = ARGB, 4 = Settings
     [ObservableProperty] private int _selectedSectionIndex;
@@ -170,9 +174,14 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _diagnosticsSummary = "RAM: -- MB • LCD: -- FPS";
 
     // Auto-Updater state
+    private readonly UpdateCheckCooldownGate _updateCooldownGate = new(TimeSpan.FromSeconds(10));
+    private DispatcherTimer? _updateCooldownTimer;
     [ObservableProperty] private bool _isUpdateAvailable;
     [ObservableProperty] private bool _isCheckingUpdates;
     [ObservableProperty] private bool _isDownloadingUpdate;
+    [ObservableProperty] private bool _canCheckForUpdates = true;
+    [ObservableProperty] private string _checkUpdatesButtonText = "Controlla ora";
+    [ObservableProperty] private string _copyPatchNotesButtonText = "Copia";
     [ObservableProperty] private double _updateDownloadProgress;
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private string _updateReleaseNotes = string.Empty;
@@ -242,6 +251,7 @@ public sealed partial class MainViewModel : ObservableObject
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
+        RebuildLocalizedCloseBehaviorOptions(_configService.Current.General.CloseBehavior);
         LoadFromConfig(_configService.Current);
         RefreshMonitors();
         RefreshWindows();
@@ -254,6 +264,7 @@ public sealed partial class MainViewModel : ObservableObject
         _hardwareService.SnapshotUpdated += OnHardwareSnapshotUpdated;
         _weatherService.WeatherUpdated += OnWeatherUpdated;
         _wirelessBatteryService.DevicesUpdated += OnWirelessDevicesUpdated;
+        _configService.ConfigChanged += (_, cfg) => _dispatcher.BeginInvoke(() => SyncCloseBehaviorFromConfig(cfg.General.CloseBehavior));
         _localizationService.LanguageChanged += (_, _) => _dispatcher.BeginInvoke(OnLanguageChangedUi);
         _themeService.ThemeChanged += (_, _) => _dispatcher.BeginInvoke(() => ThemeVersion++);
 
@@ -332,11 +343,54 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void RebuildLocalizedCloseBehaviorOptions(CloseBehavior selected)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableCloseBehaviors.Clear();
+            AvailableCloseBehaviors.Add(new CloseBehaviorOption(
+                CloseBehavior.AskEveryTime,
+                _localizationService.GetString("Str_CloseBehaviorAsk", "Chiedi ogni volta")));
+            AvailableCloseBehaviors.Add(new CloseBehaviorOption(
+                CloseBehavior.MinimizeToTray,
+                _localizationService.GetString("Str_CloseBehaviorMinimize", "Riduci in background")));
+            AvailableCloseBehaviors.Add(new CloseBehaviorOption(
+                CloseBehavior.ExitApplication,
+                _localizationService.GetString("Str_CloseBehaviorExit", "Esci dall'applicazione")));
+
+            SelectedCloseBehaviorOption = AvailableCloseBehaviors.FirstOrDefault(o => o.Behavior == selected)
+                ?? AvailableCloseBehaviors[0];
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
+    private void SyncCloseBehaviorFromConfig(CloseBehavior behavior)
+    {
+        if (SelectedCloseBehaviorOption?.Behavior == behavior)
+            return;
+
+        _isLoadingConfig = true;
+        try
+        {
+            SelectedCloseBehaviorOption = AvailableCloseBehaviors.FirstOrDefault(o => o.Behavior == behavior)
+                ?? AvailableCloseBehaviors.FirstOrDefault();
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
+        RebuildLocalizedCloseBehaviorOptions(_configService.Current.General.CloseBehavior);
         RefreshStartupStatus();
         RefreshLocalizedDynamicStrings();
     }
@@ -361,14 +415,14 @@ public sealed partial class MainViewModel : ObservableObject
         return decision.TriggeredRule switch
         {
             AutoSwitchRuleKind.Gaming => string.Format(
-                _localizationService.GetString("Str_AutoSmartLiveGame", "✨ Auto Smart attivo — Gioco ({0}) → Gaming Stats"),
+                _localizationService.GetString("Str_AutoSmartLiveGame", "Display automatico attivo — Gioco ({0}) → Gaming Stats"),
                 decision.Detail),
             AutoSwitchRuleKind.Music => string.Format(
-                _localizationService.GetString("Str_AutoSmartLiveMusic", "✨ Auto Smart attivo — Musica ({0}) → Music"),
+                _localizationService.GetString("Str_AutoSmartLiveMusic", "Display automatico attivo — Musica ({0}) → Music"),
                 decision.Detail),
             AutoSwitchRuleKind.Idle => _localizationService.GetString(
                 "Str_AutoSmartLiveIdle",
-                "✨ Auto Smart attivo — Idle (Ambient Weather)"),
+                "Display automatico attivo — Idle (Ambient Weather)"),
             _ => string.Format(
                 _localizationService.GetString("Str_AutoSwitchLiveManual", "Modalità manuale — {0}"),
                 decision.Detail)
@@ -403,6 +457,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (string.IsNullOrEmpty(ConnectionStatusText))
             ConnectionStatusText = _localizationService.GetString("Str_UsbSearching", "Ricerca dispositivo 0402:3922...");
 
+        CopyPatchNotesButtonText = _localizationService.GetString("Str_Copy", "Copia");
+        RefreshUpdateCheckCooldownUi();
         RefreshAutoSwitchLiveStatus();
     }
 
@@ -777,6 +833,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnGameIdleGraceSecondsChanged(int value) => UpdateConfig(c => c.AutoSwitch.GameIdleGraceSeconds = Math.Clamp(value, 0, 15));
 
+    partial void OnSelectedCloseBehaviorOptionChanged(CloseBehaviorOption? value)
+    {
+        if (_isLoadingConfig || value is null)
+            return;
+
+        UpdateConfig(c => c.General.CloseBehavior = value.Behavior);
+    }
+
     partial void OnMinimizeToTrayOnCloseChanged(bool value) => UpdateConfig(c => c.General.MinimizeToTrayOnClose = value);
     partial void OnClearDisplayOnExitChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnExit = value);
     partial void OnClearDisplayOnSleepChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnSleep = value);
@@ -868,10 +932,37 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task CheckForUpdatesAsync()
     {
-        if (IsCheckingUpdates || IsDownloadingUpdate)
+        if (IsDownloadingUpdate)
             return;
 
+        if (!_updateCooldownGate.TryBeginManualCheck(DateTime.UtcNow, out _))
+        {
+            RefreshUpdateCheckCooldownUi();
+            return;
+        }
+
+        EnsureCooldownTimerRunning();
+        await ExecuteUpdateCheckCoreAsync();
+    }
+
+    /// <summary>
+    /// Runs the automatic startup update check without engaging or being blocked by the manual 10s cooldown.
+    /// </summary>
+    public async Task CheckForUpdatesAutomaticAsync()
+    {
+        if (IsDownloadingUpdate)
+            return;
+
+        if (!_updateCooldownGate.TryBeginAutomaticCheck())
+            return;
+
+        await ExecuteUpdateCheckCoreAsync();
+    }
+
+    private async Task ExecuteUpdateCheckCoreAsync()
+    {
         IsCheckingUpdates = true;
+        RefreshUpdateCheckCooldownUi();
         UpdateStatusText = _localizationService.GetString("Str_UpdateChecking", "Controllo aggiornamenti su GitHub in corso...");
 
         try
@@ -887,9 +978,76 @@ public sealed partial class MainViewModel : ObservableObject
                 ? string.Format(bannerFmt, result.LatestVersion)
                 : string.Empty;
         }
+        catch
+        {
+            UpdateStatusText = _localizationService.GetString(
+                "Str_UpdateCheckError",
+                "Impossibile verificare gli aggiornamenti (errore di rete).");
+        }
         finally
         {
+            _updateCooldownGate.CompleteCheck();
             IsCheckingUpdates = false;
+            RefreshUpdateCheckCooldownUi();
+        }
+    }
+
+    private void EnsureCooldownTimerRunning()
+    {
+        if (_updateCooldownTimer is null)
+        {
+            _updateCooldownTimer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(500)
+            };
+            _updateCooldownTimer.Tick += (_, _) => RefreshUpdateCheckCooldownUi();
+        }
+
+        if (!_updateCooldownTimer.IsEnabled)
+            _updateCooldownTimer.Start();
+    }
+
+    private void RefreshUpdateCheckCooldownUi()
+    {
+        DateTime now = DateTime.UtcNow;
+        int remaining = _updateCooldownGate.GetRemainingCooldownSeconds(now);
+        bool running = _updateCooldownGate.IsRunning;
+
+        CanCheckForUpdates = !running && !IsDownloadingUpdate && remaining == 0;
+
+        if (running)
+        {
+            CheckUpdatesButtonText = _localizationService.GetString("Str_CheckNow", "Controlla ora");
+        }
+        else if (remaining > 0)
+        {
+            string fmt = _localizationService.GetString("Str_UpdateCooldownFormat", "Attendi {0}s...");
+            CheckUpdatesButtonText = string.Format(fmt, remaining);
+        }
+        else
+        {
+            CheckUpdatesButtonText = _localizationService.GetString("Str_CheckNow", "Controlla ora");
+            if (_updateCooldownTimer is { IsEnabled: true })
+                _updateCooldownTimer.Stop();
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopyUpdateReleaseNotesAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UpdateReleaseNotes))
+            return;
+
+        try
+        {
+            System.Windows.Clipboard.SetText(UpdateReleaseNotes);
+            CopyPatchNotesButtonText = _localizationService.GetString("Str_Copied", "Copiato!");
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            CopyPatchNotesButtonText = _localizationService.GetString("Str_Copy", "Copia");
+        }
+        catch
+        {
+            // Clipboard may be transiently locked by another process
         }
     }
 

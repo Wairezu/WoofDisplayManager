@@ -23,13 +23,15 @@ public partial class MainWindow : FluentWindow
     private readonly ConfigService _configService;
     private readonly DisplayService _displayService;
     private readonly Func<bool> _isExitingProvider;
+    private readonly Func<Task> _exitAppAsync;
     private HwndSource? _hwndSource;
 
     public MainWindow(
         MainViewModel viewModel,
         ConfigService configService,
         DisplayService displayService,
-        Func<bool> isExitingProvider)
+        Func<bool> isExitingProvider,
+        Func<Task> exitAppAsync)
     {
         InitializeComponent();
         DataContext = viewModel;
@@ -37,6 +39,7 @@ public partial class MainWindow : FluentWindow
         _configService = configService;
         _displayService = displayService;
         _isExitingProvider = isExitingProvider;
+        _exitAppAsync = exitAppAsync;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -118,16 +121,47 @@ public partial class MainWindow : FluentWindow
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_isExitingProvider() && _configService.Current.General.MinimizeToTrayOnClose)
+        if (_isExitingProvider())
         {
-            e.Cancel = true;
-            _displayService.IsPreviewActive = false;
-            Hide();
-            GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
+            base.OnClosing(e);
             return;
         }
 
-        base.OnClosing(e);
+        e.Cancel = true;
+
+        var decision = CloseDecisionHandler.EvaluateConfiguredBehavior(_configService.Current.General.CloseBehavior);
+        if (decision.ShowConfirmationDialog)
+        {
+            var dialog = new CloseConfirmWindow
+            {
+                Owner = this
+            };
+            dialog.ShowDialog();
+
+            decision = CloseDecisionHandler.ResolveDialogChoice(dialog.SelectedChoice, dialog.DontAskAgain);
+            if (decision.PersistedBehaviorUpdate.HasValue)
+            {
+                var updated = decision.PersistedBehaviorUpdate.Value;
+                _configService.Update(c => c.General.CloseBehavior = updated);
+            }
+        }
+
+        if (decision.MinimizeToTray)
+        {
+            MinimizeToBackground();
+        }
+        else if (decision.ExitApplication)
+        {
+            _ = _exitAppAsync();
+        }
+    }
+
+    public void MinimizeToBackground()
+    {
+        _displayService.IsPreviewActive = false;
+        ShowInTaskbar = false;
+        Hide();
+        GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
     }
 
     protected override void OnClosed(EventArgs e)

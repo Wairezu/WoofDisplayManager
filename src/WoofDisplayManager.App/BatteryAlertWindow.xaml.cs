@@ -86,9 +86,11 @@ public partial class BatteryAlertWindow : Window
         var trackBrush = BrushFromHex(style.TrackHex, "#2B1F44");
         var badgeFgBrush = BrushFromHex(style.BadgeForegroundHex, "#120E1B");
 
-        var fontFamily = style.UseMonospace
-            ? new FontFamily("Consolas, Courier New, Segoe UI")
-            : new FontFamily("Segoe UI");
+        var fontFamily = !string.IsNullOrWhiteSpace(style.PrimaryFontFamily)
+            ? new FontFamily($"{style.PrimaryFontFamily}, Segoe UI")
+            : (style.UseMonospace
+                ? new FontFamily("Consolas, Courier New, Segoe UI")
+                : new FontFamily("Segoe UI"));
 
         OuterCard.Background = cardBrush;
         OuterCard.BorderBrush = borderBrush;

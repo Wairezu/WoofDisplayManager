@@ -10,5 +10,6 @@ public sealed record FanChannelSnapshot(
     bool IsControlled,
     bool IsEmergencyOverride,
     bool IsSimulated,
-    string OriginalName = ""
+    string OriginalName = "",
+    bool IsWritable = true
 );

@@ -26,6 +26,7 @@ public sealed partial class FanChannelItemViewModel : ObservableObject
     [ObservableProperty] private bool _isControlled;
     [ObservableProperty] private bool _isEmergencyOverride;
     [ObservableProperty] private bool _isSimulated;
+    [ObservableProperty] private bool _isWritable;
 
     public FanChannelItemViewModel(FanChannelSnapshot snapshot)
     {
@@ -39,6 +40,7 @@ public sealed partial class FanChannelItemViewModel : ObservableObject
         _isControlled = snapshot.IsControlled;
         _isEmergencyOverride = snapshot.IsEmergencyOverride;
         _isSimulated = snapshot.IsSimulated;
+        _isWritable = snapshot.IsWritable;
     }
 
     public void UpdateInPlace(FanChannelSnapshot snapshot)
@@ -52,6 +54,7 @@ public sealed partial class FanChannelItemViewModel : ObservableObject
         IsControlled = snapshot.IsControlled;
         IsEmergencyOverride = snapshot.IsEmergencyOverride;
         IsSimulated = snapshot.IsSimulated;
+        IsWritable = snapshot.IsWritable;
     }
 }
 
@@ -67,6 +70,9 @@ public sealed partial class FansViewModel : ObservableObject
 
     [ObservableProperty] private bool _globalFanControlEnabled;
     [ObservableProperty] private bool _isAutoSmartActive;
+    [ObservableProperty] private bool _canWriteFans;
+    [ObservableProperty] private bool _capabilityBannerVisible;
+    [ObservableProperty] private string _capabilityBannerText = string.Empty;
     [ObservableProperty] private string _autoSmartStatusText = string.Empty;
     [ObservableProperty] private float _emergencyTemperatureC = 85f;
     [ObservableProperty] private FanChannelItemViewModel? _selectedChannel;
@@ -114,12 +120,33 @@ public sealed partial class FansViewModel : ObservableObject
 
     private void ApplyChannelSnapshotsInPlace(IReadOnlyList<FanChannelSnapshot> snapshots)
     {
+        var capability = _fanController.CurrentCapability;
+        CanWriteFans = capability == FanControlCapability.ReadWrite;
+
+        if (capability == FanControlCapability.ReadOnly)
+        {
+            CapabilityBannerVisible = true;
+            CapabilityBannerText = Application.Current?.TryFindResource("Str_FanCapabilityReadOnly") as string
+                ?? "Modalità sola lettura: sensori RPM visibili, nessun canale PWM scrivibile rilevato.";
+        }
+        else if (capability == FanControlCapability.Unsupported)
+        {
+            CapabilityBannerVisible = true;
+            CapabilityBannerText = Application.Current?.TryFindResource("Str_FanCapabilityUnsupported") as string
+                ?? "Controllo ventole non supportato su questa scheda madre o permessi amministrativi assenti.";
+        }
+        else
+        {
+            CapabilityBannerVisible = false;
+            CapabilityBannerText = string.Empty;
+        }
+
         if (snapshots.Count == 0)
         {
             if (Channels.Count > 0)
                 Channels.Clear();
             StatusBanner = Application.Current?.TryFindResource("Str_NoPwmHint") as string
-                ?? "Nessun canale PWM rilevato. Avvia come Amministratore su Windows (o attiva Modalità Mock nella tab Display).";
+                ?? "Nessun controller PWM compatibile rilevato.";
             SelectedChannel = null;
             return;
         }
@@ -147,9 +174,12 @@ public sealed partial class FansViewModel : ObservableObject
             }
         }
 
+        int writableCount = snapshots.Count(s => s.IsWritable);
         StatusBanner = snapshots[0].IsSimulated
-            ? "Canali virtuali ASUS TUF X670E-PLUS attivi (Modalità Simulatore)."
-            : $"Rilevati {snapshots.Count} canali PWM hardware — Fail-Safe BIOS attivo (emergenza ≥ {EmergencyTemperatureC:0}°C → 100%).";
+            ? $"Canali virtuali attivi ({snapshots.Count} canali PWM — Modalità simulatore)."
+            : (writableCount > 0
+                ? $"Rilevati {writableCount} canali PWM controllabili — Fail-Safe BIOS attivo (emergenza ≥ {EmergencyTemperatureC:0}°C → 100%)."
+                : $"Rilevati {snapshots.Count} sensori RPM in sola lettura (controllo PWM gestito dal BIOS).");
 
         if (SelectedChannel is null && Channels.Count > 0)
         {
@@ -159,7 +189,10 @@ public sealed partial class FansViewModel : ObservableObject
         {
             LiveSourceTempC = SelectedChannel.SourceTempC;
             LiveCurrentPwm = SelectedChannel.CurrentPwmPercent;
-            CanResetChannelName = FanPresets.HasCustomName(_configService.Current.Fans, SelectedChannel.ControlIdentifier);
+            CanResetChannelName = HardwareProfileStore.HasCustomName(
+                _configService.Current.Fans,
+                _fanController.ActiveMotherboardId,
+                SelectedChannel.ControlIdentifier);
             SelectedChannelOriginalName = !string.IsNullOrWhiteSpace(SelectedChannel.OriginalName) && CanResetChannelName
                 ? SelectedChannel.OriginalName
                 : string.Empty;
@@ -178,14 +211,14 @@ public sealed partial class FansViewModel : ObservableObject
         if (_fanController.IsAutoSmartGamingActive)
         {
             string fmt = Application.Current?.TryFindResource("Str_AutoSmartStatusGaming") as string
-                ?? "Auto Smart: In Gioco (Performance)";
+                ?? "Raffreddamento automatico: In gioco (Performance)";
             string proc = _fanController.ActiveGameProcessName;
             AutoSmartStatusText = string.IsNullOrWhiteSpace(proc) ? fmt : $"{fmt} — {proc}";
         }
         else
         {
             AutoSmartStatusText = Application.Current?.TryFindResource("Str_AutoSmartStatusIdle") as string
-                ?? "Auto Smart: Idle (Silenziosa)";
+                ?? "Raffreddamento automatico: Idle (Silenziosa)";
         }
     }
 
@@ -268,7 +301,7 @@ public sealed partial class FansViewModel : ObservableObject
     // GLOBAL 1-CLICK PRESETS (ALL FANS TOGETHER, INCLUDING AUTO SMART)
     // =========================================================================
     [RelayCommand]
-    private void ApplyGlobalAutoSmartPreset() => ApplyGlobalPresetCore(FanGlobalPreset.AutoSmart, "Str_PresetAutoSmart", "Auto Smart");
+    private void ApplyGlobalAutoSmartPreset() => ApplyGlobalPresetCore(FanGlobalPreset.AutoSmart, "Str_PresetAutoSmart", "Raffreddamento automatico");
 
     [RelayCommand]
     private void ApplyGlobalSilentPreset() => ApplyGlobalPresetCore(FanGlobalPreset.Silent, "Str_PresetSilent", "Silenziosa");

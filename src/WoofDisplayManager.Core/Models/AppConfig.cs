@@ -29,9 +29,9 @@ public enum ScreenCastFitMode
 }
 
 /// <summary>
-/// Unified 13-theme selector ("Theme &amp; Style") applied consistently across
+/// Unified 12-theme selector ("Theme &amp; Style") applied consistently across
 /// Gaming Stats, Music, Ambient Weather, Screen Cast status cards, and Wireless Battery Alert popups.
-/// Includes automatic migration from legacy CyberTerminal / VaporNeon / OutrunSunset / GamingCyberpunk values.
+/// Includes automatic migration from legacy CyberTerminal / VaporNeon / OutrunSunset / GamingCyberpunk / Cybersecurity values.
 /// </summary>
 [JsonConverter(typeof(LcdThemeStyleJsonConverter))]
 public enum LcdThemeStyle
@@ -47,13 +47,12 @@ public enum LcdThemeStyle
     MarvelStyle = 8,
     Pompompurin = 9,
     Zelda = 10,
-    Retro8Bit = 11,
-    Cybersecurity = 12
+    Retro8Bit = 11
 }
 
 /// <summary>
 /// Tolerant JSON converter for <see cref="LcdThemeStyle"/> that cleanly migrates legacy theme strings
-/// (e.g. "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") to <see cref="LcdThemeStyle.CyberpunkSynthwave"/>.
+/// (e.g. "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") and removed themes ("Cybersecurity").
 /// </summary>
 public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
 {
@@ -63,22 +62,33 @@ public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
             return LcdThemeStyle.CleanModern;
 
         string trimmed = raw.Trim();
+
+        // Removed theme: fall back safely to Clean
+        if (trimmed.Equals("Cybersecurity", StringComparison.OrdinalIgnoreCase))
+            return LcdThemeStyle.CleanModern;
+
         if (Enum.TryParse<LcdThemeStyle>(trimmed, ignoreCase: true, out var parsed)
             && Enum.IsDefined(typeof(LcdThemeStyle), parsed))
         {
             return parsed;
         }
 
-        // Legacy v0.5–v0.8 theme names migrated cleanly to CyberpunkSynthwave
-        if (trimmed.Equals("CyberTerminal", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("VaporNeon", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("OutrunSunset", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("GamingCyberpunk", StringComparison.OrdinalIgnoreCase))
+        // WOOF Visual Theme Engine 2.0 display/canonical names + legacy aliases
+        return trimmed.ToLowerInvariant() switch
         {
-            return LcdThemeStyle.CyberpunkSynthwave;
-        }
-
-        return LcdThemeStyle.CleanModern;
+            "clean" or "clean & modern" => LcdThemeStyle.CleanModern,
+            "cyberpunk" or "cyberterminal" or "vaporneon" or "outrunsunset" or "gamingcyberpunk" => LcdThemeStyle.CyberpunkSynthwave,
+            "digitalrain" or "digital rain" => LcdThemeStyle.Matrix,
+            "spqr" or "s.p.q.r." or "antica roma" => LcdThemeStyle.AncientRome,
+            "eldritch" or "lovecraftiano" => LcdThemeStyle.Lovecraftian,
+            "comic book" or "fumetto" => LcdThemeStyle.ComicBook,
+            "noirvigilante" or "noir vigilante" or "dc style" => LcdThemeStyle.DcStyle,
+            "heroicpulse" or "heroic pulse" or "marvel style" => LcdThemeStyle.MarvelStyle,
+            "pastelpaws" or "pastel paws" => LcdThemeStyle.Pompompurin,
+            "enchantedrealms" or "enchanted realms" => LcdThemeStyle.Zelda,
+            "8-bit retro" or "8bit" => LcdThemeStyle.Retro8Bit,
+            _ => LcdThemeStyle.CleanModern
+        };
     }
 
     public override LcdThemeStyle Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -211,6 +221,15 @@ public sealed class FanConfig
     public string ActiveGlobalPreset { get; set; } = "BiosAuto";
     public float EmergencyTemperatureC { get; set; } = 85f;
     public int PollIntervalMs { get; set; } = 1500;
+    public string LastMotherboardId { get; set; } = string.Empty;
+    public Dictionary<string, FanHardwareProfile> HardwareProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<FanCurveConfig> Curves { get; set; } = new();
+    public Dictionary<string, string> CustomNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class FanHardwareProfile
+{
+    public string MotherboardId { get; set; } = string.Empty;
     public List<FanCurveConfig> Curves { get; set; } = new();
     public Dictionary<string, string> CustomNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -314,12 +333,28 @@ public enum AppTheme
     WoofCyber = 6
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CloseBehavior
+{
+    AskEveryTime = 0,
+    MinimizeToTray = 1,
+    ExitApplication = 2
+}
+
 public sealed class GeneralConfig
 {
     public string Language { get; set; } = "it";
     public AppTheme Theme { get; set; } = AppTheme.LemonViolet;
     public int SensorPollIntervalMs { get; set; } = 1000;
-    public bool MinimizeToTrayOnClose { get; set; } = true;
+    public CloseBehavior CloseBehavior { get; set; } = CloseBehavior.AskEveryTime;
+
+    [JsonIgnore]
+    public bool MinimizeToTrayOnClose
+    {
+        get => CloseBehavior == CloseBehavior.MinimizeToTray;
+        set => CloseBehavior = value ? CloseBehavior.MinimizeToTray : CloseBehavior.ExitApplication;
+    }
+
     public bool ClearDisplayOnExit { get; set; } = true;
     public bool ClearDisplayOnSleep { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
