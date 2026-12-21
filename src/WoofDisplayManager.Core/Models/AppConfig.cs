@@ -73,16 +73,22 @@ public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
             return parsed;
         }
 
-        // Legacy v0.5–v0.8 theme names migrated cleanly to CyberpunkSynthwave
-        if (trimmed.Equals("CyberTerminal", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("VaporNeon", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("OutrunSunset", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("GamingCyberpunk", StringComparison.OrdinalIgnoreCase))
+        // WOOF Visual Theme Engine 2.0 display/canonical names + legacy aliases
+        return trimmed.ToLowerInvariant() switch
         {
-            return LcdThemeStyle.CyberpunkSynthwave;
-        }
-
-        return LcdThemeStyle.CleanModern;
+            "clean" or "clean & modern" => LcdThemeStyle.CleanModern,
+            "cyberpunk" or "cyberterminal" or "vaporneon" or "outrunsunset" or "gamingcyberpunk" => LcdThemeStyle.CyberpunkSynthwave,
+            "digitalrain" or "digital rain" => LcdThemeStyle.Matrix,
+            "spqr" or "s.p.q.r." or "antica roma" => LcdThemeStyle.AncientRome,
+            "eldritch" or "lovecraftiano" => LcdThemeStyle.Lovecraftian,
+            "comic book" or "fumetto" => LcdThemeStyle.ComicBook,
+            "noirvigilante" or "noir vigilante" or "dc style" => LcdThemeStyle.DcStyle,
+            "heroicpulse" or "heroic pulse" or "marvel style" => LcdThemeStyle.MarvelStyle,
+            "pastelpaws" or "pastel paws" => LcdThemeStyle.Pompompurin,
+            "enchantedrealms" or "enchanted realms" => LcdThemeStyle.Zelda,
+            "8-bit retro" or "8bit" => LcdThemeStyle.Retro8Bit,
+            _ => LcdThemeStyle.CleanModern
+        };
     }
 
     public override LcdThemeStyle Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

@@ -52,14 +52,16 @@ public sealed record BatteryAlertPopupStyle(
     string TrackHex,
     string BadgeForegroundHex,
     double CornerRadius,
-    bool UseMonospace)
+    bool UseMonospace,
+    string PrimaryFontFamily = "Segoe UI")
 {
     public static BatteryAlertPopupStyle Resolve(
         LcdThemeStyle themeStyle,
         string? displayAccentHex,
         string? argbColorHex = null)
     {
-        var desc = LcdThemeRegistry.Resolve(themeStyle, displayAccentHex);
+        var tokens = WoofDisplayManager.Core.Rendering.Themes.WoofThemeRegistry.Resolve(themeStyle, displayAccentHex);
+        var desc = tokens.ToDescriptor();
         // Blend user's ARGB LED color cleanly onto the outer rim / secondary highlight when valid
         string secondaryHex = !string.IsNullOrWhiteSpace(argbColorHex) && SKColor.TryParse(argbColorHex.Trim(), out var ledCol)
             ? LcdThemeDescriptor.ToHex(ledCol)
@@ -77,7 +79,8 @@ public sealed record BatteryAlertPopupStyle(
             TrackHex: desc.TrackColorHex,
             BadgeForegroundHex: desc.BadgeForegroundHex,
             CornerRadius: Math.Clamp(desc.CornerRadius, 2.0, 14.0),
-            UseMonospace: desc.UseMonospace);
+            UseMonospace: desc.UseMonospace,
+            PrimaryFontFamily: tokens.Typography.PrimaryFontFamily);
     }
 }
 

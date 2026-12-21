@@ -1,6 +1,7 @@
 using System.Globalization;
 using SkiaSharp;
 using WoofDisplayManager.Core.Models;
+using WoofDisplayManager.Core.Rendering.Themes;
 using WoofDisplayManager.Core.Services;
 
 namespace WoofDisplayManager.Core.Rendering;
@@ -59,7 +60,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     private readonly SKPaint _textPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPath _scratchPath = new();
     private readonly LcdThemePainter _themePainter = new();
-    private bool _lastUseMonospace;
+    private readonly WoofVisualThemeEngine _themeEngine = new();
+    private ThemeDesignTokens _activeTokens = WoofThemeRegistry.Get(LcdThemeStyle.CleanModern);
+    private string _lastFontFamilyKey = string.Empty;
 
     private static readonly SKColor LemonVioletBg = new(0x12, 0x0E, 0x1B);
     private static readonly SKColor LemonVioletCard = new(0x1C, 0x15, 0x2B);
@@ -131,14 +134,14 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _fontMicro = new SKFont(_boldTypeface, 8.5f) { Edging = SKFontEdging.Antialias, Subpixel = true };
     }
 
-    private void ApplyThemeTypeface(bool useMonospace)
+    private void ApplyThemeTypography(ThemeTypography typography)
     {
-        if (useMonospace == _lastUseMonospace)
+        if (string.Equals(_lastFontFamilyKey, typography.PrimaryFontFamily, StringComparison.Ordinal))
             return;
 
-        _lastUseMonospace = useMonospace;
-        var boldTf = useMonospace ? _themePainter.MonoTypeface : _boldTypeface;
-        var regTf = useMonospace ? _themePainter.MonoTypeface : _regularTypeface;
+        _lastFontFamilyKey = typography.PrimaryFontFamily;
+        var boldTf = _themeEngine.GetTypeface(typography, bold: true);
+        var regTf = _themeEngine.GetTypeface(typography, bold: false);
 
         _fontHuge.Typeface = boldTf;
         _fontHero.Typeface = boldTf;
@@ -161,8 +164,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         canvas.DrawRect(0, 0, w, h, _fillPaint);
         _fillPaint.BlendMode = SKBlendMode.SrcOver;
 
-        var theme = LcdThemeRegistry.Resolve(config.Display.ThemeStyle, config.Display.AccentColorHex);
-        ApplyThemeTypeface(theme.UseMonospace);
+        _activeTokens = _themeEngine.Resolve(config.Display.ThemeStyle, config.Display.AccentColorHex);
+        var theme = _activeTokens.ToDescriptor();
+        ApplyThemeTypography(_activeTokens.Typography);
 
         return effectiveMode switch
         {
@@ -344,92 +348,27 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     {
         _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha);
 
-        // Header: Label top-left, Usage % top-right
-        _textPaint.Color = theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted;
-        canvas.DrawText(label, rect.Left + 10f, rect.Top + 16f, SKTextAlign.Left, _fontSmall, _textPaint);
-
-        _textPaint.Color = theme.PrimaryAccent;
-        canvas.DrawText($"{Math.Clamp(loadPercent, 0f, 100f):0}%", rect.Right - 10f, rect.Top + 16f, SKTextAlign.Right, _fontSmall, _textPaint);
-
-        // Large semicircle gauge: 165° to 375° (210° sweep across top)
-        float cx = rect.MidX;
         float cy = rect.Top + rect.Height * 0.655f;
         float clampedRadius = Math.Min(radius, Math.Min(rect.Width * 0.5f - strokeWidth - 5f, cy - rect.Top - 21f));
-        var arcRect = new SKRect(cx - clampedRadius, cy - clampedRadius, cx + clampedRadius, cy + clampedRadius);
-
-        const float startAngle = 165f;
-        const float totalSweep = 210f;
-        float fraction = Math.Clamp(loadPercent / 100f, 0f, 1f);
+        var tempFont = clampedRadius >= 44f ? _fontGaugeTemp : _fontMetric;
         SKColor fillColor = GetHudArcColor(tempC, theme.PrimaryAccent);
 
-        if (theme.SegmentedArcs)
-        {
-            int segments = theme.FrameStyle == LcdCardFrameStyle.PixelStep ? 12 : 18;
-            float segGapDeg = theme.FrameStyle == LcdCardFrameStyle.PixelStep ? 4.8f : 3.2f;
-            float segSpan = (totalSweep - segGapDeg * (segments - 1)) / segments;
-            int activeSegments = (int)Math.Round(fraction * segments);
-
-            _strokePaint.StrokeCap = SKStrokeCap.Butt;
-
-            for (int i = 0; i < segments; i++)
-            {
-                float a0 = startAngle + i * (segSpan + segGapDeg);
-                bool lit = i < activeSegments;
-
-                if (lit)
-                {
-                    if (theme.UseGlow)
-                    {
-                        _strokePaint.Color = fillColor.WithAlpha(72);
-                        _strokePaint.StrokeWidth = strokeWidth + 4.5f;
-                        canvas.DrawArc(arcRect, a0, segSpan, false, _strokePaint);
-                    }
-
-                    _strokePaint.Color = fillColor;
-                    _strokePaint.StrokeWidth = strokeWidth;
-                    canvas.DrawArc(arcRect, a0, segSpan, false, _strokePaint);
-                }
-                else
-                {
-                    _strokePaint.Color = theme.TrackColor;
-                    _strokePaint.StrokeWidth = strokeWidth;
-                    canvas.DrawArc(arcRect, a0, segSpan, false, _strokePaint);
-                }
-            }
-
-            _strokePaint.StrokeCap = SKStrokeCap.Round;
-        }
-        else
-        {
-            _strokePaint.StrokeCap = SKStrokeCap.Round;
-            _strokePaint.StrokeWidth = strokeWidth - 1f;
-            _strokePaint.Color = theme.TrackColor;
-            canvas.DrawArc(arcRect, startAngle, totalSweep, false, _strokePaint);
-
-            float activeSweep = totalSweep * fraction;
-            if (activeSweep > 0.5f)
-            {
-                if (theme.UseGlow)
-                {
-                    _strokePaint.Color = fillColor.WithAlpha(68);
-                    _strokePaint.StrokeWidth = strokeWidth + 3.5f;
-                    canvas.DrawArc(arcRect, startAngle, activeSweep, false, _strokePaint);
-                }
-
-                _strokePaint.Color = fillColor;
-                _strokePaint.StrokeWidth = strokeWidth - 1f;
-                canvas.DrawArc(arcRect, startAngle, activeSweep, false, _strokePaint);
-            }
-        }
-
-        // Large bold temperature centered inside semicircle + "CELSIUS" sub-label
-        string tempText = tempC > 0 ? $"{tempC:0}°" : "--°";
-        var tempFont = clampedRadius >= 44f ? _fontGaugeTemp : _fontMetric;
-        _textPaint.Color = theme.TextPrimary;
-        canvas.DrawText(tempText, cx + 2f, cy + (clampedRadius >= 44f ? 7f : 5f), SKTextAlign.Center, tempFont, _textPaint);
-
-        _textPaint.Color = theme.TextMuted;
-        canvas.DrawText("CELSIUS", cx, cy + (clampedRadius >= 44f ? 21f : 17f), SKTextAlign.Center, _fontMicro, _textPaint);
+        _themeEngine.GaugePainter.DrawThermalGauge(
+            canvas,
+            rect,
+            _activeTokens,
+            label,
+            tempC,
+            loadPercent,
+            fillColor,
+            radius,
+            strokeWidth,
+            _fontSmall,
+            tempFont,
+            _fontMicro,
+            _textPaint,
+            TimeSpan.Zero,
+            allowDecorativeAnimation: true);
     }
 
     private void DrawHudFpsCard(
@@ -1751,30 +1690,19 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         SKCanvas canvas, float x, float baselineY, float width, float maxHeight,
         int bars, bool isPlaying, SKColor startColor, SKColor endColor)
     {
-        float gap = 3f;
-        float barW = Math.Max(2f, (width - gap * (bars - 1)) / bars);
-        const float minRestHeight = 3f;
-
-        for (int i = 0; i < bars; i++)
-        {
-            float t = bars > 1 ? (float)i / (bars - 1) : 0f;
-            int srcIdx = Math.Clamp(
-                bars == _spectrumBands.Length ? i : (int)Math.Round(t * (_spectrumBands.Length - 1)),
-                0,
-                _spectrumBands.Length - 1);
-
-            float level = Math.Clamp(_spectrumBands[srcIdx], 0f, 1f);
-            float bh = minRestHeight + (maxHeight - minRestHeight) * level;
-            SKColor barColor = LerpColor(startColor, endColor, t);
-
-            byte alpha = isPlaying
-                ? (byte)(155 + (int)(90 * level))
-                : (byte)115;
-
-            _fillPaint.Color = barColor.WithAlpha(alpha);
-            float bx = x + i * (barW + gap);
-            canvas.DrawRoundRect(new SKRect(bx, baselineY - bh, bx + barW, baselineY), 1.5f, 1.5f, _fillPaint);
-        }
+        _themeEngine.SpectrumPainter.DrawSpectrum(
+            canvas,
+            x,
+            baselineY,
+            width,
+            maxHeight,
+            bars,
+            _spectrumBands,
+            isPlaying,
+            _activeTokens,
+            startColor,
+            endColor,
+            TimeSpan.Zero);
     }
 
     private void DrawTimelineProgressRow(
@@ -2246,5 +2174,6 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _textPaint.Dispose();
         _scratchPath.Dispose();
         _themePainter.Dispose();
+        _themeEngine.Dispose();
     }
 }
