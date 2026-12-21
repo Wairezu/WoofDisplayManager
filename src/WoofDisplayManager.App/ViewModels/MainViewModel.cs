@@ -59,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject
     public BitmapSource AppLogoImage { get; } = TrayIconHelper.LoadAppIcon();
     public FansViewModel Fans { get; }
     public ArgbViewModel Argb { get; }
+    public WirelessDevicesViewModel Wireless { get; }
     public string AppVersionRaw { get; } = GetAppVersionRaw();
     public string AppVersionShort { get; } = $"v{GetAppVersionRaw()}";
     public string AppVersionDisplay { get; } = $"WoofDisplayHub v{GetAppVersionRaw()}";
@@ -66,7 +67,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.9.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.0";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -172,6 +173,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _configFilePath = string.Empty;
     [ObservableProperty] private string _startupStatusMessage = string.Empty;
     [ObservableProperty] private string _diagnosticsSummary = "RAM: -- MB • LCD: -- FPS";
+    [ObservableProperty] private bool _isGamingPerformanceModeActive;
+    [ObservableProperty] private string _performanceModeStatusText = string.Empty;
+    [ObservableProperty] private string _settingsActionFeedback = string.Empty;
 
     // Auto-Updater state
     private readonly UpdateCheckCooldownGate _updateCooldownGate = new(TimeSpan.FromSeconds(10));
@@ -228,7 +232,13 @@ public sealed partial class MainViewModel : ObservableObject
         _dispatcher = dispatcher;
 
         Fans = new FansViewModel(configService, fanControllerService, dispatcher);
-        Argb = new ArgbViewModel(configService, openRgbService, dispatcher);
+        Argb = new ArgbViewModel(configService, openRgbService, localizationService, dispatcher);
+        Wireless = new WirelessDevicesViewModel(
+            configService,
+            wirelessBatteryService,
+            localizationService,
+            state => _showBatteryPopup(state.ToLegacyBatteryInfo()),
+            dispatcher);
 
         _previewLandscapeBitmap = new WriteableBitmap(
             ScsiProtocol.DisplayWidth,
@@ -460,6 +470,15 @@ public sealed partial class MainViewModel : ObservableObject
         CopyPatchNotesButtonText = _localizationService.GetString("Str_Copy", "Copia");
         RefreshUpdateCheckCooldownUi();
         RefreshAutoSwitchLiveStatus();
+        RefreshPerformanceModeStatus(_fpsService.Current.IsGameActive);
+    }
+
+    private void RefreshPerformanceModeStatus(bool isGaming)
+    {
+        IsGamingPerformanceModeActive = isGaming;
+        PerformanceModeStatusText = isGaming
+            ? _localizationService.GetString("Str_PerfModeGaming", "Modalità prestazioni: Gaming (risparmio risorse attivo)")
+            : _localizationService.GetString("Str_PerfModeDesktop", "Modalità prestazioni: Desktop (animazioni normali)");
     }
 
     private void LoadFromConfig(AppConfig cfg)
@@ -560,6 +579,7 @@ public sealed partial class MainViewModel : ObservableObject
             ? _localizationService.GetString("Str_StopTestPattern", "Ferma Test Pattern")
             : _localizationService.GetString("Str_SendTestPattern", "Invia Test Pattern");
         string autoSwitchLive = BuildAutoSwitchLiveStatusText();
+        bool isGaming = fps.IsGameActive;
 
         _dispatcher.BeginInvoke(() =>
         {
@@ -567,6 +587,7 @@ public sealed partial class MainViewModel : ObservableObject
             DiagnosticsSummary = diag;
             TestPatternButtonText = btnText;
             AutoSwitchLiveStatusText = autoSwitchLive;
+            RefreshPerformanceModeStatus(isGaming);
         }, DispatcherPriority.Background);
     }
 
@@ -844,8 +865,23 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnMinimizeToTrayOnCloseChanged(bool value) => UpdateConfig(c => c.General.MinimizeToTrayOnClose = value);
     partial void OnClearDisplayOnExitChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnExit = value);
     partial void OnClearDisplayOnSleepChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnSleep = value);
-    partial void OnStartMinimizedToTrayChanged(bool value) => UpdateConfig(c => c.General.StartMinimizedToTray = value);
     partial void OnAutoCheckUpdatesChanged(bool value) => UpdateConfig(c => c.General.AutoCheckUpdates = value);
+
+    partial void OnStartMinimizedToTrayChanged(bool value)
+    {
+        if (_isLoadingConfig)
+            return;
+
+        UpdateConfig(c => c.General.StartMinimizedToTray = value);
+        if (StartWithWindows)
+        {
+            var (ok, msg) = StartupTaskService.SetStartupEnabled(true, startMinimized: value);
+            if (ok)
+                RefreshStartupStatus();
+            else
+                StartupStatusMessage = msg;
+        }
+    }
 
     partial void OnStartWithWindowsChanged(bool value)
     {
@@ -853,7 +889,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         UpdateConfig(c => c.General.StartWithWindows = value);
-        var (ok, msg) = StartupTaskService.SetStartupEnabled(value, startMinimized: true);
+        var (ok, msg) = StartupTaskService.SetStartupEnabled(value, startMinimized: StartMinimizedToTray);
         if (ok)
         {
             RefreshStartupStatus();
@@ -908,9 +944,97 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ExportDiagnosticLog()
+    {
+        try
+        {
+            var input = new DiagnosticSnapshotInput(
+                AppVersion: AppVersionRaw,
+                Config: _configService.Current,
+                DisplayConnectionStatus: ConnectionStatusText,
+                HardwareProtocolSummary: HardwareProtocolBarText,
+                IsGamingPerformanceMode: IsGamingPerformanceModeActive,
+                Hardware: _hardwareService.Current,
+                OpenRgbStatus: Argb.StatusText,
+                OpenRgbDeviceCount: Argb.Devices.Count,
+                WirelessDevices: _wirelessBatteryService.CurrentDeviceStates);
+
+            string exportedPath = DiagnosticLogExporter.ExportToFile(_configService.ConfigDirectory, input);
+            string fmt = _localizationService.GetString(
+                "Str_ExportDiagnosticsDone",
+                "Report diagnostico sanitizzato esportato in: {0}");
+            SettingsActionFeedback = string.Format(fmt, Path.GetFileName(exportedPath));
+
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"/select,\"{exportedPath}\"",
+                    UseShellExecute = true
+                });
+            }
+            catch
+            {
+                // Non-fatal if Explorer highlight fails
+            }
+        }
+        catch (Exception ex)
+        {
+            string errFmt = _localizationService.GetString(
+                "Str_ExportDiagnosticsError",
+                "Impossibile esportare il report diagnostico: {0}");
+            SettingsActionFeedback = string.Format(errFmt, ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void ResetSettingsToDefaults()
+    {
+        string title = _localizationService.GetString(
+            "Str_ResetDefaultsConfirmTitle",
+            "Ripristina impostazioni predefinite");
+        string body = _localizationService.GetString(
+            "Str_ResetDefaultsConfirmBody",
+            "Vuoi ripristinare tutte le impostazioni di WOOF Display Hub ai valori predefiniti? I file esterni (immagini, GIF, video e log esportati) non verranno eliminati.");
+
+        var confirm = System.Windows.MessageBox.Show(
+            body,
+            title,
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No);
+
+        if (confirm != System.Windows.MessageBoxResult.Yes)
+            return;
+
+        _configService.ResetToDefaults();
+        var cfg = _configService.Current;
+
+        _localizationService.ApplyLanguage(cfg.General.Language);
+        StartupTaskService.SetStartupEnabled(cfg.General.StartWithWindows, startMinimized: cfg.General.StartMinimizedToTray);
+
+        RebuildLocalizedLcdThemeOptions(cfg.Display.ThemeStyle);
+        RebuildLocalizedCloseBehaviorOptions(cfg.General.CloseBehavior);
+        LoadFromConfig(cfg);
+        RefreshStartupStatus();
+        RefreshLocalizedDynamicStrings();
+        _displayService.RequestImmediateRefresh();
+
+        SettingsActionFeedback = _localizationService.GetString(
+            "Str_ResetDefaultsDone",
+            "Impostazioni predefinite ripristinate correttamente.");
+    }
+
+    [RelayCommand]
     private async Task RefreshWirelessDevicesAsync()
     {
         await _wirelessBatteryService.RefreshNowAsync();
+    }
+
+    public void NotifyHardwareDeviceChanged()
+    {
+        _wirelessBatteryService.NotifyHardwareDeviceChanged();
     }
 
     [RelayCommand]

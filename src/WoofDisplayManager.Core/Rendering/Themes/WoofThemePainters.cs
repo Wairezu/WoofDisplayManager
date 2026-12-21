@@ -73,14 +73,6 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
                 DrawComicHalftoneBurstGauge(canvas, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
                 break;
 
-            case ThemeGaugeStyle.NoirSpotlightArc:
-                DrawNoirSpotlightGauge(canvas, cardRect, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
-                break;
-
-            case ThemeGaugeStyle.HeroicConcentricReactor:
-                DrawHeroicConcentricReactorGauge(canvas, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
-                break;
-
             case ThemeGaugeStyle.PastelPawsBubbleRing:
                 DrawPastelPawsBubbleGauge(canvas, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
                 break;
@@ -493,105 +485,7 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
         }
     }
 
-    // 7. Noir Vigilante — Faceted angular polygon gauge (7 sharp flat segments + diagonal spotlight cone)
-    private void DrawNoirSpotlightGauge(
-        SKCanvas canvas, SKRect cardRect, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
-        float fraction, SKColor fillColor, ThemeDesignTokens tokens)
-    {
-        // Dramatic diagonal spotlight cone across card
-        _path.Reset();
-        _path.MoveTo(cardRect.Left + 6f, cardRect.Bottom - 4f);
-        _path.LineTo(cx - 6f, cardRect.Top + 8f);
-        _path.LineTo(cx + 24f, cardRect.Top + 8f);
-        _path.LineTo(cardRect.Left + 34f, cardRect.Bottom - 4f);
-        _path.Close();
-        _fill.Color = tokens.PrimaryAccent.WithAlpha(24);
-        canvas.DrawPath(_path, _fill);
-
-        // 7 sharp polygonal chords instead of curved arc
-        const int facets = 7;
-        const float startDeg = 172f;
-        const float totalDeg = 196f;
-        float step = totalDeg / facets;
-        int active = (int)Math.Round(fraction * facets);
-
-        _stroke.IsAntialias = true;
-        _stroke.StrokeCap = SKStrokeCap.Butt;
-        for (int i = 0; i < facets; i++)
-        {
-            float a1 = (startDeg + i * step + 2f) * MathF.PI / 180f;
-            float a2 = (startDeg + (i + 1) * step - 2f) * MathF.PI / 180f;
-            float x1 = cx + MathF.Cos(a1) * radius;
-            float y1 = cy + MathF.Sin(a1) * radius;
-            float x2 = cx + MathF.Cos(a2) * radius;
-            float y2 = cy + MathF.Sin(a2) * radius;
-
-            _stroke.StrokeWidth = strokeWidth;
-            _stroke.Color = i < active ? fillColor : tokens.TrackColor;
-            canvas.DrawLine(x1, y1, x2, y2, _stroke);
-        }
-
-        // Sharp horizon bar under temperature
-        _stroke.StrokeWidth = 2f;
-        _stroke.Color = tokens.PrimaryAccent.WithAlpha(180);
-        canvas.DrawLine(cx - radius * 0.72f, cy + 25f, cx + radius * 0.72f, cy + 25f, _stroke);
-    }
-
-    // 8. Heroic Pulse — Triple concentric visor reactor rings + 8 radial HUD spokes
-    private void DrawHeroicConcentricReactorGauge(
-        SKCanvas canvas, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
-        float fraction, SKColor fillColor, ThemeDesignTokens tokens)
-    {
-        const float startAngle = 150f;
-        const float totalSweep = 240f;
-
-        _stroke.IsAntialias = true;
-        _stroke.StrokeCap = SKStrokeCap.Butt;
-
-        // Outer holographic thin ring
-        var outerR = new SKRect(arcRect.Left - 5f, arcRect.Top - 5f, arcRect.Right + 5f, arcRect.Bottom + 5f);
-        _stroke.StrokeWidth = 1.6f;
-        _stroke.Color = tokens.SecondaryAccent.WithAlpha(185);
-        canvas.DrawArc(outerR, 145f, 70f, false, _stroke);
-        canvas.DrawArc(outerR, 235f, 70f, false, _stroke);
-        canvas.DrawArc(outerR, 325f, 70f, false, _stroke);
-
-        // Inner reactor ring
-        var innerR = new SKRect(arcRect.Left + 8f, arcRect.Top + 8f, arcRect.Right - 8f, arcRect.Bottom - 8f);
-        _stroke.StrokeWidth = 2.2f;
-        _stroke.Color = tokens.PrimaryAccent.WithAlpha(110);
-        canvas.DrawArc(innerR, startAngle, totalSweep, false, _stroke);
-
-        // 8 radial visor spokes
-        for (int i = 0; i < 8; i++)
-        {
-            float rad = (startAngle + i * (totalSweep / 7f)) * MathF.PI / 180f;
-            _stroke.StrokeWidth = 1.3f;
-            _stroke.Color = tokens.PrimaryAccent.WithAlpha(140);
-            canvas.DrawLine(
-                cx + MathF.Cos(rad) * (radius - 9f),
-                cy + MathF.Sin(rad) * (radius - 9f),
-                cx + MathF.Cos(rad) * (radius + 6f),
-                cy + MathF.Sin(rad) * (radius + 6f),
-                _stroke);
-        }
-
-        // Main reactor fill track + glowing arc
-        _stroke.StrokeWidth = strokeWidth - 2f;
-        _stroke.Color = tokens.TrackColor;
-        canvas.DrawArc(arcRect, startAngle, totalSweep, false, _stroke);
-        if (fraction > 0.01f)
-        {
-            _stroke.Color = fillColor.WithAlpha(75);
-            _stroke.StrokeWidth = strokeWidth + 3f;
-            canvas.DrawArc(arcRect, startAngle, totalSweep * fraction, false, _stroke);
-            _stroke.Color = fillColor;
-            _stroke.StrokeWidth = strokeWidth - 2f;
-            canvas.DrawArc(arcRect, startAngle, totalSweep * fraction, false, _stroke);
-        }
-    }
-
-    // 9. Pastel Paws — Plush beaded bubble ring + decorative paw print motif
+    // 7. Pompompurin — Plush beaded bubble ring + decorative paw print motif
     private void DrawPastelPawsBubbleGauge(
         SKCanvas canvas, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
         float fraction, SKColor fillColor, ThemeDesignTokens tokens)
@@ -830,30 +724,6 @@ public sealed class WoofSpectrumPainter : ISpectrumPainter, IDisposable
                     _stroke.Color = SKColors.Black;
                     _stroke.StrokeWidth = 1.6f;
                     canvas.DrawRect(rect, _stroke);
-                    break;
-                }
-
-                case ThemeSpectrumStyle.NoirAngledSlats:
-                {
-                    _path.Reset();
-                    _path.MoveTo(bx, baselineY);
-                    _path.LineTo(bx + 2f, baselineY - bh);
-                    _path.LineTo(bx + barW + 2f, baselineY - bh);
-                    _path.LineTo(bx + barW, baselineY);
-                    _path.Close();
-                    _fill.Color = barColor.WithAlpha(alpha);
-                    canvas.DrawPath(_path, _fill);
-                    break;
-                }
-
-                case ThemeSpectrumStyle.HeroicMirroredHud:
-                {
-                    float midY = baselineY - maxHeight * 0.5f;
-                    float halfH = Math.Max(2f, bh * 0.5f);
-                    _fill.Color = barColor.WithAlpha(alpha);
-                    canvas.DrawRect(bx, midY - halfH, barW, halfH * 2f, _fill);
-                    _fill.Color = tokens.TextPrimary.WithAlpha(220);
-                    canvas.DrawRect(bx, midY - 0.8f, barW, 1.6f, _fill);
                     break;
                 }
 

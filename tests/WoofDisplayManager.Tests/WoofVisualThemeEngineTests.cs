@@ -10,36 +10,36 @@ namespace WoofDisplayManager.Tests;
 public sealed class WoofVisualThemeEngineTests
 {
     [Fact]
-    public void WoofThemeRegistry_ExposesExactTwelveThemes_WithUniqueStructuralPainters()
+    public void WoofThemeRegistry_ExposesExactTenThemes_WithUniqueStructuralPainters()
     {
         string[] expectedNames =
         [
             "Clean",
             "Cyberpunk",
-            "Digital Rain",
+            "Matrix",
             "S.P.Q.R.",
             "Western",
-            "Eldritch",
-            "Comic Book",
-            "Noir Vigilante",
-            "Heroic Pulse",
-            "Pastel Paws",
-            "Enchanted Realms",
-            "8-Bit Retro"
+            "Lovecraft",
+            "Comics",
+            "Pompompurin",
+            "Zelda",
+            "8-Bit"
         ];
 
-        Assert.Equal(12, WoofThemeRegistry.All.Count);
+        Assert.Equal(10, WoofThemeRegistry.All.Count);
         Assert.Equal(expectedNames, WoofThemeRegistry.All.Select(t => t.DisplayNameEn).ToArray());
         Assert.Equal(expectedNames, WoofThemeRegistry.All.Select(t => t.DisplayNameIt).ToArray());
 
         // Every theme must have its own distinct structural gauge and spectrum geometry
-        Assert.Equal(12, WoofThemeRegistry.All.Select(t => t.GaugeStyle).Distinct().Count());
-        Assert.Equal(12, WoofThemeRegistry.All.Select(t => t.SpectrumStyle).Distinct().Count());
-        Assert.Equal(12, WoofThemeRegistry.All.Select(t => t.WeatherStyle).Distinct().Count());
+        Assert.Equal(10, WoofThemeRegistry.All.Select(t => t.GaugeStyle).Distinct().Count());
+        Assert.Equal(10, WoofThemeRegistry.All.Select(t => t.SpectrumStyle).Distinct().Count());
+        Assert.Equal(10, WoofThemeRegistry.All.Select(t => t.WeatherStyle).Distinct().Count());
 
-        // Cybersecurity must never appear
+        // Removed themes must never appear
         Assert.DoesNotContain(WoofThemeRegistry.All, t =>
-            t.DisplayNameEn.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase));
+            t.DisplayNameEn.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase)
+            || t.DisplayNameEn.Contains("Noir", StringComparison.OrdinalIgnoreCase)
+            || t.DisplayNameEn.Contains("Heroic", StringComparison.OrdinalIgnoreCase));
     }
 
     [Theory]
@@ -107,17 +107,26 @@ public sealed class WoofVisualThemeEngineTests
     [Theory]
     [InlineData("Clean", LcdThemeStyle.CleanModern)]
     [InlineData("Cyberpunk", LcdThemeStyle.CyberpunkSynthwave)]
+    [InlineData("Matrix", LcdThemeStyle.Matrix)]
     [InlineData("Digital Rain", LcdThemeStyle.Matrix)]
     [InlineData("S.P.Q.R.", LcdThemeStyle.AncientRome)]
+    [InlineData("Western", LcdThemeStyle.Western)]
+    [InlineData("Lovecraft", LcdThemeStyle.Lovecraftian)]
     [InlineData("Eldritch", LcdThemeStyle.Lovecraftian)]
+    [InlineData("Comics", LcdThemeStyle.ComicBook)]
     [InlineData("Comic Book", LcdThemeStyle.ComicBook)]
-    [InlineData("Noir Vigilante", LcdThemeStyle.DcStyle)]
-    [InlineData("Heroic Pulse", LcdThemeStyle.MarvelStyle)]
+    [InlineData("Pompompurin", LcdThemeStyle.Pompompurin)]
     [InlineData("Pastel Paws", LcdThemeStyle.Pompompurin)]
+    [InlineData("Zelda", LcdThemeStyle.Zelda)]
     [InlineData("Enchanted Realms", LcdThemeStyle.Zelda)]
+    [InlineData("8-Bit", LcdThemeStyle.Retro8Bit)]
     [InlineData("8-Bit Retro", LcdThemeStyle.Retro8Bit)]
+    [InlineData("Noir Vigilante", LcdThemeStyle.CleanModern)]
+    [InlineData("DcStyle", LcdThemeStyle.CleanModern)]
+    [InlineData("Heroic Pulse", LcdThemeStyle.CleanModern)]
+    [InlineData("MarvelStyle", LcdThemeStyle.CleanModern)]
     [InlineData("Cybersecurity", LcdThemeStyle.CleanModern)]
-    public void JsonMigration_AcceptsNewEngine20NamesAndLegacyFallbacks(string rawName, LcdThemeStyle expected)
+    public void JsonMigration_AcceptsV11NamesV10AliasesAndRemovedThemeFallbacks(string rawName, LcdThemeStyle expected)
     {
         Assert.Equal(expected, LcdThemeStyleJsonConverter.ParseOrMigrate(rawName));
     }
@@ -134,5 +143,21 @@ public sealed class WoofVisualThemeEngineTests
 
         var comic = BatteryAlertPopupStyle.Resolve(LcdThemeStyle.ComicBook, "#F4F738");
         Assert.Equal("Impact", comic.PrimaryFontFamily);
+    }
+
+    [Theory]
+    [InlineData("{\"Display\":{\"ThemeStyle\":7}}", LcdThemeStyle.CleanModern)]
+    [InlineData("{\"Display\":{\"ThemeStyle\":8}}", LcdThemeStyle.CleanModern)]
+    [InlineData("{\"Display\":{\"ThemeStyle\":12}}", LcdThemeStyle.CleanModern)]
+    [InlineData("{\"Display\":{\"ThemeStyle\":\"Noir Vigilante\"}}", LcdThemeStyle.CleanModern)]
+    [InlineData("{\"Display\":{\"ThemeStyle\":\"Heroic Pulse\"}}", LcdThemeStyle.CleanModern)]
+    [InlineData("{\"Display\":{\"ThemeStyle\":\"Digital Rain\"}}", LcdThemeStyle.Matrix)]
+    [InlineData("{\"Display\":{\"ThemeStyle\":\"Pastel Paws\"}}", LcdThemeStyle.Pompompurin)]
+    [InlineData("{\"Display\":{\"ThemeStyle\":\"Enchanted Realms\"}}", LcdThemeStyle.Zelda)]
+    public void ConfigDeserialization_MigratesRemovedAndRenamedThemesSafely(string json, LcdThemeStyle expected)
+    {
+        var cfg = System.Text.Json.JsonSerializer.Deserialize<AppConfig>(json);
+        Assert.NotNull(cfg);
+        Assert.Equal(expected, cfg!.Display.ThemeStyle);
     }
 }

@@ -15,6 +15,7 @@ namespace WoofDisplayManager.App;
 public partial class MainWindow : FluentWindow
 {
     private const uint WmDropFiles = 0x0233;
+    private const uint WmDeviceChange = 0x0219;
     private const uint WmCopyData = 0x004A;
     private const uint WmCopyGlobalData = 0x0049;
     private const uint MsgFltAllow = 1;
@@ -75,6 +76,10 @@ public partial class MainWindow : FluentWindow
 
             handled = true;
         }
+        else if (msg == (int)WmDeviceChange)
+        {
+            _viewModel.NotifyHardwareDeviceChanged();
+        }
 
         return IntPtr.Zero;
     }
@@ -119,6 +124,8 @@ public partial class MainWindow : FluentWindow
         base.OnPreviewKeyDown(e);
     }
 
+    private bool _isCloseDialogOpen;
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (_isExitingProvider())
@@ -127,22 +134,53 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
+        // Always cancel raw WM_CLOSE first and evaluate/open the confirmation dialog
+        // on the next dispatcher frame so WPF-UI FluentWindow is not mid-WM_CLOSE when ShowDialog runs.
         e.Cancel = true;
 
-        var decision = CloseDecisionHandler.EvaluateConfiguredBehavior(_configService.Current.General.CloseBehavior);
+        if (_isCloseDialogOpen)
+            return;
+
+        Dispatcher.BeginInvoke(HandleCloseRequest, System.Windows.Threading.DispatcherPriority.Normal);
+    }
+
+    private void HandleCloseRequest()
+    {
+        if (_isExitingProvider() || _isCloseDialogOpen)
+            return;
+
+        var decision = CloseDecisionHandler.EvaluateWindowCloseRequest(
+            _configService.Current.General.CloseBehavior,
+            isExplicitExit: false);
+
         if (decision.ShowConfirmationDialog)
         {
-            var dialog = new CloseConfirmWindow
+            _isCloseDialogOpen = true;
+            try
             {
-                Owner = this
-            };
-            dialog.ShowDialog();
+                if (!IsVisible)
+                    Show();
+                if (WindowState == WindowState.Minimized)
+                    WindowState = WindowState.Normal;
+                Activate();
 
-            decision = CloseDecisionHandler.ResolveDialogChoice(dialog.SelectedChoice, dialog.DontAskAgain);
-            if (decision.PersistedBehaviorUpdate.HasValue)
+                var dialog = new CloseConfirmWindow
+                {
+                    Owner = IsVisible ? this : null,
+                    WindowStartupLocation = IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen
+                };
+                dialog.ShowDialog();
+
+                decision = CloseDecisionHandler.ResolveDialogChoice(dialog.SelectedChoice, dialog.DontAskAgain);
+                if (decision.PersistedBehaviorUpdate.HasValue)
+                {
+                    var updated = decision.PersistedBehaviorUpdate.Value;
+                    _configService.Update(c => c.General.CloseBehavior = updated);
+                }
+            }
+            finally
             {
-                var updated = decision.PersistedBehaviorUpdate.Value;
-                _configService.Update(c => c.General.CloseBehavior = updated);
+                _isCloseDialogOpen = false;
             }
         }
 

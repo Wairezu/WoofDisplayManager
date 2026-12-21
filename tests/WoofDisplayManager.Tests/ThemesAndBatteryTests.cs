@@ -8,20 +8,22 @@ namespace WoofDisplayManager.Tests;
 
 public sealed class ThemesAndBatteryTests
 {
-    public static IEnumerable<object[]> AllTwelveThemes()
+    public static IEnumerable<object[]> AllTenThemes()
     {
         foreach (var style in Enum.GetValues<LcdThemeStyle>())
             yield return [style];
     }
 
     [Fact]
-    public void LcdThemeRegistry_ExposesAllTwelveRequestedThemes_WithoutCybersecurity()
+    public void LcdThemeRegistry_ExposesAllTenRequestedThemes_WithoutRemovedThemes()
     {
-        Assert.Equal(12, LcdThemeRegistry.All.Count);
-        Assert.Equal(12, Enum.GetValues<LcdThemeStyle>().Length);
+        Assert.Equal(10, LcdThemeRegistry.All.Count);
+        Assert.Equal(10, Enum.GetValues<LcdThemeStyle>().Length);
         Assert.DoesNotContain(LcdThemeRegistry.All, d =>
             d.DisplayNameIt.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase)
-            || d.DisplayNameEn.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase));
+            || d.DisplayNameEn.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase)
+            || d.DisplayNameEn.Contains("Noir", StringComparison.OrdinalIgnoreCase)
+            || d.DisplayNameEn.Contains("Heroic", StringComparison.OrdinalIgnoreCase));
 
         foreach (var style in Enum.GetValues<LcdThemeStyle>())
         {
@@ -34,8 +36,8 @@ public sealed class ThemesAndBatteryTests
     }
 
     [Theory]
-    [MemberData(nameof(AllTwelveThemes))]
-    public void LcdFrameRenderer_AllTwelveThemes_RenderGamingMusicAndAmbientCleanly(LcdThemeStyle style)
+    [MemberData(nameof(AllTenThemes))]
+    public void LcdFrameRenderer_AllTenThemes_RenderGamingMusicAndAmbientCleanly(LcdThemeStyle style)
     {
         var cfg = new AppConfig();
         cfg.Display.ThemeStyle = style;

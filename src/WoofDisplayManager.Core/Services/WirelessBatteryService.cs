@@ -33,11 +33,13 @@ public sealed record WirelessDeviceBatteryInfo(
         _ => "🔋"
     };
 
-    public string BatteryBadge => IsCharging ? $"{BatteryPercent}% ⚡" : $"{BatteryPercent}%";
+    public string BatteryBadge => BatteryPercent < 0
+        ? "—"
+        : (IsCharging ? $"{BatteryPercent}% ⚡" : $"{BatteryPercent}%");
 }
 
 /// <summary>
-/// Resolved visual style for the non-intrusive Wireless Low-Battery popup, synchronized with
+/// Resolved visual style for the non-intrusive Wireless Smart Notification popup, synchronized with
 /// the active unified Theme &amp; Style plus the user's accent / LED color.
 /// </summary>
 public sealed record BatteryAlertPopupStyle(
@@ -62,7 +64,6 @@ public sealed record BatteryAlertPopupStyle(
     {
         var tokens = WoofDisplayManager.Core.Rendering.Themes.WoofThemeRegistry.Resolve(themeStyle, displayAccentHex);
         var desc = tokens.ToDescriptor();
-        // Blend user's ARGB LED color cleanly onto the outer rim / secondary highlight when valid
         string secondaryHex = !string.IsNullOrWhiteSpace(argbColorHex) && SKColor.TryParse(argbColorHex.Trim(), out var ledCol)
             ? LcdThemeDescriptor.ToHex(ledCol)
             : desc.SecondaryAccentHex;
@@ -85,8 +86,7 @@ public sealed record BatteryAlertPopupStyle(
 }
 
 /// <summary>
-/// Pure, deterministic threshold &amp; per-device cooldown tracker (default 30 minutes)
-/// preventing low-battery popup spam during gaming while re-arming automatically after charging.
+/// Pure, deterministic threshold &amp; per-device cooldown tracker (legacy compatibility + low-battery helper).
 /// </summary>
 public sealed class BatteryAlertTracker
 {
@@ -103,7 +103,7 @@ public sealed class BatteryAlertTracker
             return Array.Empty<WirelessDeviceBatteryInfo>();
 
         int threshold = Math.Clamp(thresholdPercent, 5, 40);
-        int rearmLevel = Math.Min(100, threshold + 10);
+        int rearmLevel = Math.Min(100, threshold + 5);
         var alerts = new List<WirelessDeviceBatteryInfo>();
 
         foreach (var dev in devices)
@@ -111,8 +111,7 @@ public sealed class BatteryAlertTracker
             if (dev.BatteryPercent < 0 || dev.BatteryPercent > 100)
                 continue;
 
-            // Re-arm alert automatically if device is charging or charged comfortably above threshold
-            if (dev.IsCharging || dev.BatteryPercent >= rearmLevel)
+            if (dev.IsCharging || dev.BatteryPercent > rearmLevel)
             {
                 _lastAlertUtcByDevice.Remove(dev.DeviceId);
                 continue;
@@ -138,21 +137,38 @@ public sealed class BatteryAlertTracker
 }
 
 /// <summary>
-/// Ultra-lightweight native Windows wireless device battery monitor (60s polling, 0% gaming impact):
-///   1. XInput wireless controllers via xinput1_4.dll (XInputGetBatteryInformation)
-///   2. Bluetooth / BLE / HID PnP peripherals via SetupAPI DEVPKEY_Device_BatteryLevel
-///   3. BLE GATT Battery Service (0x180F / 0x2A19) via Windows.Devices.Bluetooth.GenericAttributeProfile
+/// Unified, non-invasive Windows wireless device &amp; battery service (single source of truth for
+/// Home, "Dispositivi wireless", and WOOF Wireless Smart Notifications):
+///   1. Event-driven refresh hooks (WM_DEVICECHANGE + WinRT Bluetooth/BLE DeviceWatcher)
+///   2. Lightweight periodic battery polling (45–60s) + on-demand manual refresh
+///   3. Native Windows providers: XInput, SetupAPI PnP (DEVPKEY_Device_BatteryLevel + ContainerId + Manufacturer),
+///      and WinRT BLE GATT Battery Service (0x180F / 0x2A19 + optional 0x2A1A Battery Power State)
+///   4. Deterministic deduplication &amp; persistent WOOF-internal device aliases (never modifies Windows registry)
 /// </summary>
 public sealed class WirelessBatteryService : IDisposable
 {
     private readonly ConfigService _configService;
     private readonly BatteryAlertTracker _tracker = new();
     private readonly object _stateLock = new();
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+
     private CancellationTokenSource? _cts;
     private Task? _pollTask;
+    private Timer? _deviceChangeDebounceTimer;
+    private object? _bleWatcher;
     private bool _disposed;
 
+    private IReadOnlyList<WirelessDeviceRawObservation> _lastRawObservations = Array.Empty<WirelessDeviceRawObservation>();
+    private IReadOnlyList<WirelessDeviceState> _currentDeviceStates = Array.Empty<WirelessDeviceState>();
     private IReadOnlyList<WirelessDeviceBatteryInfo> _currentDevices = Array.Empty<WirelessDeviceBatteryInfo>();
+
+    public IReadOnlyList<WirelessDeviceState> CurrentDeviceStates
+    {
+        get
+        {
+            lock (_stateLock) return _currentDeviceStates;
+        }
+    }
 
     public IReadOnlyList<WirelessDeviceBatteryInfo> CurrentDevices
     {
@@ -162,6 +178,7 @@ public sealed class WirelessBatteryService : IDisposable
         }
     }
 
+    public event EventHandler<IReadOnlyList<WirelessDeviceState>>? DeviceStatesUpdated;
     public event EventHandler<IReadOnlyList<WirelessDeviceBatteryInfo>>? DevicesUpdated;
     public event EventHandler<WirelessDeviceBatteryInfo>? LowBatteryAlertRaised;
 
@@ -176,11 +193,16 @@ public sealed class WirelessBatteryService : IDisposable
             return;
 
         _cts = new CancellationTokenSource();
+        StartDeviceWatcherIfSupported();
         _pollTask = Task.Run(() => RunLoopAsync(_cts.Token));
     }
 
     public async Task StopAsync()
     {
+        StopDeviceWatcher();
+        _deviceChangeDebounceTimer?.Dispose();
+        _deviceChangeDebounceTimer = null;
+
         if (_cts is null)
             return;
 
@@ -195,44 +217,137 @@ public sealed class WirelessBatteryService : IDisposable
         _pollTask = null;
     }
 
-    public async Task<IReadOnlyList<WirelessDeviceBatteryInfo>> RefreshNowAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Called by MainWindow WndProc on WM_DEVICECHANGE (DBT_DEVNODES_CHANGED / arrival / removal)
+    /// and by internal Bluetooth DeviceWatcher to refresh connected devices with a 1.5s debounce.
+    /// </summary>
+    public void NotifyHardwareDeviceChanged()
     {
-        var devices = await PollAllDevicesAsync(ct);
+        if (_disposed || _cts is null || _cts.IsCancellationRequested)
+            return;
 
         lock (_stateLock)
         {
-            _currentDevices = devices;
+            if (_deviceChangeDebounceTimer is null)
+            {
+                _deviceChangeDebounceTimer = new Timer(
+                    _ => _ = RefreshNowAsync(_cts?.Token ?? CancellationToken.None),
+                    null,
+                    TimeSpan.FromMilliseconds(1500),
+                    Timeout.InfiniteTimeSpan);
+            }
+            else
+            {
+                _deviceChangeDebounceTimer.Change(TimeSpan.FromMilliseconds(1500), Timeout.InfiniteTimeSpan);
+            }
         }
+    }
 
-        DevicesUpdated?.Invoke(this, devices);
+    public void SetDeviceAlias(string stableDeviceId, string? customAlias)
+    {
+        if (string.IsNullOrWhiteSpace(stableDeviceId))
+            return;
 
-        var cfg = _configService.Current.Battery;
-        var alerts = _tracker.Evaluate(
-            devices,
-            cfg.Enabled,
-            cfg.LowBatteryThresholdPercent,
-            TimeSpan.FromMinutes(Math.Clamp(cfg.AlertCooldownMinutes, 1, 120)),
-            DateTime.UtcNow);
+        _configService.Update(c => WirelessDeviceCatalog.SetAlias(c.Battery, stableDeviceId, customAlias));
+        ReprojectFromCachedObservations();
+    }
 
-        foreach (var alert in alerts)
+    public void ResetDeviceAlias(string stableDeviceId)
+    {
+        if (string.IsNullOrWhiteSpace(stableDeviceId))
+            return;
+
+        _configService.Update(c => WirelessDeviceCatalog.ResetAlias(c.Battery, stableDeviceId));
+        ReprojectFromCachedObservations();
+    }
+
+    public void NotifyConfigChanged()
+    {
+        ReprojectFromCachedObservations();
+    }
+
+    private void ReprojectFromCachedObservations()
+    {
+        IReadOnlyList<WirelessDeviceRawObservation> cached;
+        lock (_stateLock)
         {
-            LowBatteryAlertRaised?.Invoke(this, alert);
+            cached = _lastRawObservations;
         }
 
-        return devices;
+        var states = WirelessDeviceCatalog.BuildCatalog(cached, _configService.Current.Battery, DateTime.UtcNow);
+        var legacy = states.Select(s => s.ToLegacyBatteryInfo()).ToList();
+
+        lock (_stateLock)
+        {
+            _currentDeviceStates = states;
+            _currentDevices = legacy;
+        }
+
+        DeviceStatesUpdated?.Invoke(this, states);
+        DevicesUpdated?.Invoke(this, legacy);
+    }
+
+    public async Task<IReadOnlyList<WirelessDeviceState>> RefreshStatesNowAsync(CancellationToken ct = default)
+    {
+        if (!await _refreshGate.WaitAsync(0, ct).ConfigureAwait(false))
+            return CurrentDeviceStates;
+
+        try
+        {
+            var raw = await PollAllRawObservationsAsync(ct).ConfigureAwait(false);
+            var states = WirelessDeviceCatalog.BuildCatalog(raw, _configService.Current.Battery, DateTime.UtcNow);
+            var legacy = states.Select(s => s.ToLegacyBatteryInfo()).ToList();
+
+            lock (_stateLock)
+            {
+                _lastRawObservations = raw;
+                _currentDeviceStates = states;
+                _currentDevices = legacy;
+            }
+
+            DeviceStatesUpdated?.Invoke(this, states);
+            DevicesUpdated?.Invoke(this, legacy);
+
+            // Legacy event kept active only when smart notification service isn't taking over
+            if (LowBatteryAlertRaised is not null)
+            {
+                var cfg = _configService.Current.Battery;
+                var alerts = _tracker.Evaluate(
+                    legacy,
+                    cfg.Enabled && cfg.LowBatteryAlertEnabled,
+                    cfg.LowBatteryThresholdPercent,
+                    TimeSpan.FromMinutes(Math.Clamp(cfg.AlertCooldownMinutes, 1, 120)),
+                    DateTime.UtcNow);
+
+                foreach (var alert in alerts)
+                    LowBatteryAlertRaised.Invoke(this, alert);
+            }
+
+            return states;
+        }
+        finally
+        {
+            _refreshGate.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<WirelessDeviceBatteryInfo>> RefreshNowAsync(CancellationToken ct = default)
+    {
+        var states = await RefreshStatesNowAsync(ct).ConfigureAwait(false);
+        return states.Select(s => s.ToLegacyBatteryInfo()).ToList();
     }
 
     private async Task RunLoopAsync(CancellationToken ct)
     {
-        // Wait 8 seconds after app launch so boot/Bluetooth enumeration settles cleanly
-        try { await Task.Delay(TimeSpan.FromSeconds(8), ct); }
+        // Short initial settle delay so Windows PnP / Bluetooth services finish startup cleanly
+        try { await Task.Delay(TimeSpan.FromSeconds(4), ct); }
         catch (OperationCanceledException) { return; }
 
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await RefreshNowAsync(ct);
+                await RefreshStatesNowAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -249,52 +364,84 @@ public sealed class WirelessBatteryService : IDisposable
         }
     }
 
-    private static async Task<IReadOnlyList<WirelessDeviceBatteryInfo>> PollAllDevicesAsync(CancellationToken ct)
+    private void StartDeviceWatcherIfSupported()
     {
-        if (!OperatingSystem.IsWindows())
-            return Array.Empty<WirelessDeviceBatteryInfo>();
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+            return;
 
-        var result = new List<WirelessDeviceBatteryInfo>();
-        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void AddUnique(WirelessDeviceBatteryInfo info)
+        try
         {
-            string norm = info.Name.Trim();
-            if (string.IsNullOrWhiteSpace(norm))
-                return;
+            StartBleDeviceWatcherWindows();
+        }
+        catch
+        {
+            // Non-fatal if Bluetooth stack is absent
+        }
+    }
 
-            if (seenNames.Add(norm))
+    [SupportedOSPlatform("windows10.0.19041.0")]
+    private void StartBleDeviceWatcherWindows()
+    {
+        string selector = Windows.Devices.Bluetooth.GenericAttributeProfile.GattDeviceService
+            .GetDeviceSelectorFromUuid(Windows.Devices.Bluetooth.GenericAttributeProfile.GattServiceUuids.Battery);
+        var watcher = Windows.Devices.Enumeration.DeviceInformation.CreateWatcher(selector);
+        watcher.Added += (_, _) => NotifyHardwareDeviceChanged();
+        watcher.Removed += (_, _) => NotifyHardwareDeviceChanged();
+        watcher.Updated += (_, _) => NotifyHardwareDeviceChanged();
+        watcher.Start();
+        _bleWatcher = watcher;
+    }
+
+    private void StopDeviceWatcher()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+            return;
+
+        try
+        {
+            if (_bleWatcher is Windows.Devices.Enumeration.DeviceWatcher watcher)
             {
-                result.Add(info);
+                if (watcher.Status is Windows.Devices.Enumeration.DeviceWatcherStatus.Started
+                    or Windows.Devices.Enumeration.DeviceWatcherStatus.EnumerationCompleted)
+                {
+                    watcher.Stop();
+                }
             }
         }
+        catch { /* ignore */ }
+        _bleWatcher = null;
+    }
+
+    private static async Task<IReadOnlyList<WirelessDeviceRawObservation>> PollAllRawObservationsAsync(CancellationToken ct)
+    {
+        if (!OperatingSystem.IsWindows())
+            return Array.Empty<WirelessDeviceRawObservation>();
+
+        var observations = new List<WirelessDeviceRawObservation>();
 
         // 1. XInput controllers (Xbox / wireless XInput pads)
         try
         {
-            foreach (var pad in QueryXInputControllers())
-                AddUnique(pad);
+            observations.AddRange(QueryXInputControllers());
         }
         catch { /* xinput1_4 unavailable */ }
 
-        // 2. Windows PnP DEVPKEY_Device_BatteryLevel (Bluetooth / BLE / HID peripherals)
+        // 2. Windows PnP DEVPKEY_Device_BatteryLevel + ContainerId + Manufacturer (Bluetooth / BLE / HID)
         try
         {
-            foreach (var pnp in QuerySetupApiBatteryDevices())
-                AddUnique(pnp);
+            observations.AddRange(QuerySetupApiBatteryDevices());
         }
         catch { /* SetupAPI query failed */ }
 
-        // 3. WinRT BLE GATT Battery Service (0x180F / 0x2A19) for BLE devices not exposed via PnP
+        // 3. WinRT BLE GATT Battery Service (0x180F / 0x2A19 + optional 0x2A1A Battery Power State)
         try
         {
-            var gattDevices = await QueryBleGattBatteryDevicesAsync(ct);
-            foreach (var gatt in gattDevices)
-                AddUnique(gatt);
+            var gatt = await QueryBleGattBatteryDevicesAsync(ct).ConfigureAwait(false);
+            observations.AddRange(gatt);
         }
         catch { /* BLE stack unavailable or no Bluetooth radio */ }
 
-        return result;
+        return observations;
     }
 
     public static WirelessDeviceKind InferDeviceKind(string? name)
@@ -337,6 +484,37 @@ public sealed class WirelessBatteryService : IDisposable
         return WirelessDeviceKind.Other;
     }
 
+    /// <summary>
+    /// Decodes the official Bluetooth SIG GATT Battery Power State characteristic (UUID 0x2A1A, 1-byte bitfield).
+    /// Bits 4..5 encode charging state: 0=Unknown, 1=NotChargeable, 2=NotCharging, 3=Charging.
+    /// Bits 2..3 encode discharging state: 2=NotDischarging, 3=Discharging.
+    /// Never invents a Charging state when bits are 0 (Unknown).
+    /// </summary>
+    public static WirelessChargingState DecodeBleBatteryPowerState(byte powerStateByte, int? batteryPercent)
+    {
+        int dischargingBits = (powerStateByte >> 2) & 0x03;
+        int chargingBits = (powerStateByte >> 4) & 0x03;
+
+        if (chargingBits == 3)
+        {
+            return batteryPercent == 100
+                ? WirelessChargingState.FullyCharged
+                : WirelessChargingState.Charging;
+        }
+
+        if (chargingBits == 2 && dischargingBits == 2)
+        {
+            return batteryPercent == 100
+                ? WirelessChargingState.FullyCharged
+                : WirelessChargingState.PluggedNotCharging;
+        }
+
+        if (dischargingBits == 3)
+            return WirelessChargingState.Discharging;
+
+        return WirelessChargingState.Unknown;
+    }
+
     #region 1. XInput Native Battery Detection
 
     private const byte BatteryDevtypeGamepad = 0x00;
@@ -357,36 +535,54 @@ public sealed class WirelessBatteryService : IDisposable
         byte devType,
         out XInputBatteryInformation pBatteryInformation);
 
-    private static IEnumerable<WirelessDeviceBatteryInfo> QueryXInputControllers()
+    private static IEnumerable<WirelessDeviceRawObservation> QueryXInputControllers()
     {
-        var list = new List<WirelessDeviceBatteryInfo>();
+        var list = new List<WirelessDeviceRawObservation>();
         for (uint slot = 0; slot < 4; slot++)
         {
             if (XInputGetBatteryInformation(slot, BatteryDevtypeGamepad, out var info) != ErrorSuccess)
                 continue;
 
-            if (info.BatteryType is BatteryTypeDisconnected or BatteryTypeWired)
+            if (info.BatteryType == BatteryTypeDisconnected)
                 continue;
 
-            int pct = info.BatteryLevel switch
+            if (info.BatteryType == BatteryTypeWired)
+            {
+                // Wired XInput does not reliably expose whether a battery pack is charging or absent -> Unknown
+                list.Add(new WirelessDeviceRawObservation(
+                    RawDeviceId: $"xinput:pad:{slot}",
+                    OriginalName: $"Xbox Controller #{slot + 1}",
+                    Kind: WirelessDeviceKind.Controller,
+                    ConnectionType: WirelessConnectionType.XInput,
+                    IsConnected: true,
+                    BatteryPercent: null,
+                    ChargingState: WirelessChargingState.Unknown,
+                    Source: "XInput",
+                    Manufacturer: "Microsoft",
+                    DiagnosticNotes: "XInput Wired (stato ricarica non esposto da XInput)"));
+                continue;
+            }
+
+            int? pct = info.BatteryLevel switch
             {
                 0 => 5,   // BATTERY_LEVEL_EMPTY
                 1 => 20,  // BATTERY_LEVEL_LOW
                 2 => 60,  // BATTERY_LEVEL_MEDIUM
                 3 => 100, // BATTERY_LEVEL_FULL
-                _ => -1
+                _ => null
             };
 
-            if (pct < 0)
-                continue;
-
-            list.Add(new WirelessDeviceBatteryInfo(
-                DeviceId: $"xinput:pad:{slot}",
-                Name: $"Xbox Controller #{slot + 1}",
+            list.Add(new WirelessDeviceRawObservation(
+                RawDeviceId: $"xinput:pad:{slot}",
+                OriginalName: $"Xbox Controller #{slot + 1}",
                 Kind: WirelessDeviceKind.Controller,
+                ConnectionType: WirelessConnectionType.XInput,
+                IsConnected: true,
                 BatteryPercent: pct,
-                IsCharging: false,
-                Source: "XInput"));
+                ChargingState: WirelessChargingState.Discharging,
+                Source: "XInput",
+                Manufacturer: "Microsoft",
+                DiagnosticNotes: $"XInput Wireless (step level={info.BatteryLevel})"));
         }
 
         return list;
@@ -394,12 +590,13 @@ public sealed class WirelessBatteryService : IDisposable
 
     #endregion
 
-    #region 2. SetupAPI DEVPKEY_Device_BatteryLevel Native Detection
+    #region 2. SetupAPI DEVPKEY_Device_BatteryLevel + ContainerId + Metadata
 
     private const uint DigcfPresent = 0x00000002;
     private const uint DigcfAllClasses = 0x00000004;
     private const uint DevPropTypeByte = 3;
     private const uint DevPropTypeUint32 = 7;
+    private const uint DevPropTypeGuid = 13;
 
     // DEVPKEY_Device_BatteryLevel: {104EA319-6EE2-4701-BD47-8DDBF425BBE5}, pid 2
     private static readonly DevPropKey DevPkeyBatteryLevel = new()
@@ -420,6 +617,34 @@ public sealed class WirelessBatteryService : IDisposable
     {
         FmtId = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"),
         Pid = 2
+    };
+
+    // DEVPKEY_Device_Manufacturer: {A45C254E-DF1C-4EFD-8020-67D146A850E0}, pid 13
+    private static readonly DevPropKey DevPkeyManufacturer = new()
+    {
+        FmtId = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"),
+        Pid = 13
+    };
+
+    // DEVPKEY_Device_HardwareIds: {A45C254E-DF1C-4EFD-8020-67D146A850E0}, pid 3
+    private static readonly DevPropKey DevPkeyHardwareIds = new()
+    {
+        FmtId = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"),
+        Pid = 3
+    };
+
+    // DEVPKEY_Device_ContainerId: {8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C}, pid 2
+    private static readonly DevPropKey DevPkeyContainerId = new()
+    {
+        FmtId = new Guid("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C"),
+        Pid = 2
+    };
+
+    // DEVPKEY_Device_InstanceId: {78C34FC8-104A-4ACA-9EA4-524D52996E57}, pid 256
+    private static readonly DevPropKey DevPkeyInstanceId = new()
+    {
+        FmtId = new Guid("78C34FC8-104A-4ACA-9EA4-524D52996E57"),
+        Pid = 256
     };
 
     [StructLayout(LayoutKind.Sequential)]
@@ -468,16 +693,16 @@ public sealed class WirelessBatteryService : IDisposable
         out uint requiredSize,
         uint flags);
 
-    private static IEnumerable<WirelessDeviceBatteryInfo> QuerySetupApiBatteryDevices()
+    private static IEnumerable<WirelessDeviceRawObservation> QuerySetupApiBatteryDevices()
     {
-        var list = new List<WirelessDeviceBatteryInfo>();
+        var list = new List<WirelessDeviceRawObservation>();
         IntPtr devInfoSet = SetupDiGetClassDevs(IntPtr.Zero, null, IntPtr.Zero, DigcfPresent | DigcfAllClasses);
         if (devInfoSet == IntPtr.Zero || devInfoSet == new IntPtr(-1))
             return list;
 
         try
         {
-            var buf = new byte[512];
+            var buf = new byte[1024];
             var devData = new SpDevInfoData { CbSize = (uint)Marshal.SizeOf<SpDevInfoData>() };
             var batteryKey = DevPkeyBatteryLevel;
 
@@ -499,18 +724,26 @@ public sealed class WirelessBatteryService : IDisposable
                     ?? ReadSetupApiStringProperty(devInfoSet, ref devData, DevPkeyDeviceDesc, buf)
                     ?? $"Wireless Device #{index + 1}";
 
-                // Strip generic Windows BT Hands-Free / Battery Service suffixes for cleaner display
-                name = CleanDeviceName(name);
-                if (string.IsNullOrWhiteSpace(name))
-                    continue;
+                string? manufacturer = ReadSetupApiStringProperty(devInfoSet, ref devData, DevPkeyManufacturer, buf);
+                string? hardwareId = ReadSetupApiStringProperty(devInfoSet, ref devData, DevPkeyHardwareIds, buf);
+                string? instanceId = ReadSetupApiStringProperty(devInfoSet, ref devData, DevPkeyInstanceId, buf);
+                string? containerId = ReadSetupApiGuidProperty(devInfoSet, ref devData, DevPkeyContainerId, buf);
 
-                list.Add(new WirelessDeviceBatteryInfo(
-                    DeviceId: $"pnp:{name.ToLowerInvariant()}",
-                    Name: name,
+                var connType = InferConnectionTypeFromIds(instanceId, hardwareId);
+
+                list.Add(new WirelessDeviceRawObservation(
+                    RawDeviceId: !string.IsNullOrWhiteSpace(instanceId) ? $"pnp:{instanceId}" : $"pnp:{name.ToLowerInvariant()}",
+                    OriginalName: name,
                     Kind: InferDeviceKind(name),
+                    ConnectionType: connType,
+                    IsConnected: true,
                     BatteryPercent: batteryPct,
-                    IsCharging: false,
-                    Source: "Bluetooth/PnP"));
+                    ChargingState: WirelessChargingState.Unknown, // SetupAPI DEVPKEY_Device_BatteryLevel does not carry charging state
+                    Source: "Bluetooth/PnP",
+                    ContainerId: containerId,
+                    HardwareId: hardwareId,
+                    Manufacturer: manufacturer,
+                    DiagnosticNotes: "PnP DEVPKEY_Device_BatteryLevel"));
             }
         }
         finally
@@ -521,35 +754,52 @@ public sealed class WirelessBatteryService : IDisposable
         return list;
     }
 
+    private static WirelessConnectionType InferConnectionTypeFromIds(string? instanceId, string? hardwareId)
+    {
+        string combined = $"{instanceId} {hardwareId}".ToUpperInvariant();
+        if (combined.Contains("BTHLE"))
+            return WirelessConnectionType.Ble;
+        if (combined.Contains("BTHENUM") || combined.Contains("BTH"))
+            return WirelessConnectionType.Bluetooth;
+        if (combined.Contains("HID") || combined.Contains("USB"))
+            return WirelessConnectionType.UsbHid;
+        return WirelessConnectionType.Unknown;
+    }
+
     private static string? ReadSetupApiStringProperty(IntPtr set, ref SpDevInfoData data, DevPropKey key, byte[] buf)
     {
         if (!SetupDiGetDevicePropertyW(set, ref data, ref key, out _, buf, (uint)buf.Length, out uint reqSize, 0) || reqSize < 2)
             return null;
 
         int bytes = (int)Math.Min(reqSize, (uint)buf.Length);
-        return Encoding.Unicode.GetString(buf, 0, bytes).TrimEnd('\0').Trim();
+        string raw = Encoding.Unicode.GetString(buf, 0, bytes);
+        int firstNull = raw.IndexOf('\0');
+        return (firstNull >= 0 ? raw[..firstNull] : raw).Trim();
     }
 
-    private static string CleanDeviceName(string raw)
+    private static string? ReadSetupApiGuidProperty(IntPtr set, ref SpDevInfoData data, DevPropKey key, byte[] buf)
     {
-        string s = raw.Trim();
-        string[] suffixes = [" Hands-Free AG Audio", " Hands-Free", " Stereo", " Avrcp Transport", " Battery Service"];
-        foreach (var suffix in suffixes)
+        if (!SetupDiGetDevicePropertyW(set, ref data, ref key, out uint propType, buf, 16, out uint reqSize, 0)
+            || propType != DevPropTypeGuid
+            || reqSize < 16)
         {
-            if (s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                s = s[..^suffix.Length].Trim();
+            return null;
         }
-        return s;
+
+        var guid = new Guid(buf.AsSpan(0, 16));
+        return guid == Guid.Empty ? null : guid.ToString("D");
     }
 
     #endregion
 
-    #region 3. WinRT BLE GATT Battery Service (0x180F / 0x2A19)
+    #region 3. WinRT BLE GATT Battery Service (0x180F / 0x2A19 + Optional 0x2A1A Power State)
+
+    private static readonly Guid GattBatteryPowerStateUuid = new("00002A1A-0000-1000-8000-00805F9B34FB");
 
     [SupportedOSPlatform("windows10.0.19041.0")]
-    private static async Task<IReadOnlyList<WirelessDeviceBatteryInfo>> QueryBleGattBatteryDevicesAsync(CancellationToken ct)
+    private static async Task<IReadOnlyList<WirelessDeviceRawObservation>> QueryBleGattBatteryDevicesAsync(CancellationToken ct)
     {
-        var list = new List<WirelessDeviceBatteryInfo>();
+        var list = new List<WirelessDeviceRawObservation>();
         string selector = Windows.Devices.Bluetooth.GenericAttributeProfile.GattDeviceService
             .GetDeviceSelectorFromUuid(Windows.Devices.Bluetooth.GenericAttributeProfile.GattServiceUuids.Battery);
 
@@ -566,41 +816,78 @@ public sealed class WirelessBatteryService : IDisposable
                 if (gattService is null)
                     continue;
 
+                int? pct = null;
                 var charsResult = await gattService.GetCharacteristicsForUuidAsync(
                     Windows.Devices.Bluetooth.GenericAttributeProfile.GattCharacteristicUuids.BatteryLevel,
                     Windows.Devices.Bluetooth.BluetoothCacheMode.Cached);
 
-                if (charsResult.Status != Windows.Devices.Bluetooth.GenericAttributeProfile.GattCommunicationStatus.Success
-                    || charsResult.Characteristics.Count == 0)
+                if (charsResult.Status == Windows.Devices.Bluetooth.GenericAttributeProfile.GattCommunicationStatus.Success
+                    && charsResult.Characteristics.Count > 0)
                 {
-                    continue;
+                    var readResult = await charsResult.Characteristics[0].ReadValueAsync(
+                        Windows.Devices.Bluetooth.BluetoothCacheMode.Cached);
+                    if (readResult.Status == Windows.Devices.Bluetooth.GenericAttributeProfile.GattCommunicationStatus.Success
+                        && readResult.Value is not null
+                        && readResult.Value.Length > 0)
+                    {
+                        var reader = Windows.Storage.Streams.DataReader.FromBuffer(readResult.Value);
+                        byte rawPct = reader.ReadByte();
+                        if (rawPct <= 100)
+                            pct = rawPct;
+                    }
                 }
 
-                var readResult = await charsResult.Characteristics[0].ReadValueAsync(
-                    Windows.Devices.Bluetooth.BluetoothCacheMode.Cached);
-                if (readResult.Status != Windows.Devices.Bluetooth.GenericAttributeProfile.GattCommunicationStatus.Success
-                    || readResult.Value is null
-                    || readResult.Value.Length == 0)
+                // Optionally read GATT Battery Power State (0x2A1A) if the peripheral genuinely exposes it
+                var chargingState = WirelessChargingState.Unknown;
+                try
                 {
-                    continue;
+                    var pwrResult = await gattService.GetCharacteristicsForUuidAsync(
+                        GattBatteryPowerStateUuid,
+                        Windows.Devices.Bluetooth.BluetoothCacheMode.Cached);
+                    if (pwrResult.Status == Windows.Devices.Bluetooth.GenericAttributeProfile.GattCommunicationStatus.Success
+                        && pwrResult.Characteristics.Count > 0)
+                    {
+                        var readPwr = await pwrResult.Characteristics[0].ReadValueAsync(
+                            Windows.Devices.Bluetooth.BluetoothCacheMode.Cached);
+                        if (readPwr.Status == Windows.Devices.Bluetooth.GenericAttributeProfile.GattCommunicationStatus.Success
+                            && readPwr.Value is not null
+                            && readPwr.Value.Length > 0)
+                        {
+                            var pwrReader = Windows.Storage.Streams.DataReader.FromBuffer(readPwr.Value);
+                            chargingState = DecodeBleBatteryPowerState(pwrReader.ReadByte(), pct);
+                        }
+                    }
                 }
+                catch { /* Peripheral does not expose optional 0x2A1A characteristic */ }
 
-                var reader = Windows.Storage.Streams.DataReader.FromBuffer(readResult.Value);
-                int pct = reader.ReadByte();
-                if (pct > 100)
-                    continue;
-
-                string name = CleanDeviceName(gattService.Device?.Name ?? devInfo.Name);
+                string name = gattService.Device?.Name ?? devInfo.Name;
                 if (string.IsNullOrWhiteSpace(name))
                     continue;
 
-                list.Add(new WirelessDeviceBatteryInfo(
-                    DeviceId: $"ble:{name.ToLowerInvariant()}",
-                    Name: name,
+                string? btAddr = gattService.Device is not null && gattService.Device.BluetoothAddress != 0
+                    ? gattService.Device.BluetoothAddress.ToString("X12")
+                    : null;
+
+                string? containerId = devInfo.Properties.TryGetValue("System.Devices.ContainerId", out var cidObj) && cidObj is Guid cidGuid && cidGuid != Guid.Empty
+                    ? cidGuid.ToString("D")
+                    : null;
+
+                bool connected = gattService.Device?.ConnectionStatus == Windows.Devices.Bluetooth.BluetoothConnectionStatus.Connected;
+
+                list.Add(new WirelessDeviceRawObservation(
+                    RawDeviceId: btAddr is not null ? $"ble:{btAddr}" : $"ble:{name.ToLowerInvariant()}",
+                    OriginalName: name,
                     Kind: InferDeviceKind(name),
+                    ConnectionType: WirelessConnectionType.Ble,
+                    IsConnected: connected,
                     BatteryPercent: pct,
-                    IsCharging: false,
-                    Source: "BLE GATT"));
+                    ChargingState: chargingState,
+                    Source: "BLE GATT",
+                    ContainerId: containerId,
+                    SerialOrMac: btAddr,
+                    DiagnosticNotes: chargingState == WirelessChargingState.Unknown
+                        ? "BLE GATT 0x180F"
+                        : $"BLE GATT 0x180F + 0x2A1A ({chargingState})"));
             }
             catch
             {
@@ -618,7 +905,11 @@ public sealed class WirelessBatteryService : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        StopDeviceWatcher();
+        _deviceChangeDebounceTimer?.Dispose();
+        _deviceChangeDebounceTimer = null;
         _cts?.Cancel();
         _cts?.Dispose();
+        _refreshGate.Dispose();
     }
 }

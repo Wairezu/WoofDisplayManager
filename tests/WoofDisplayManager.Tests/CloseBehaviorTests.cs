@@ -92,4 +92,52 @@ public sealed class CloseBehaviorTests
         Assert.True(exitResult.ExitApplication);
         Assert.Null(exitResult.PersistedBehaviorUpdate);
     }
+
+    [Theory]
+    [InlineData(CloseBehavior.AskEveryTime)]
+    [InlineData(CloseBehavior.MinimizeToTray)]
+    [InlineData(CloseBehavior.ExitApplication)]
+    public void ExplicitExitAndSessionEnding_AlwaysBypassConfirmationDialog(CloseBehavior configured)
+    {
+        var explicitExit = CloseDecisionHandler.EvaluateWindowCloseRequest(configured, isExplicitExit: true, isSessionEnding: false);
+        Assert.False(explicitExit.ShowConfirmationDialog);
+        Assert.False(explicitExit.MinimizeToTray);
+        Assert.True(explicitExit.ExitApplication);
+        Assert.Null(explicitExit.PersistedBehaviorUpdate);
+
+        var sessionEnding = CloseDecisionHandler.EvaluateWindowCloseRequest(configured, isExplicitExit: false, isSessionEnding: true);
+        Assert.False(sessionEnding.ShowConfirmationDialog);
+        Assert.False(sessionEnding.MinimizeToTray);
+        Assert.True(sessionEnding.ExitApplication);
+        Assert.Null(sessionEnding.PersistedBehaviorUpdate);
+    }
+
+    [Fact]
+    public void CloseBehavior_PersistsAcrossConfigServiceSaveAndReload()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"woof_close_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string cfgPath = Path.Combine(tempDir, "config.json");
+
+        try
+        {
+            var svc1 = new ConfigService(cfgPath);
+            Assert.Equal(CloseBehavior.AskEveryTime, svc1.Current.General.CloseBehavior);
+
+            svc1.Update(c => c.General.CloseBehavior = CloseBehavior.MinimizeToTray);
+
+            var svc2 = new ConfigService(cfgPath);
+            Assert.Equal(CloseBehavior.MinimizeToTray, svc2.Current.General.CloseBehavior);
+
+            svc2.Update(c => c.General.CloseBehavior = CloseBehavior.ExitApplication);
+
+            var svc3 = new ConfigService(cfgPath);
+            Assert.Equal(CloseBehavior.ExitApplication, svc3.Current.General.CloseBehavior);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

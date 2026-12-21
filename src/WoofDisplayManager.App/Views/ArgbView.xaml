@@ -126,8 +126,9 @@
                                    FontSize="12"
                                    Foreground="{DynamicResource AppMutedTextBrush}"
                                    Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding AvailableEffects}"
-                                  SelectedItem="{Binding GlobalEffect}"
+                        <ComboBox ItemsSource="{Binding AvailableEffectOptions}"
+                                  SelectedItem="{Binding SelectedGlobalEffectOption}"
+                                  DisplayMemberPath="DisplayName"
                                   Margin="0,0,0,12" />
 
                         <TextBlock Text="{DynamicResource Str_StaticColor}"
@@ -582,12 +583,109 @@
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,8" />
 
-                            <Separator Margin="0,0,0,10" />
-                            <TextBlock Text="{DynamicResource Str_DeviceOverrideHint}"
-                                       FontSize="11" Foreground="{DynamicResource AppMutedTextBrush}" Margin="0,0,0,6" />
-                            <CheckBox Content="{DynamicResource Str_EnableThisDevice}" IsChecked="{Binding SelectedDeviceEnabled}" Margin="0,0,0,6" />
-                            <ComboBox ItemsSource="{Binding AvailableEffects}" SelectedItem="{Binding SelectedDeviceEffect}" Margin="0,0,0,6" />
-                            <TextBox Text="{Binding SelectedDeviceColorHex, UpdateSourceTrigger=PropertyChanged}" />
+                            <Separator Margin="0,0,0,12" />
+                            <TextBlock Text="{DynamicResource Str_ArgbSingleDeviceTitle}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppTextBrush}" />
+                            <TextBlock Text="{DynamicResource Str_ArgbSingleDeviceDesc}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,8" />
+
+                            <!-- Selected device display -->
+                            <Border Background="{DynamicResource AppInnerCardBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="9,6"
+                                    Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{DynamicResource Str_ArgbSelectedDeviceLabel}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               Margin="0,0,6,0" />
+                                    <TextBlock Text="{Binding SelectedDeviceDisplayName}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AppAccentBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Banner when Global Sync is ON + 1-click button to turn it off -->
+                            <Border Background="#2D2414"
+                                    BorderBrush="#F59E0B"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,8"
+                                    Margin="0,0,0,10">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding GlobalSync}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Str_ArgbDisableSyncHint}"
+                                               FontSize="11.5"
+                                               Foreground="#FEF3C7"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,7" />
+                                    <ui:Button Content="{DynamicResource Str_ArgbDisableSyncBtn}"
+                                               Icon="{ui:SymbolIcon LockOpen24}"
+                                               FontSize="11.5"
+                                               Padding="10,5"
+                                               HorizontalAlignment="Left"
+                                               Appearance="Primary"
+                                               Background="{DynamicResource AppAccentBrush}"
+                                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                                               Foreground="{DynamicResource AppAccentForegroundBrush}"
+                                               FontWeight="SemiBold"
+                                               Command="{Binding DisableGlobalSyncCommand}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Individual device controls (disabled while Global Sync is active) -->
+                            <StackPanel IsEnabled="{Binding CanCustomizeSelectedDevice}">
+                                <CheckBox Content="{DynamicResource Str_EnableThisDevice}"
+                                          IsChecked="{Binding SelectedDeviceEnabled}"
+                                          Margin="0,0,0,8" />
+
+                                <TextBlock Text="{DynamicResource Str_GlobalLedMode}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding AvailableEffectOptions}"
+                                          SelectedItem="{Binding SelectedDeviceEffectOption}"
+                                          DisplayMemberPath="DisplayName"
+                                          Margin="0,0,0,8" />
+
+                                <TextBlock Text="{DynamicResource Str_ArgbCustomColorLabel}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           Margin="0,0,0,4" />
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left"
+                                            Width="32"
+                                            Height="32"
+                                            CornerRadius="6"
+                                            BorderBrush="{DynamicResource AppBorderBrush}"
+                                            BorderThickness="1"
+                                            Margin="0,0,8,0">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="{Binding SelectedDeviceColorPreviewHex}" />
+                                        </Border.Background>
+                                    </Border>
+                                    <TextBox Text="{Binding SelectedDeviceColorHex, UpdateSourceTrigger=PropertyChanged}"
+                                             VerticalContentAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

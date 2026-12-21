@@ -27,6 +27,7 @@ public partial class App : Application
     private AudioSpectrumService? _audioSpectrumService;
     private ScreenCaptureService? _screenCaptureService;
     private WirelessBatteryService? _wirelessBatteryService;
+    private WirelessSmartNotificationService? _wirelessNotificationService;
     private WeatherService? _weatherService;
     private UpdateService? _updateService;
     private IFrameRenderer? _renderer;
@@ -67,6 +68,10 @@ public partial class App : Application
         _audioSpectrumService = new AudioSpectrumService();
         _screenCaptureService = new ScreenCaptureService();
         _wirelessBatteryService = new WirelessBatteryService(_configService);
+        _wirelessNotificationService = new WirelessSmartNotificationService(
+            _configService,
+            _wirelessBatteryService,
+            () => _fpsService.Current.IsGameActive);
         _weatherService = new WeatherService(_configService);
         _openRgbService = new OpenRgbService(_configService, _hardwareService, _mediaService);
         _updateService = new UpdateService();
@@ -93,7 +98,7 @@ public partial class App : Application
 
         _mediaService.MediaChanged += (_, _) => _displayService.RequestImmediateRefresh();
         _weatherService.WeatherUpdated += (_, _) => _displayService.RequestImmediateRefresh();
-        _wirelessBatteryService.LowBatteryAlertRaised += (_, device) => ShowBatteryAlertPopup(device);
+        _wirelessNotificationService.NotificationRaised += (_, notif) => ShowWirelessSmartNotificationPopup(notif);
 
         _mainViewModel = new MainViewModel(
             _configService,
@@ -132,6 +137,7 @@ public partial class App : Application
         _weatherService.Start();
         await _mediaService.StartAsync();
         _openRgbService.Start();
+        _wirelessNotificationService.Start();
         _wirelessBatteryService.Start();
         _displayService.Start();
 
@@ -163,9 +169,39 @@ public partial class App : Application
         }
     }
 
+    public void ShowWirelessSmartNotificationPopup(WirelessSmartNotification notification)
+    {
+        if (_isExiting || _configService is null || _localizationService is null)
+            return;
+
+        string lang = _configService.Current.General.Language;
+        var info = new WirelessDeviceBatteryInfo(
+            DeviceId: notification.StableDeviceId,
+            Name: notification.DeviceDisplayName,
+            Kind: notification.DeviceKind,
+            BatteryPercent: notification.BatteryPercent ?? (notification.Kind == WirelessNotificationKind.ChargeComplete ? 100 : 0),
+            IsCharging: notification.Kind == WirelessNotificationKind.ChargeComplete,
+            Source: "WOOF Wireless");
+
+        ShowToastWindowCore(info, notification.GetTitle(lang), notification.GetBody(lang));
+    }
+
     public void ShowBatteryAlertPopup(WirelessDeviceBatteryInfo device)
     {
         if (_isExiting || _configService is null || _localizationService is null)
+            return;
+
+        string header = _localizationService.GetString("Str_BatteryPopupHeader", "Batteria Wireless Scarica");
+        string msgFmt = _localizationService.GetString(
+            "Str_BatteryPopupBodyFormat",
+            "Batteria al {0}% — Ricordati di metterlo in carica.");
+        string body = string.Format(msgFmt, Math.Clamp(device.BatteryPercent, 0, 100));
+        ShowToastWindowCore(device, header, body);
+    }
+
+    private void ShowToastWindowCore(WirelessDeviceBatteryInfo device, string header, string body)
+    {
+        if (_isExiting || _configService is null)
             return;
 
         Dispatcher.BeginInvoke(() =>
@@ -186,12 +222,6 @@ public partial class App : Application
                     cfg.Display.ThemeStyle,
                     cfg.Display.AccentColorHex,
                     cfg.Argb.StaticColorHex);
-
-                string header = _localizationService.GetString("Str_BatteryPopupHeader", "Batteria Wireless Scarica");
-                string msgFmt = _localizationService.GetString(
-                    "Str_BatteryPopupBodyFormat",
-                    "Batteria al {0}% — Ricordati di metterlo in carica.");
-                string body = string.Format(msgFmt, Math.Clamp(device.BatteryPercent, 0, 100));
 
                 var popup = new BatteryAlertWindow(device, style, header, body);
                 popup.Closed += (_, _) =>
@@ -332,7 +362,7 @@ public partial class App : Application
         settingsItem.Click += (_, _) =>
         {
             ShowMainWindow();
-            _mainViewModel?.SelectSectionCommand.Execute("4");
+            _mainViewModel?.SelectSectionCommand.Execute("5");
         };
         contextMenu.Items.Add(settingsItem);
 
@@ -356,7 +386,11 @@ public partial class App : Application
         if (_mainWindow.WindowState == WindowState.Minimized)
             _mainWindow.WindowState = WindowState.Normal;
 
+        // Reliable foreground activation on Windows 10/11 when restoring from System Tray
+        _mainWindow.Topmost = true;
+        _mainWindow.Topmost = false;
         _mainWindow.Activate();
+        _mainWindow.Focus();
         _displayService.IsPreviewActive = true;
 
         if (!_patchNotesCheckedThisSession)
@@ -418,6 +452,8 @@ public partial class App : Application
             try { _activeBatteryPopup.Close(); } catch { /* ignore */ }
             _activeBatteryPopup = null;
         }
+
+        _wirelessNotificationService?.Dispose();
 
         if (_wirelessBatteryService is not null)
         {

@@ -13,8 +13,7 @@ public enum LcdCardFrameStyle
     PixelStep = 4,
     ComicBold = 5,
     BracketTech = 6,
-    KawaiiPill = 7,
-    ArcHud = 8
+    KawaiiPill = 7
 }
 
 public enum LcdBackdropMotif
@@ -26,15 +25,13 @@ public enum LcdBackdropMotif
     WesternSaloon = 4,
     LovecraftAbyss = 5,
     ComicHalftone = 6,
-    GothamNoir = 7,
-    MarvelHud = 8,
     PompompurinKawaii = 9,
     ZeldaHyrule = 10,
     Retro8BitGrid = 11
 }
 
 /// <summary>
-/// Compatibility descriptor facade over <see cref="ThemeDesignTokens"/> for the 12 themes in
+/// Compatibility descriptor facade over <see cref="ThemeDesignTokens"/> for the 10 themes in
 /// WOOF Visual Theme Engine 2.0.
 /// </summary>
 public sealed record LcdThemeDescriptor(

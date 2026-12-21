@@ -22,8 +22,6 @@ public enum ThemeGaugeStyle
     WesternDialCompass = 4,
     EldritchRuneRing = 5,
     ComicHalftoneBurst = 6,
-    NoirSpotlightArc = 7,
-    HeroicConcentricReactor = 8,
     PastelPawsBubbleRing = 9,
     EnchantedTriforceCrest = 10,
     Retro8BitPixelBlocks = 11
@@ -38,8 +36,6 @@ public enum ThemeSpectrumStyle
     WesternNotchedBars = 4,
     EldritchWaveSpikes = 5,
     ComicBoldStripes = 6,
-    NoirAngledSlats = 7,
-    HeroicMirroredHud = 8,
     PastelDotCapsules = 9,
     EnchantedRuneCrystals = 10,
     Retro8BitLedBlocks = 11
@@ -54,15 +50,13 @@ public enum ThemeWeatherStyle
     WesternSkyline = 4,
     EldritchMist = 5,
     ComicHalftoneSky = 6,
-    GothamNoirSky = 7,
-    HeroicOrbitalHud = 8,
     PastelCozySky = 9,
     EnchantedRealmSky = 10,
     Retro8BitPixelSky = 11
 }
 
 /// <summary>
-/// Complete structural + chromatic token definition for each of the 12 WOOF Visual Theme Engine 2.0 themes.
+/// Complete structural + chromatic token definition for each of the 10 WOOF Visual Theme Engine 2.0 themes.
 /// Ensures every theme has distinct geometry, typography, framing, gauges, spectrum bars, and weather scenes.
 /// </summary>
 public sealed record ThemeDesignTokens(

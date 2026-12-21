@@ -79,14 +79,6 @@ internal sealed class LcdThemePainter : IDisposable
                 DrawComicHalftoneMotif(canvas, w, h, theme);
                 return false;
 
-            case LcdBackdropMotif.GothamNoir:
-                DrawGothamBeamsMotif(canvas, w, h, theme);
-                return false;
-
-            case LcdBackdropMotif.MarvelHud:
-                DrawMarvelHudMotif(canvas, w, h, theme);
-                return false;
-
             case LcdBackdropMotif.PompompurinKawaii:
                 DrawPompompurinMotif(canvas, w, h, theme);
                 return false;
@@ -106,7 +98,7 @@ internal sealed class LcdThemePainter : IDisposable
 
     /// <summary>
     /// Draws a theme-styled card container (supports Rounded, Chamfered, Notched, DoubleRule,
-    /// PixelStep, ComicBold, BracketTech, KawaiiPill, and ArcHud).
+    /// PixelStep, ComicBold, BracketTech, and KawaiiPill).
     /// </summary>
     public void DrawThemedCard(
         SKCanvas canvas,
@@ -299,27 +291,6 @@ internal sealed class LcdThemePainter : IDisposable
                 canvas.DrawLine(rect.Right, rect.Bottom, rect.Right, rect.Bottom - b, _stroke);
                 break;
             }
-
-            case LcdCardFrameStyle.ArcHud:
-            {
-                float r = 6f;
-                _fill.Color = fillCol;
-                canvas.DrawRoundRect(rect, r, r, _fill);
-
-                _stroke.Color = borderCol.WithAlpha(200);
-                _stroke.StrokeWidth = 1.3f;
-                canvas.DrawRoundRect(rect, r, r, _stroke);
-
-                // High-tech top gold visor bar + holographic cyan corner ticks
-                _fill.Color = secCol.WithAlpha(235);
-                canvas.DrawRect(rect.Left + 14f, rect.Top, rect.Width - 28f, 2.2f, _fill);
-
-                _stroke.Color = accentCol.WithAlpha(220);
-                _stroke.StrokeWidth = 1.5f;
-                canvas.DrawLine(rect.Left + 4f, rect.Bottom - 2f, rect.Left + 18f, rect.Bottom - 2f, _stroke);
-                canvas.DrawLine(rect.Right - 18f, rect.Bottom - 2f, rect.Right - 4f, rect.Bottom - 2f, _stroke);
-                break;
-            }
         }
     }
 
@@ -472,43 +443,6 @@ internal sealed class LcdThemePainter : IDisposable
         _stroke.StrokeWidth = 2f;
         for (int i = 0; i < 5; i++)
             canvas.DrawLine(0, 18f + i * 16f, 44f + i * 14f, 0, _stroke);
-    }
-
-    private void DrawGothamBeamsMotif(SKCanvas canvas, int w, int h, LcdThemeDescriptor theme)
-    {
-        // Dramatic diagonal Gotham searchlight cones
-        _path.Reset();
-        _path.MoveTo(w * 0.15f, h);
-        _path.LineTo(w * 0.58f, 0);
-        _path.LineTo(w * 0.78f, 0);
-        _path.LineTo(w * 0.28f, h);
-        _path.Close();
-        _fill.Color = theme.PrimaryAccent.WithAlpha(20);
-        canvas.DrawPath(_path, _fill);
-
-        _path.Reset();
-        _path.MoveTo(w * 0.85f, h);
-        _path.LineTo(w * 0.34f, 0);
-        _path.LineTo(w * 0.48f, 0);
-        _path.LineTo(w * 0.94f, h);
-        _path.Close();
-        _fill.Color = theme.SecondaryAccent.WithAlpha(18);
-        canvas.DrawPath(_path, _fill);
-    }
-
-    private void DrawMarvelHudMotif(SKCanvas canvas, int w, int h, LcdThemeDescriptor theme)
-    {
-        // Concentric holographic visor HUD arcs & targeting reticles
-        float cx = w * 0.5f;
-        float cy = h * 0.5f;
-        _stroke.Color = theme.PrimaryAccent.WithAlpha(34);
-        _stroke.StrokeWidth = 1.2f;
-        canvas.DrawArc(new SKRect(cx - 58f, cy - 58f, cx + 58f, cy + 58f), -35f, 120f, false, _stroke);
-        canvas.DrawArc(new SKRect(cx - 58f, cy - 58f, cx + 58f, cy + 58f), 145f, 120f, false, _stroke);
-
-        _stroke.Color = theme.SecondaryAccent.WithAlpha(28);
-        canvas.DrawArc(new SKRect(cx - 92f, cy - 92f, cx + 92f, cy + 92f), 20f, 95f, false, _stroke);
-        canvas.DrawArc(new SKRect(cx - 92f, cy - 92f, cx + 92f, cy + 92f), 200f, 95f, false, _stroke);
     }
 
     private void DrawPompompurinMotif(SKCanvas canvas, int w, int h, LcdThemeDescriptor theme)

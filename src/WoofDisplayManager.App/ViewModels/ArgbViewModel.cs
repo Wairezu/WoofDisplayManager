@@ -5,20 +5,25 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WoofDisplayManager.App.Services;
 using WoofDisplayManager.Core.Argb;
 using WoofDisplayManager.Core.Models;
 using WoofDisplayManager.Core.Services;
 
 namespace WoofDisplayManager.App.ViewModels;
 
+public sealed record ArgbEffectOption(ArgbEffectMode Mode, string DisplayName);
+
 public sealed partial class ArgbViewModel : ObservableObject
 {
     private readonly ConfigService _configService;
     private readonly OpenRgbService _openRgbService;
+    private readonly LocalizationService _localizationService;
     private readonly Dispatcher _dispatcher;
     private bool _isLoading;
 
     public ObservableCollection<OpenRgbDeviceInfo> Devices { get; } = new();
+    public ObservableCollection<ArgbEffectOption> AvailableEffectOptions { get; } = new();
     public ArgbEffectMode[] AvailableEffects { get; } = Enum.GetValues<ArgbEffectMode>();
     public FanSensorSource[] AvailableTempSources { get; } = Enum.GetValues<FanSensorSource>();
     public string[] ColorPresets { get; } =
@@ -34,6 +39,7 @@ public sealed partial class ArgbViewModel : ObservableObject
     [ObservableProperty] private string _openRgbExecutablePath = string.Empty;
     [ObservableProperty] private bool _globalSync = true;
     [ObservableProperty] private ArgbEffectMode _globalEffect = ArgbEffectMode.Static;
+    [ObservableProperty] private ArgbEffectOption? _selectedGlobalEffectOption;
     [ObservableProperty] private string _staticColorHex = "#F4F738";
     [ObservableProperty] private string _customPreset1Hex = "#F4F738";
     [ObservableProperty] private string _customPreset2Hex = "#9D4EDD";
@@ -57,19 +63,31 @@ public sealed partial class ArgbViewModel : ObservableObject
     [ObservableProperty] private bool _isTestingLeds;
     [ObservableProperty] private string _testLedStatusText = string.Empty;
 
-    // Selected device override (active when GlobalSync is false)
+    // Selected device override (active when GlobalSync is false; preserved across GlobalSync toggles)
     [ObservableProperty] private OpenRgbDeviceInfo? _selectedDevice;
     [ObservableProperty] private bool _selectedDeviceEnabled = true;
     [ObservableProperty] private ArgbEffectMode _selectedDeviceEffect = ArgbEffectMode.Static;
+    [ObservableProperty] private ArgbEffectOption? _selectedDeviceEffectOption;
     [ObservableProperty] private string _selectedDeviceColorHex = "#F4F738";
+    [ObservableProperty] private string _selectedDeviceColorPreviewHex = "#F4F738";
     private bool _syncingRgbSliders;
 
-    public ArgbViewModel(ConfigService configService, OpenRgbService openRgbService, Dispatcher dispatcher)
+    public bool HasSelectedDevice => SelectedDevice is not null;
+    public bool CanCustomizeSelectedDevice => !GlobalSync && SelectedDevice is not null;
+    public string SelectedDeviceDisplayName => SelectedDevice?.Name ?? "—";
+
+    public ArgbViewModel(
+        ConfigService configService,
+        OpenRgbService openRgbService,
+        LocalizationService localizationService,
+        Dispatcher dispatcher)
     {
         _configService = configService;
         _openRgbService = openRgbService;
+        _localizationService = localizationService;
         _dispatcher = dispatcher;
 
+        RebuildLocalizedEffectOptions();
         LoadFromConfig(_configService.Current.Argb);
 
         _openRgbService.StatusChanged += (_, status) =>
@@ -77,11 +95,37 @@ public sealed partial class ArgbViewModel : ObservableObject
         _openRgbService.PreviewColorChanged += (_, hex) =>
             _dispatcher.BeginInvoke(() => LivePreviewColorHex = hex, DispatcherPriority.Background);
         _openRgbService.DevicesChanged += OnDevicesChanged;
+        _localizationService.LanguageChanged += (_, _) => _dispatcher.BeginInvoke(RebuildLocalizedEffectOptions);
 
         StatusText = _openRgbService.StatusText;
         LivePreviewColorHex = _openRgbService.CurrentPreviewColorHex;
 
         _ = RefreshDiagnosticsAsync();
+    }
+
+    private void RebuildLocalizedEffectOptions()
+    {
+        bool prevLoading = _isLoading;
+        _isLoading = true;
+        try
+        {
+            AvailableEffectOptions.Clear();
+            AvailableEffectOptions.Add(new ArgbEffectOption(ArgbEffectMode.Static, _localizationService.GetString("Str_ArgbEffectStatic", "Colore fisso")));
+            AvailableEffectOptions.Add(new ArgbEffectOption(ArgbEffectMode.Breathing, _localizationService.GetString("Str_ArgbEffectBreathing", "Respiro")));
+            AvailableEffectOptions.Add(new ArgbEffectOption(ArgbEffectMode.Rainbow, _localizationService.GetString("Str_ArgbEffectRainbow", "Arcobaleno")));
+            AvailableEffectOptions.Add(new ArgbEffectOption(ArgbEffectMode.TemperatureReactive, _localizationService.GetString("Str_ArgbEffectTemp", "Reattivo alla temperatura")));
+            AvailableEffectOptions.Add(new ArgbEffectOption(ArgbEffectMode.MusicSync, _localizationService.GetString("Str_ArgbEffectMusic", "Reattivo alla musica")));
+            AvailableEffectOptions.Add(new ArgbEffectOption(ArgbEffectMode.Off, _localizationService.GetString("Str_ArgbEffectOff", "Spento")));
+
+            SelectedGlobalEffectOption = AvailableEffectOptions.FirstOrDefault(o => o.Mode == GlobalEffect)
+                ?? AvailableEffectOptions[0];
+            SelectedDeviceEffectOption = AvailableEffectOptions.FirstOrDefault(o => o.Mode == SelectedDeviceEffect)
+                ?? AvailableEffectOptions[0];
+        }
+        finally
+        {
+            _isLoading = prevLoading;
+        }
     }
 
     private void LoadFromConfig(ArgbConfig cfg)
@@ -96,6 +140,8 @@ public sealed partial class ArgbViewModel : ObservableObject
             OpenRgbExecutablePath = cfg.OpenRgbExecutablePath;
             GlobalSync = cfg.GlobalSync;
             GlobalEffect = cfg.GlobalEffect;
+            SelectedGlobalEffectOption = AvailableEffectOptions.FirstOrDefault(o => o.Mode == cfg.GlobalEffect)
+                ?? AvailableEffectOptions.FirstOrDefault();
             StaticColorHex = cfg.StaticColorHex;
             var customPresets = cfg.EnsureCustomColorPresets();
             CustomPreset1Hex = customPresets[0];
@@ -113,6 +159,8 @@ public sealed partial class ArgbViewModel : ObservableObject
         {
             _isLoading = false;
         }
+
+        OnPropertyChanged(nameof(CanCustomizeSelectedDevice));
     }
 
     private void SyncSlidersFromHex(string? hex)
@@ -174,12 +222,28 @@ public sealed partial class ArgbViewModel : ObservableObject
     partial void OnPortChanged(int value) => UpdateConfig(c => c.Port = value);
     partial void OnAutoLaunchOpenRgbChanged(bool value) => UpdateConfig(c => c.AutoLaunchOpenRgb = value);
     partial void OnOpenRgbExecutablePathChanged(string value) => UpdateConfig(c => c.OpenRgbExecutablePath = value?.Trim() ?? string.Empty);
+
     partial void OnGlobalSyncChanged(bool value)
     {
         UpdateConfig(c => c.GlobalSync = value);
+        OnPropertyChanged(nameof(CanCustomizeSelectedDevice));
         SyncSlidersFromHex(value ? StaticColorHex : SelectedDeviceColorHex);
     }
-    partial void OnGlobalEffectChanged(ArgbEffectMode value) => UpdateConfig(c => c.GlobalEffect = value);
+
+    partial void OnSelectedGlobalEffectOptionChanged(ArgbEffectOption? value)
+    {
+        if (value is null || value.Mode == GlobalEffect)
+            return;
+        GlobalEffect = value.Mode;
+    }
+
+    partial void OnGlobalEffectChanged(ArgbEffectMode value)
+    {
+        if (SelectedGlobalEffectOption?.Mode != value)
+            SelectedGlobalEffectOption = AvailableEffectOptions.FirstOrDefault(o => o.Mode == value);
+        UpdateConfig(c => c.GlobalEffect = value);
+    }
+
     partial void OnStaticColorHexChanged(string value)
     {
         if (!string.IsNullOrWhiteSpace(value))
@@ -200,6 +264,10 @@ public sealed partial class ArgbViewModel : ObservableObject
 
     partial void OnSelectedDeviceChanged(OpenRgbDeviceInfo? value)
     {
+        OnPropertyChanged(nameof(HasSelectedDevice));
+        OnPropertyChanged(nameof(CanCustomizeSelectedDevice));
+        OnPropertyChanged(nameof(SelectedDeviceDisplayName));
+
         if (value is null) return;
         _isLoading = true;
         try
@@ -217,6 +285,10 @@ public sealed partial class ArgbViewModel : ObservableObject
                 SelectedDeviceColorHex = StaticColorHex;
             }
 
+            SelectedDeviceEffectOption = AvailableEffectOptions.FirstOrDefault(o => o.Mode == SelectedDeviceEffect)
+                ?? AvailableEffectOptions.FirstOrDefault();
+            SelectedDeviceColorPreviewHex = Rgb24.FromHex(SelectedDeviceColorHex, new Rgb24(0xF4, 0xF7, 0x38)).ToHex();
+
             if (!GlobalSync)
                 SyncSlidersFromHex(SelectedDeviceColorHex);
         }
@@ -227,12 +299,34 @@ public sealed partial class ArgbViewModel : ObservableObject
     }
 
     partial void OnSelectedDeviceEnabledChanged(bool value) => SaveSelectedDeviceOverride();
-    partial void OnSelectedDeviceEffectChanged(ArgbEffectMode value) => SaveSelectedDeviceOverride();
+
+    partial void OnSelectedDeviceEffectOptionChanged(ArgbEffectOption? value)
+    {
+        if (value is null || value.Mode == SelectedDeviceEffect)
+            return;
+        SelectedDeviceEffect = value.Mode;
+    }
+
+    partial void OnSelectedDeviceEffectChanged(ArgbEffectMode value)
+    {
+        if (SelectedDeviceEffectOption?.Mode != value)
+            SelectedDeviceEffectOption = AvailableEffectOptions.FirstOrDefault(o => o.Mode == value);
+        SaveSelectedDeviceOverride();
+    }
+
     partial void OnSelectedDeviceColorHexChanged(string value)
     {
+        var safeRgb = Rgb24.FromHex(value, new Rgb24(0xF4, 0xF7, 0x38));
+        SelectedDeviceColorPreviewHex = safeRgb.ToHex();
         if (!GlobalSync && !string.IsNullOrWhiteSpace(value))
             SyncSlidersFromHex(value);
         SaveSelectedDeviceOverride();
+    }
+
+    [RelayCommand]
+    private void DisableGlobalSync()
+    {
+        GlobalSync = false;
     }
 
     private void SaveSelectedDeviceOverride()
