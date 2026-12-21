@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
 using WoofDisplayManager.App.Helpers;
 using WoofDisplayManager.Core.Services;
 using Wpf.Ui.Controls;
@@ -16,27 +18,44 @@ public partial class CloseConfirmWindow : FluentWindow
         var icon = TrayIconHelper.LoadAppIcon();
         Icon = icon;
         AppLogoImage.Source = icon;
-        Loaded += (_, _) => MinimizeButton.Focus();
+        Loaded += (_, _) =>
+        {
+            Activate();
+            MinimizeButton.Focus();
+        };
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            FinishDialog(CloseDialogChoice.Cancel, dialogResult: false);
+            return;
+        }
+
+        base.OnPreviewKeyDown(e);
     }
 
     private void OnExitClicked(object sender, RoutedEventArgs e)
-    {
-        SelectedChoice = CloseDialogChoice.Exit;
-        DialogResult = true;
-        Close();
-    }
+        => FinishDialog(CloseDialogChoice.Exit, dialogResult: true);
 
     private void OnMinimizeClicked(object sender, RoutedEventArgs e)
-    {
-        SelectedChoice = CloseDialogChoice.MinimizeToTray;
-        DialogResult = true;
-        Close();
-    }
+        => FinishDialog(CloseDialogChoice.MinimizeToTray, dialogResult: true);
 
     private void OnCancelClicked(object sender, RoutedEventArgs e)
+        => FinishDialog(CloseDialogChoice.Cancel, dialogResult: false);
+
+    private void FinishDialog(CloseDialogChoice choice, bool dialogResult)
     {
-        SelectedChoice = CloseDialogChoice.Cancel;
-        DialogResult = false;
-        Close();
+        SelectedChoice = choice;
+        if (ComponentDispatcher.IsThreadModal)
+        {
+            DialogResult = dialogResult;
+        }
+        else
+        {
+            Close();
+        }
     }
 }

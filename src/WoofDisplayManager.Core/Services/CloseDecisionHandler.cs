@@ -21,6 +21,27 @@ public readonly record struct CloseActionResult(
 /// </summary>
 public static class CloseDecisionHandler
 {
+    /// <summary>
+    /// Evaluates a MainWindow closing event, guaranteeing that explicit app exit
+    /// (Settings "esci", Tray "Esci") and Windows SessionEnding always bypass the close dialog.
+    /// </summary>
+    public static CloseActionResult EvaluateWindowCloseRequest(
+        CloseBehavior behavior,
+        bool isExplicitExit,
+        bool isSessionEnding = false)
+    {
+        if (isExplicitExit || isSessionEnding)
+        {
+            return new CloseActionResult(
+                ShowConfirmationDialog: false,
+                MinimizeToTray: false,
+                ExitApplication: true,
+                PersistedBehaviorUpdate: null);
+        }
+
+        return EvaluateConfiguredBehavior(behavior);
+    }
+
     public static CloseActionResult EvaluateConfiguredBehavior(CloseBehavior behavior)
     {
         return behavior switch

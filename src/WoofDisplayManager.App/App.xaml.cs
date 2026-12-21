@@ -386,7 +386,11 @@ public partial class App : Application
         if (_mainWindow.WindowState == WindowState.Minimized)
             _mainWindow.WindowState = WindowState.Normal;
 
+        // Reliable foreground activation on Windows 10/11 when restoring from System Tray
+        _mainWindow.Topmost = true;
+        _mainWindow.Topmost = false;
         _mainWindow.Activate();
+        _mainWindow.Focus();
         _displayService.IsPreviewActive = true;
 
         if (!_patchNotesCheckedThisSession)
