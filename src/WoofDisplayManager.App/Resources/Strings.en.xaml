@@ -125,6 +125,8 @@
     <sys:String x:Key="Str_Hysteresis">Hysteresis</sys:String>
     <sys:String x:Key="Str_Smoothing">Curve responsiveness</sys:String>
     <sys:String x:Key="Str_NoPwmHint">No writable fan channels detected. Run as Administrator on Windows or verify motherboard controller support.</sys:String>
+    <sys:String x:Key="Str_FanCapabilityReadOnly">Read-only mode: fan RPM sensors are visible, but this motherboard does not expose writable software PWM channels. No experimental writes will be attempted.</sys:String>
+    <sys:String x:Key="Str_FanCapabilityUnsupported">Fan control is not supported on this motherboard or administrator privileges are missing. LCD display, telemetry, and ARGB remain fully operational.</sys:String>
     <sys:String x:Key="Str_BiosRestored">Fan control returned to motherboard BIOS.</sys:String>
 
     <!-- ARGB Page -->

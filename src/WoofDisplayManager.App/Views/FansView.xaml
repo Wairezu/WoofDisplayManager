@@ -16,10 +16,12 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <CheckBox Content="{DynamicResource Str_EnablePwm}"
                           IsChecked="{Binding GlobalFanControlEnabled}"
+                          IsEnabled="{Binding CanWriteFans}"
                           Margin="0,0,14,0" />
                 <ui:Button Content="{DynamicResource Str_RestoreBios}"
                            Icon="{ui:SymbolIcon Shield24}"
                            Appearance="Caution"
+                           IsEnabled="{Binding CanWriteFans}"
                            Command="{Binding RestoreBiosDefaultsCommand}" />
             </StackPanel>
 
@@ -35,7 +37,7 @@
             </StackPanel>
         </DockPanel>
 
-        <!-- Global 1-Click Control Bar (All Fans Together) -->
+        <!-- Global 1-Click Control Bar (All Fans Together) + Capability Notice -->
         <Border Grid.Row="1"
                 Background="{DynamicResource AppCardBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}"
@@ -44,7 +46,29 @@
                 Padding="14,10"
                 Margin="0,0,0,10">
             <StackPanel>
-                <DockPanel>
+                <Border Background="{DynamicResource AppInnerCardBrush}"
+                        BorderBrush="#F59E0B"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        Margin="0,0,0,10">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CapabilityBannerVisible}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding CapabilityBannerText}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <DockPanel IsEnabled="{Binding CanWriteFans}">
                     <TextBlock DockPanel.Dock="Left"
                                Text="{DynamicResource Str_FansGlobalControl}"
                                FontWeight="SemiBold"

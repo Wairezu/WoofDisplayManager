@@ -125,6 +125,8 @@
     <sys:String x:Key="Str_Hysteresis">Isteresi</sys:String>
     <sys:String x:Key="Str_Smoothing">Reattività curva</sys:String>
     <sys:String x:Key="Str_NoPwmHint">Nessun canale ventola scrivibile rilevato. Avvia come Amministratore su Windows oppure verifica la compatibilità della scheda madre.</sys:String>
+    <sys:String x:Key="Str_FanCapabilityReadOnly">Modalità sola lettura: i sensori RPM sono visibili, ma questa scheda madre non espone canali PWM modificabili via software. Nessuna scrittura sperimentale verrà eseguita.</sys:String>
+    <sys:String x:Key="Str_FanCapabilityUnsupported">Controllo ventole non supportato su questa scheda madre o permessi amministrativi assenti. Display LCD, telemetria e ARGB restano pienamente operativi.</sys:String>
     <sys:String x:Key="Str_BiosRestored">Controllo ventole restituito al BIOS.</sys:String>
 
     <!-- ARGB Page -->

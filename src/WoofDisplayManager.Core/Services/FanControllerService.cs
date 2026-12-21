@@ -25,6 +25,8 @@ public sealed class FanControllerService : IDisposable
     private bool _disposed;
 
     public IReadOnlyList<FanChannelSnapshot> Channels { get; private set; } = Array.Empty<FanChannelSnapshot>();
+    public FanControlCapability CurrentCapability { get; private set; } = FanControlCapability.Unsupported;
+    public string ActiveMotherboardId => _hardwareService.MotherboardId;
     public bool IsAutoSmartEnabled => _configService.Current.Fans.Enabled && _configService.Current.Fans.AutoSmartEnabled;
     public bool IsAutoSmartGamingActive { get; private set; }
     public string ActiveGameProcessName { get; private set; } = string.Empty;
@@ -78,9 +80,9 @@ public sealed class FanControllerService : IDisposable
             if (computer is null)
                 return;
 
-            foreach (var entry in EnumerateControlSensorsUnlocked(computer))
+            foreach (var entry in EnumerateFanSensorsUnlocked(computer))
             {
-                if (_softwareControlledIds.Contains(entry.Id) && entry.ControlSensor.Control is not null)
+                if (entry.IsWritable && _softwareControlledIds.Contains(entry.Id) && entry.ControlSensor?.Control is not null)
                 {
                     try
                     {
@@ -99,26 +101,23 @@ public sealed class FanControllerService : IDisposable
 
     public FanCurveConfig GetOrCreateCurveConfig(string controlIdentifier, string displayName)
     {
-        var existing = _configService.Current.Fans.Curves.FirstOrDefault(
-            c => c.ControlIdentifier.Equals(controlIdentifier, StringComparison.OrdinalIgnoreCase));
-
+        string boardId = ActiveMotherboardId;
+        var existing = HardwareProfileStore.FindCurve(_configService.Current.Fans, boardId, controlIdentifier);
         if (existing is not null)
             return existing;
 
-        var created = new FanCurveConfig
+        FanCurveConfig created = null!;
+        _configService.Update(cfg =>
         {
-            ControlIdentifier = controlIdentifier,
-            DisplayName = displayName,
-            Enabled = false
-        };
-
-        _configService.Update(cfg => cfg.Fans.Curves.Add(created));
+            created = HardwareProfileStore.GetOrCreateCurve(cfg.Fans, boardId, controlIdentifier, displayName);
+        });
         return created;
     }
 
     /// <summary>
     /// Applies a global 1-click preset (Silent, Balanced, Performance, FullSpeed, BiosAuto, AutoSmart)
-    /// to all detected fan channels and immediately refreshes hardware state.
+    /// to all detected writable fan channels and immediately refreshes hardware state.
+    /// Read-only or unsupported controllers are never written to.
     /// </summary>
     public void ApplyGlobalPreset(FanGlobalPreset preset)
     {
@@ -128,11 +127,18 @@ public sealed class FanControllerService : IDisposable
             snapshot = Channels;
         }
 
-        var targets = snapshot.Select(c => (c.ControlIdentifier, string.IsNullOrEmpty(c.OriginalName) ? c.DisplayName : c.OriginalName)).ToList();
+        var writableTargets = snapshot
+            .Where(c => c.IsWritable)
+            .Select(c => (c.ControlIdentifier, string.IsNullOrEmpty(c.OriginalName) ? c.DisplayName : c.OriginalName))
+            .ToList();
 
+        if (writableTargets.Count == 0 && preset != FanGlobalPreset.BiosAuto)
+            return;
+
+        string boardId = ActiveMotherboardId;
         _configService.Update(cfg =>
         {
-            FanPresets.ApplyGlobalPreset(cfg.Fans, targets, preset);
+            HardwareProfileStore.ApplyGlobalPresetScoped(cfg.Fans, boardId, writableTargets, preset);
         });
 
         _autoSmartState.Reset();
@@ -149,16 +155,18 @@ public sealed class FanControllerService : IDisposable
     }
 
     /// <summary>
-    /// Saves or clears (when null/empty) a custom user-defined display name for a fan channel.
+    /// Saves or clears (when null/empty) a custom user-defined display name for a fan channel,
+    /// scoped to the currently active motherboard identifier.
     /// </summary>
     public void SetCustomFanName(string controlIdentifier, string? customName)
     {
         if (string.IsNullOrWhiteSpace(controlIdentifier))
             return;
 
+        string boardId = ActiveMotherboardId;
         _configService.Update(cfg =>
         {
-            FanPresets.SetCustomName(cfg.Fans, controlIdentifier, customName);
+            HardwareProfileStore.SetCustomName(cfg.Fans, boardId, controlIdentifier, customName);
         });
 
         // Immediately update cached channel snapshots so UI shows the renamed fan right away
@@ -171,7 +179,7 @@ public sealed class FanControllerService : IDisposable
                     return ch;
 
                 string orig = string.IsNullOrWhiteSpace(ch.OriginalName) ? ch.DisplayName : ch.OriginalName;
-                string resolved = FanPresets.ResolveDisplayName(_configService.Current.Fans, ch.ControlIdentifier, orig);
+                string resolved = HardwareProfileStore.ResolveDisplayName(_configService.Current.Fans, boardId, ch.ControlIdentifier, orig);
                 return ch with { DisplayName = resolved, OriginalName = orig };
             }).ToList();
 
@@ -215,6 +223,7 @@ public sealed class FanControllerService : IDisposable
         var hwSnapshot = _hardwareService.Current;
         var fpsSnapshot = _fpsProvider();
         var results = new List<FanChannelSnapshot>();
+        string boardId = ActiveMotherboardId;
 
         bool autoSmartActive = config.Fans.Enabled && config.Fans.AutoSmartEnabled;
         if (autoSmartActive)
@@ -238,25 +247,26 @@ public sealed class FanControllerService : IDisposable
                 var computer = _hardwareService.Computer;
                 if (computer is not null)
                 {
-                    var entries = EnumerateControlSensorsUnlocked(computer);
+                    var entries = EnumerateFanSensorsUnlocked(computer);
                     hardwareFound = entries.Count > 0;
 
                     foreach (var entry in entries)
                     {
-                        var curve = config.Fans.Curves.FirstOrDefault(
-                            c => c.ControlIdentifier.Equals(entry.Id, StringComparison.OrdinalIgnoreCase));
+                        var curve = HardwareProfileStore.FindCurve(config.Fans, boardId, entry.Id);
 
-                        float currentPwm = entry.ControlSensor.Value ?? 0f;
+                        float currentPwm = entry.ControlSensor?.Value ?? 0f;
                         float currentRpm = entry.RpmSensor?.Value ?? 0f;
                         float sourceTemp = curve is not null
                             ? FanCurveEvaluator.SelectSourceTemperature(curve.SensorSource, hwSnapshot)
                             : FanCurveEvaluator.SelectSourceTemperature(FanSensorSource.MaxCpuGpu, hwSnapshot);
 
-                        bool shouldControl = config.Fans.Enabled && (autoSmartActive || curve is { Enabled: true });
+                        bool shouldControl = entry.IsWritable
+                            && config.Fans.Enabled
+                            && (autoSmartActive || curve is { Enabled: true });
                         float targetPwm = currentPwm;
                         bool isEmergency = false;
 
-                        if (shouldControl && entry.ControlSensor.Control is not null)
+                        if (shouldControl && entry.ControlSensor?.Control is not null)
                         {
                             if (autoSmartActive)
                             {
@@ -275,10 +285,10 @@ public sealed class FanControllerService : IDisposable
                             }
                             catch
                             {
-                                // SuperIO write may fail on locked/unsupported headers
+                                // SuperIO write may fail on locked/unsupported headers — fail safely without crashing
                             }
                         }
-                        else if (_softwareControlledIds.Contains(entry.Id) && entry.ControlSensor.Control is not null)
+                        else if (entry.IsWritable && _softwareControlledIds.Contains(entry.Id) && entry.ControlSensor?.Control is not null)
                         {
                             try
                             {
@@ -289,7 +299,7 @@ public sealed class FanControllerService : IDisposable
                             GetEvaluator(entry.Id).Reset();
                         }
 
-                        string resolvedName = FanPresets.ResolveDisplayName(config.Fans, entry.Id, entry.DisplayName);
+                        string resolvedName = HardwareProfileStore.ResolveDisplayName(config.Fans, boardId, entry.Id, entry.DisplayName);
 
                         results.Add(new FanChannelSnapshot(
                             ControlIdentifier: entry.Id,
@@ -301,18 +311,23 @@ public sealed class FanControllerService : IDisposable
                             IsControlled: shouldControl,
                             IsEmergencyOverride: isEmergency,
                             IsSimulated: false,
-                            OriginalName: entry.DisplayName));
+                            OriginalName: entry.DisplayName,
+                            IsWritable: entry.IsWritable));
                     }
                 }
             }
         }
 
         // If Mock Display mode is enabled and no physical SuperIO channels were detected,
-        // expose 3 virtual ASUS TUF X670E-PLUS headers so the curve editor can be tested interactively.
+        // expose 3 generic virtual PWM headers so the curve editor can be tested interactively.
         if (!hardwareFound && config.Display.UseMockDisplay)
         {
-            results.AddRange(BuildSimulatedChannels(config, hwSnapshot, autoSmartActive));
+            results.AddRange(BuildSimulatedChannels(config, hwSnapshot, autoSmartActive, boardId));
         }
+
+        int writableCount = results.Count(c => c.IsWritable);
+        int readOnlyCount = results.Count(c => !c.IsWritable);
+        CurrentCapability = HardwareCapabilityDetector.ClassifyFanCapability(writableCount, readOnlyCount);
 
         lock (_stateLock)
         {
@@ -322,13 +337,13 @@ public sealed class FanControllerService : IDisposable
         ChannelsUpdated?.Invoke(this, results);
     }
 
-    private List<FanChannelSnapshot> BuildSimulatedChannels(AppConfig config, HardwareSnapshot hw, bool autoSmartActive)
+    private List<FanChannelSnapshot> BuildSimulatedChannels(AppConfig config, HardwareSnapshot hw, bool autoSmartActive, string boardId)
     {
         (string id, string name, float maxRpm)[] virtualFans =
         [
-            ("/mock/asus-x670e/control/0", "CPU_FAN (Simulato)", 2200f),
-            ("/mock/asus-x670e/control/1", "AIO_RAD (Simulato)", 2000f),
-            ("/mock/asus-x670e/control/2", "CHA_FAN1 (Simulato)", 1600f)
+            ("/mock/motherboard/control/0", "CPU_FAN (Simulato)", 2200f),
+            ("/mock/motherboard/control/1", "AIO_RAD (Simulato)", 2000f),
+            ("/mock/motherboard/control/2", "CHA_FAN1 (Simulato)", 1600f)
         ];
 
         var list = new List<FanChannelSnapshot>(virtualFans.Length);
@@ -336,8 +351,7 @@ public sealed class FanControllerService : IDisposable
 
         foreach (var (id, name, maxRpm) in virtualFans)
         {
-            var curve = config.Fans.Curves.FirstOrDefault(
-                c => c.ControlIdentifier.Equals(id, StringComparison.OrdinalIgnoreCase));
+            var curve = HardwareProfileStore.FindCurve(config.Fans, boardId, id);
 
             float sourceTemp = curve is not null && hw.HasHardwareData
                 ? FanCurveEvaluator.SelectSourceTemperature(curve.SensorSource, hw)
@@ -359,7 +373,7 @@ public sealed class FanControllerService : IDisposable
                 }
             }
 
-            string resolvedName = FanPresets.ResolveDisplayName(config.Fans, id, name);
+            string resolvedName = HardwareProfileStore.ResolveDisplayName(config.Fans, boardId, id, name);
 
             list.Add(new FanChannelSnapshot(
                 ControlIdentifier: id,
@@ -371,7 +385,8 @@ public sealed class FanControllerService : IDisposable
                 IsControlled: shouldControl,
                 IsEmergencyOverride: isEmergency,
                 IsSimulated: true,
-                OriginalName: name));
+                OriginalName: name,
+                IsWritable: true));
         }
 
         return list;
@@ -387,7 +402,7 @@ public sealed class FanControllerService : IDisposable
         return ev;
     }
 
-    private static List<HardwareFanEntry> EnumerateControlSensorsUnlocked(Computer computer)
+    private static List<HardwareFanEntry> EnumerateFanSensorsUnlocked(Computer computer)
     {
         var list = new List<HardwareFanEntry>();
 
@@ -398,10 +413,10 @@ public sealed class FanControllerService : IDisposable
                 or HardwareType.EmbeddedController
                 or HardwareType.Cooler)
             {
-                CollectControlsFromHardware(hw, list);
+                CollectFansFromHardware(hw, list);
                 foreach (IHardware sub in hw.SubHardware)
                 {
-                    CollectControlsFromHardware(sub, list);
+                    CollectFansFromHardware(sub, list);
                 }
             }
         }
@@ -409,25 +424,46 @@ public sealed class FanControllerService : IDisposable
         return list;
     }
 
-    private static void CollectControlsFromHardware(IHardware hw, List<HardwareFanEntry> target)
+    private static void CollectFansFromHardware(IHardware hw, List<HardwareFanEntry> target)
     {
         var rpmByIndex = new Dictionary<int, ISensor>();
+        var pairedRpmIndices = new HashSet<int>();
+
         foreach (ISensor s in hw.Sensors)
         {
             if (s.SensorType == SensorType.Fan)
                 rpmByIndex[s.Index] = s;
         }
 
+        // First collect writable PWM controllers exposed by any vendor SuperIO/EC/Cooler
         foreach (ISensor s in hw.Sensors)
         {
             if (s.SensorType == SensorType.Control && s.Control is not null)
             {
-                rpmByIndex.TryGetValue(s.Index, out var rpm);
+                if (rpmByIndex.TryGetValue(s.Index, out var rpm))
+                    pairedRpmIndices.Add(s.Index);
+
                 string displayName = string.IsNullOrWhiteSpace(hw.Name)
                     ? s.Name
                     : $"{s.Name} ({hw.Name})";
-                target.Add(new HardwareFanEntry(s.Identifier.ToString(), displayName, s, rpm));
+                target.Add(new HardwareFanEntry(s.Identifier.ToString(), displayName, s, rpm, IsWritable: true));
             }
+        }
+
+        // Then expose unpaired RPM-only tachometers safely as ReadOnly (never written to)
+        foreach (var kv in rpmByIndex)
+        {
+            if (pairedRpmIndices.Contains(kv.Key))
+                continue;
+
+            var rpm = kv.Value;
+            if ((rpm.Value ?? 0f) <= 0f)
+                continue;
+
+            string displayName = string.IsNullOrWhiteSpace(hw.Name)
+                ? $"{rpm.Name} (RO)"
+                : $"{rpm.Name} ({hw.Name})";
+            target.Add(new HardwareFanEntry(rpm.Identifier.ToString(), displayName, null, rpm, IsWritable: false));
         }
     }
 
@@ -466,6 +502,7 @@ public sealed class FanControllerService : IDisposable
     private sealed record HardwareFanEntry(
         string Id,
         string DisplayName,
-        ISensor ControlSensor,
-        ISensor? RpmSensor);
+        ISensor? ControlSensor,
+        ISensor? RpmSensor,
+        bool IsWritable);
 }

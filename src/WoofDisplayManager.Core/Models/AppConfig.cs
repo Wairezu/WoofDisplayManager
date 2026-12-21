@@ -221,6 +221,15 @@ public sealed class FanConfig
     public string ActiveGlobalPreset { get; set; } = "BiosAuto";
     public float EmergencyTemperatureC { get; set; } = 85f;
     public int PollIntervalMs { get; set; } = 1500;
+    public string LastMotherboardId { get; set; } = string.Empty;
+    public Dictionary<string, FanHardwareProfile> HardwareProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<FanCurveConfig> Curves { get; set; } = new();
+    public Dictionary<string, string> CustomNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class FanHardwareProfile
+{
+    public string MotherboardId { get; set; } = string.Empty;
     public List<FanCurveConfig> Curves { get; set; } = new();
     public Dictionary<string, string> CustomNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
