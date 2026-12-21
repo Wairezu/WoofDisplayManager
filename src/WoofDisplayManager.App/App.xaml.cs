@@ -332,7 +332,7 @@ public partial class App : Application
         settingsItem.Click += (_, _) =>
         {
             ShowMainWindow();
-            _mainViewModel?.SelectSectionCommand.Execute("4");
+            _mainViewModel?.SelectSectionCommand.Execute("5");
         };
         contextMenu.Items.Add(settingsItem);
 

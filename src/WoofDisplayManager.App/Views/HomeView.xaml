@@ -70,6 +70,162 @@
                                        Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
+
+                    <!-- Home Wireless Batteries Widget ("Batterie dispositivi") -->
+                    <Border Background="{DynamicResource AppCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="14">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <ui:Button DockPanel.Dock="Right"
+                                           Content="{DynamicResource Str_HomeShowAll}"
+                                           Appearance="Transparent"
+                                           Foreground="{DynamicResource AppAccentBrush}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Padding="6,2"
+                                           Command="{Binding SelectSectionCommand}"
+                                           CommandParameter="4" />
+                                <TextBlock Text="{DynamicResource Str_HomeCardDeviceBatteries}"
+                                           FontWeight="SemiBold"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource AppTextBrush}"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <ScrollViewer MaxHeight="220"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <ItemsControl ItemsSource="{Binding Wireless.Devices}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource AppInnerCardBrush}"
+                                                        BorderBrush="{DynamicResource AppBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="10,7"
+                                                        Margin="0,0,0,6">
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <TextBlock DockPanel.Dock="Right"
+                                                                       Text="{Binding BatteryDisplayText}"
+                                                                       FontSize="11.5"
+                                                                       FontWeight="Bold"
+                                                                       VerticalAlignment="Center"
+                                                                       Margin="8,0,0,0">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
+                                                                                <Setter Property="Foreground" Value="#EF4444" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding HasBatteryLevel}" Value="False">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding KindGlyph}"
+                                                                           FontSize="14"
+                                                                           Margin="0,0,7,0"
+                                                                           VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding DisplayName}"
+                                                                           FontSize="12"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource AppTextBrush}"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           MaxWidth="175"
+                                                                           ToolTip="{Binding DisplayName}"
+                                                                           VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+
+                                                        <ProgressBar Minimum="0"
+                                                                     Maximum="100"
+                                                                     Height="5"
+                                                                     Margin="0,6,0,4"
+                                                                     Value="{Binding BatteryPercentValue}">
+                                                            <ProgressBar.Style>
+                                                                <Style TargetType="ProgressBar">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding HasBatteryLevel}" Value="False">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsLowBattery}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#EF4444" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ProgressBar.Style>
+                                                        </ProgressBar>
+
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding ConnectionStatusText}"
+                                                                       FontSize="10.5"
+                                                                       Foreground="{DynamicResource AppMutedTextBrush}" />
+                                                            <TextBlock Text=" • "
+                                                                       FontSize="10.5"
+                                                                       Foreground="{DynamicResource AppMutedTextBrush}">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasChargingStatus}" Value="False">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding ChargingStatusText}"
+                                                                       FontSize="10.5"
+                                                                       Foreground="{DynamicResource AppAccentBrush}">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasChargingStatus}" Value="False">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="{DynamicResource Str_WirelessEmptyState}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Wireless.HasDevices}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- Right Column: 4 Clean 1-Click Dashboard Cards -->

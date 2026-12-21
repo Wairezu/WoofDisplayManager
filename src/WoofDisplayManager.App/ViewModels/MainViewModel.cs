@@ -59,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject
     public BitmapSource AppLogoImage { get; } = TrayIconHelper.LoadAppIcon();
     public FansViewModel Fans { get; }
     public ArgbViewModel Argb { get; }
+    public WirelessDevicesViewModel Wireless { get; }
     public string AppVersionRaw { get; } = GetAppVersionRaw();
     public string AppVersionShort { get; } = $"v{GetAppVersionRaw()}";
     public string AppVersionDisplay { get; } = $"WoofDisplayHub v{GetAppVersionRaw()}";
@@ -229,6 +230,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         Fans = new FansViewModel(configService, fanControllerService, dispatcher);
         Argb = new ArgbViewModel(configService, openRgbService, dispatcher);
+        Wireless = new WirelessDevicesViewModel(
+            configService,
+            wirelessBatteryService,
+            localizationService,
+            state => _showBatteryPopup(state.ToLegacyBatteryInfo()),
+            dispatcher);
 
         _previewLandscapeBitmap = new WriteableBitmap(
             ScsiProtocol.DisplayWidth,

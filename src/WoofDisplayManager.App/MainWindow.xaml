@@ -105,13 +105,13 @@
                                        Padding="0"
                                        ToolTip="{DynamicResource Str_TooltipSettings}"
                                        Command="{Binding SelectSectionCommand}"
-                                       CommandParameter="4">
+                                       CommandParameter="5">
                                 <ui:Button.Style>
                                     <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
                                         <Setter Property="Appearance" Value="Secondary" />
                                         <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="4">
+                                            <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="5">
                                                 <Setter Property="Appearance" Value="Primary" />
                                                 <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
                                                 <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
@@ -347,6 +347,30 @@
                                 </Style>
                             </ui:Button.Style>
                         </ui:Button>
+
+                        <ui:Button Content="{DynamicResource Str_NavWireless}"
+                                   Icon="{ui:SymbolIcon BatteryCharge24}"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Margin="0,0,0,6"
+                                   Command="{Binding SelectSectionCommand}"
+                                   CommandParameter="4">
+                            <ui:Button.Style>
+                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                    <Setter Property="Appearance" Value="Transparent" />
+                                    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="4">
+                                            <Setter Property="Appearance" Value="Primary" />
+                                            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+                                            <Setter Property="MouseOverBackground" Value="{DynamicResource AppAccentHoverBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AppAccentForegroundBrush}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:Button.Style>
+                        </ui:Button>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -410,12 +434,25 @@
                         </views:ArgbView.Style>
                     </views:ArgbView>
 
+                    <views:WirelessDevicesView>
+                        <views:WirelessDevicesView.Style>
+                            <Style TargetType="views:WirelessDevicesView">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="4">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:WirelessDevicesView.Style>
+                    </views:WirelessDevicesView>
+
                     <views:SettingsView>
                         <views:SettingsView.Style>
                             <Style TargetType="views:SettingsView">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="4">
+                                    <DataTrigger Binding="{Binding SelectedSectionIndex}" Value="5">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
