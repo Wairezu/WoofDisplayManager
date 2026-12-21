@@ -243,6 +243,25 @@ public sealed class ConfigService
         ConfigChanged?.Invoke(this, Current);
     }
 
+    /// <summary>
+    /// Restores all application preferences to factory defaults without deleting
+    /// external user assets (images, GIFs, videos, or exported diagnostic logs).
+    /// Preserves <see cref="GeneralConfig.LastSeenAppVersion"/> so patch notes do not falsely re-open.
+    /// </summary>
+    public void ResetToDefaults()
+    {
+        lock (_syncLock)
+        {
+            string preservedVersion = Current.General.LastSeenAppVersion;
+            var fresh = new AppConfig();
+            fresh.General.LastSeenAppVersion = preservedVersion;
+            Current = Sanitize(fresh);
+            SaveInternal(Current);
+        }
+
+        ConfigChanged?.Invoke(this, Current);
+    }
+
     private void SaveInternal(AppConfig config)
     {
         var directory = Path.GetDirectoryName(ConfigFilePath);

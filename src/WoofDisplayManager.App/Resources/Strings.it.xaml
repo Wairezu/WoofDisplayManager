@@ -179,7 +179,8 @@
 
     <!-- Settings Page -->
     <sys:String x:Key="Str_SettingsTitle">Impostazioni</sys:String>
-    <sys:String x:Key="Str_SettingsSubtitle">Lingua, temi LCD, avvio automatico, comportamento alla chiusura, batteria wireless e aggiornamenti.</sys:String>
+    <sys:String x:Key="Str_SettingsSubtitle">Lingua, avvio automatico, comportamento alla chiusura, prestazioni, diagnostica e aggiornamenti.</sys:String>
+    <sys:String x:Key="Str_CardGeneral">Generali</sys:String>
     <sys:String x:Key="Str_CardAppearance">Lingua e stile</sys:String>
     <sys:String x:Key="Str_Language">Lingua interfaccia</sys:String>
     <sys:String x:Key="Str_ThemeLemonViolet">Lemon &amp; Viola</sys:String>
@@ -189,8 +190,21 @@
     <sys:String x:Key="Str_ThemeAmoled">AMOLED (Pitch Black)</sys:String>
     <sys:String x:Key="Str_ThemeMidnight">Midnight (Blu Notte)</sys:String>
     <sys:String x:Key="Str_ThemeWoofCyber">Woof Cyber</sys:String>
+    <sys:String x:Key="Str_CardStartupAndClose">Avvio e chiusura</sys:String>
+    <sys:String x:Key="Str_CardPerformance">Prestazioni</sys:String>
     <sys:String x:Key="Str_CardSystem">Sistema e sensori</sys:String>
     <sys:String x:Key="Str_CardUpdates">Aggiornamenti e informazioni</sys:String>
+    <sys:String x:Key="Str_StartMinimizedOption">Avvia ridotto a icona nella System Tray all'accensione di Windows</sys:String>
+    <sys:String x:Key="Str_PerfModeDesktop">Modalità prestazioni: Desktop (animazioni normali)</sys:String>
+    <sys:String x:Key="Str_PerfModeGaming">Modalità prestazioni: Gaming (risparmio risorse attivo)</sys:String>
+    <sys:String x:Key="Str_PerfModeDesc">WOOF Display Hub riduce automaticamente gli effetti decorativi durante i giochi a schermo intero per mantenere minimo l'impatto su CPU e GPU.</sys:String>
+    <sys:String x:Key="Str_ExportDiagnostics">Esporta log diagnostici</sys:String>
+    <sys:String x:Key="Str_ExportDiagnosticsDone">Report diagnostico sanitizzato esportato in: {0}</sys:String>
+    <sys:String x:Key="Str_ExportDiagnosticsError">Impossibile esportare il report diagnostico: {0}</sys:String>
+    <sys:String x:Key="Str_ResetDefaults">Ripristina impostazioni predefinite</sys:String>
+    <sys:String x:Key="Str_ResetDefaultsConfirmTitle">Ripristina impostazioni predefinite</sys:String>
+    <sys:String x:Key="Str_ResetDefaultsConfirmBody">Vuoi ripristinare tutte le impostazioni di WOOF Display Hub ai valori predefiniti? I file esterni (immagini, GIF, video e log esportati) non verranno eliminati.</sys:String>
+    <sys:String x:Key="Str_ResetDefaultsDone">Impostazioni predefinite ripristinate correttamente.</sys:String>
     <sys:String x:Key="Str_TooltipSettings">Apri Impostazioni</sys:String>
     <sys:String x:Key="Str_TooltipCheckUpdates">Controlla aggiornamenti su GitHub</sys:String>
     <sys:String x:Key="Str_TooltipInstallUpdate">Scarica e installa la nuova versione</sys:String>
@@ -199,7 +213,7 @@
     <sys:String x:Key="Str_PatchNotesSubtitle">WOOF Display Hub è stato aggiornato correttamente. Ecco il riepilogo delle modifiche:</sys:String>
     <sys:String x:Key="Str_PatchNotesClose">Chiudi</sys:String>
     <sys:String x:Key="Str_PatchNotesFallback">Aggiornamento completato con successo! Consulta il CHANGELOG o GitHub Releases per tutti i dettagli.</sys:String>
-    <sys:String x:Key="Str_StartWithWindows">Avvia automaticamente all'accensione di Windows (in background)</sys:String>
+    <sys:String x:Key="Str_StartWithWindows">Avvia automaticamente all'accensione di Windows</sys:String>
     <sys:String x:Key="Str_StartupVerified">Attivo — Task Scheduler verificato</sys:String>
     <sys:String x:Key="Str_StartupNeedsSync">Attivo — percorso da ri-sincronizzare</sys:String>
     <sys:String x:Key="Str_StartupInactive">Disattivo</sys:String>
@@ -226,7 +240,7 @@
     <sys:String x:Key="Str_AutoCheckUpdates">Controlla automaticamente nuovi aggiornamenti all'avvio</sys:String>
     <sys:String x:Key="Str_CheckNow">Controlla ora</sys:String>
     <sys:String x:Key="Str_DownloadAndInstall">Scarica e installa</sys:String>
-    <sys:String x:Key="Str_CardDisplayDiag">Hardware LCD e diagnostica</sys:String>
+    <sys:String x:Key="Str_CardDisplayDiag">Display e diagnostica</sys:String>
     <sys:String x:Key="Str_DefaultRotation">Orientamento LCD</sys:String>
     <sys:String x:Key="Str_ClearOnExit">Pulisci il display LCD alla chiusura dell'applicazione</sys:String>
     <sys:String x:Key="Str_ClearOnSleep">Pulisci il display LCD alla sospensione (Sleep) del PC</sys:String>

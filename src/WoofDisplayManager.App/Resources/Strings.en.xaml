@@ -179,7 +179,8 @@
 
     <!-- Settings Page -->
     <sys:String x:Key="Str_SettingsTitle">Settings</sys:String>
-    <sys:String x:Key="Str_SettingsSubtitle">Language, LCD themes, startup, close behavior, wireless battery alerts, and updates.</sys:String>
+    <sys:String x:Key="Str_SettingsSubtitle">Language, startup, close behavior, performance, diagnostics, and updates.</sys:String>
+    <sys:String x:Key="Str_CardGeneral">General</sys:String>
     <sys:String x:Key="Str_CardAppearance">Language &amp; Style</sys:String>
     <sys:String x:Key="Str_Language">Interface language</sys:String>
     <sys:String x:Key="Str_ThemeLemonViolet">Lemon &amp; Violet</sys:String>
@@ -189,8 +190,21 @@
     <sys:String x:Key="Str_ThemeAmoled">AMOLED (Pitch Black)</sys:String>
     <sys:String x:Key="Str_ThemeMidnight">Midnight (Deep Blue)</sys:String>
     <sys:String x:Key="Str_ThemeWoofCyber">Woof Cyber</sys:String>
+    <sys:String x:Key="Str_CardStartupAndClose">Startup &amp; Close</sys:String>
+    <sys:String x:Key="Str_CardPerformance">Performance</sys:String>
     <sys:String x:Key="Str_CardSystem">System &amp; Sensors</sys:String>
     <sys:String x:Key="Str_CardUpdates">Updates &amp; Information</sys:String>
+    <sys:String x:Key="Str_StartMinimizedOption">Start minimized to System Tray at Windows sign-in</sys:String>
+    <sys:String x:Key="Str_PerfModeDesktop">Performance mode: Desktop (normal animations)</sys:String>
+    <sys:String x:Key="Str_PerfModeGaming">Performance mode: Gaming (automatic low-overhead active)</sys:String>
+    <sys:String x:Key="Str_PerfModeDesc">WOOF Display Hub automatically throttles decorative effects during games to keep CPU and GPU overhead minimal.</sys:String>
+    <sys:String x:Key="Str_ExportDiagnostics">Export diagnostic log</sys:String>
+    <sys:String x:Key="Str_ExportDiagnosticsDone">Sanitized diagnostic report exported to: {0}</sys:String>
+    <sys:String x:Key="Str_ExportDiagnosticsError">Could not export diagnostic report: {0}</sys:String>
+    <sys:String x:Key="Str_ResetDefaults">Reset default settings</sys:String>
+    <sys:String x:Key="Str_ResetDefaultsConfirmTitle">Reset Default Settings</sys:String>
+    <sys:String x:Key="Str_ResetDefaultsConfirmBody">Do you want to reset all WOOF Display Hub settings to factory defaults? External files (images, GIFs, videos, and exported logs) will not be deleted.</sys:String>
+    <sys:String x:Key="Str_ResetDefaultsDone">Default settings restored successfully.</sys:String>
     <sys:String x:Key="Str_TooltipSettings">Open Settings</sys:String>
     <sys:String x:Key="Str_TooltipCheckUpdates">Check for updates on GitHub</sys:String>
     <sys:String x:Key="Str_TooltipInstallUpdate">Download and install new version</sys:String>
@@ -199,7 +213,7 @@
     <sys:String x:Key="Str_PatchNotesSubtitle">WOOF Display Hub was updated successfully. Here is what changed:</sys:String>
     <sys:String x:Key="Str_PatchNotesClose">Close</sys:String>
     <sys:String x:Key="Str_PatchNotesFallback">Update completed successfully! Check CHANGELOG or GitHub Releases for full details.</sys:String>
-    <sys:String x:Key="Str_StartWithWindows">Start automatically with Windows (in background)</sys:String>
+    <sys:String x:Key="Str_StartWithWindows">Start automatically with Windows</sys:String>
     <sys:String x:Key="Str_StartupVerified">Active — Task Scheduler verified</sys:String>
     <sys:String x:Key="Str_StartupNeedsSync">Active — path needs re-sync</sys:String>
     <sys:String x:Key="Str_StartupInactive">Disabled</sys:String>
@@ -226,7 +240,7 @@
     <sys:String x:Key="Str_AutoCheckUpdates">Automatically check for updates on startup</sys:String>
     <sys:String x:Key="Str_CheckNow">Check now</sys:String>
     <sys:String x:Key="Str_DownloadAndInstall">Download &amp; install</sys:String>
-    <sys:String x:Key="Str_CardDisplayDiag">LCD Hardware &amp; Diagnostics</sys:String>
+    <sys:String x:Key="Str_CardDisplayDiag">Display &amp; Diagnostics</sys:String>
     <sys:String x:Key="Str_DefaultRotation">LCD Orientation</sys:String>
     <sys:String x:Key="Str_ClearOnExit">Clear LCD screen when exiting application</sys:String>
     <sys:String x:Key="Str_ClearOnSleep">Clear LCD screen when PC enters Sleep</sys:String>

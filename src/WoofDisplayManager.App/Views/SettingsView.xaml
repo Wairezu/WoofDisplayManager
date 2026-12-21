@@ -14,7 +14,7 @@
                        Foreground="{DynamicResource AppMutedTextBrush}"
                        Margin="0,4,0,18" />
 
-            <!-- Card 1: Language & Unified Theme & Style -->
+            <!-- Card 1: General (Language only — Theme & Style lives in Home and Display LCD without duplication) -->
             <Border Background="{DynamicResource AppCardBrush}"
                     BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
@@ -22,43 +22,25 @@
                     Padding="18"
                     Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="{DynamicResource Str_CardAppearance}"
+                    <TextBlock Text="{DynamicResource Str_CardGeneral}"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource AppTextBrush}"
                                Margin="0,0,0,12" />
 
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="260" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="{DynamicResource Str_Language}"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource AppMutedTextBrush}"
-                                       Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableLanguages}"
-                                      SelectedItem="{Binding SelectedLanguageOption}"
-                                      DisplayMemberPath="DisplayName" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="{DynamicResource Str_ThemeAndStyle}"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource AppMutedTextBrush}"
-                                       Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding AvailableLcdThemes}"
-                                      SelectedItem="{Binding SelectedLcdThemeOption}"
-                                      DisplayMemberPath="DisplayName" />
-                        </StackPanel>
-                    </Grid>
+                    <TextBlock Text="{DynamicResource Str_Language}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableLanguages}"
+                              SelectedItem="{Binding SelectedLanguageOption}"
+                              DisplayMemberPath="DisplayName"
+                              Width="260"
+                              HorizontalAlignment="Left" />
                 </StackPanel>
             </Border>
 
-            <!-- Card 2: Auto-Start with Windows & System -->
+            <!-- Card 2: Startup & Close Behavior -->
             <Border Background="{DynamicResource AppCardBrush}"
                     BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
@@ -66,7 +48,7 @@
                     Padding="18"
                     Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="{DynamicResource Str_CardSystem}"
+                    <TextBlock Text="{DynamicResource Str_CardStartupAndClose}"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource AppTextBrush}"
@@ -75,12 +57,18 @@
                     <CheckBox Content="{DynamicResource Str_StartWithWindows}"
                               IsChecked="{Binding StartWithWindows}"
                               Margin="0,0,0,6" />
+
+                    <CheckBox Content="{DynamicResource Str_StartMinimizedOption}"
+                              IsChecked="{Binding StartMinimizedToTray}"
+                              IsEnabled="{Binding StartWithWindows}"
+                              Margin="24,0,0,8" />
+
                     <Border Background="{DynamicResource AppInnerCardBrush}"
                             BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="7"
                             Padding="10,6"
-                            Margin="24,0,0,12"
+                            Margin="24,0,0,14"
                             HorizontalAlignment="Left">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Ellipse Width="8" Height="8" Margin="0,0,8,0">
@@ -115,8 +103,56 @@
                               SelectedItem="{Binding SelectedCloseBehaviorOption}"
                               DisplayMemberPath="DisplayName"
                               Width="260"
-                              HorizontalAlignment="Left"
-                              Margin="0,0,0,14" />
+                              HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+
+            <!-- Card 3: Performance (Automatic Desktop/Gaming mode status + sensor polling interval) -->
+            <Border Background="{DynamicResource AppCardBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Str_CardPerformance}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Margin="0,0,0,12" />
+
+                    <Border Background="{DynamicResource AppInnerCardBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,8"
+                            Margin="0,0,0,10"
+                            HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="9" Height="9" Margin="0,0,8,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="#10B981" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsGamingPerformanceModeActive}" Value="True">
+                                                <Setter Property="Fill" Value="#F4F738" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding PerformanceModeStatusText}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppTextBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="{DynamicResource Str_PerfModeDesc}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12" />
 
                     <TextBlock Text="{DynamicResource Str_SensorPollInterval}"
                                FontSize="12"
@@ -130,7 +166,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- Card 4: Display Hardware & Diagnostics -->
+            <!-- Card 4: Display & Diagnostics (+ Sanitized Log Export & Reset to Defaults) -->
             <Border Background="{DynamicResource AppCardBrush}"
                     BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
@@ -180,7 +216,7 @@
                                FontSize="12"
                                Foreground="{DynamicResource AppMutedTextBrush}"
                                Margin="0,0,0,4" />
-                    <DockPanel>
+                    <DockPanel Margin="0,0,0,14">
                         <ui:Button DockPanel.Dock="Right"
                                    Content="{DynamicResource Str_OpenConfigFolder}"
                                    Icon="{ui:SymbolIcon FolderOpen24}"
@@ -189,10 +225,39 @@
                         <TextBox Text="{Binding ConfigFilePath, Mode=OneWay}"
                                  IsReadOnly="True" />
                     </DockPanel>
+
+                    <WrapPanel Orientation="Horizontal">
+                        <ui:Button Content="{DynamicResource Str_ExportDiagnostics}"
+                                   Icon="{ui:SymbolIcon DocumentText24}"
+                                   Command="{Binding ExportDiagnosticLogCommand}"
+                                   Margin="0,0,10,6" />
+                        <ui:Button Content="{DynamicResource Str_ResetDefaults}"
+                                   Icon="{ui:SymbolIcon ArrowReset24}"
+                                   Appearance="Secondary"
+                                   Command="{Binding ResetSettingsToDefaultsCommand}"
+                                   Margin="0,0,0,6" />
+                    </WrapPanel>
+
+                    <TextBlock Text="{Binding SettingsActionFeedback}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource AppAccentBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,6,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SettingsActionFeedback}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Border>
 
-            <!-- Card 5 (Bottom): Updates, About WoofDisplayHub & Clean Exit -->
+            <!-- Card 5 (Bottom): Updates, About WOOF Display Hub & Clean Exit -->
             <Border Background="{DynamicResource AppCardBrush}"
                     BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
