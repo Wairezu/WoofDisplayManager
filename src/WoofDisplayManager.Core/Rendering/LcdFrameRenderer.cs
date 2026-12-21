@@ -61,8 +61,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     private readonly SKPath _scratchPath = new();
     private readonly LcdThemePainter _themePainter = new();
     private readonly WoofVisualThemeEngine _themeEngine = new();
+    private readonly PerformanceModeTracker _performanceModeTracker = new();
     private ThemeDesignTokens _activeTokens = WoofThemeRegistry.Get(LcdThemeStyle.CleanModern);
     private string _lastFontFamilyKey = string.Empty;
+
+    public RenderPerformanceMode CurrentPerformanceMode => _performanceModeTracker.CurrentMode;
 
     private static readonly SKColor LemonVioletBg = new(0x12, 0x0E, 0x1B);
     private static readonly SKColor LemonVioletCard = new(0x1C, 0x15, 0x2B);
@@ -168,6 +171,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         var theme = _activeTokens.ToDescriptor();
         ApplyThemeTypography(_activeTokens.Typography);
 
+        var fps = _fpsProvider();
+        _performanceModeTracker.Update(fps, config.AutoSwitch.GameIdleGraceSeconds, _utcNowProvider().UtcDateTime);
+
         return effectiveMode switch
         {
             DisplayMode.GamingResources => RenderGamingMode(canvas, w, h, config, theme, elapsed),
@@ -211,7 +217,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     private void DrawScreenCastStatusCard(
         SKCanvas canvas, int w, int h, string title, string subtitle, LcdThemeDescriptor theme, TimeSpan elapsed)
     {
-        _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
+        _themeEngine.DrawBackground(canvas, w, h, _activeTokens, elapsed, _performanceModeTracker.AllowDecorativeThemeAnimations);
 
         var card = new SKRect(14f, h * 0.24f, w - 14f, h * 0.76f);
         _themePainter.DrawThemedCard(canvas, card, theme, 240, theme.PrimaryAccent);
@@ -239,6 +245,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     {
         bool hasCustomBg = false;
         bool animated = false;
+        bool allowDecorative = _performanceModeTracker.AllowDecorativeThemeAnimations;
 
         if (!string.IsNullOrWhiteSpace(config.Display.GamingBackgroundPath))
         {
@@ -254,11 +261,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 config.Display.GamingBackgroundPath,
                 config.Display.GamingBackgroundColorHex,
                 config.Display.BackgroundOverlayOpacity,
-                elapsed);
+                allowDecorative ? elapsed : TimeSpan.Zero) && allowDecorative;
         }
         else
         {
-            animated = _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
+            animated = _themeEngine.DrawBackground(canvas, w, h, _activeTokens, elapsed, allowDecorative);
         }
 
         var hw = _hardwareProvider();
@@ -368,7 +375,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             _fontMicro,
             _textPaint,
             TimeSpan.Zero,
-            allowDecorativeAnimation: true);
+            allowDecorativeAnimation: _performanceModeTracker.AllowDecorativeThemeAnimations);
     }
 
     private void DrawHudFpsCard(
@@ -574,7 +581,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         bool isPortrait = h > w;
 
         // 1. Procedural theme backdrop + subtle blurred album art tint
-        bool bgAnimated = _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
+        bool bgAnimated = _themeEngine.DrawBackground(canvas, w, h, _activeTokens, elapsed, _performanceModeTracker.AllowDecorativeThemeAnimations);
         if (_cachedBlurredBg is not null)
         {
             _fillPaint.Color = new SKColor(255, 255, 255, 36);
@@ -828,11 +835,13 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         bool isPortrait = h > w;
         var scene = ClassifyWeatherScene(weather);
         bool animated = false;
+        bool allowDecorative = _performanceModeTracker.AllowDecorativeThemeAnimations;
+        TimeSpan effectiveElapsed = allowDecorative ? elapsed : TimeSpan.Zero;
 
         if (!hasCustomBg)
         {
-            animated = _themePainter.DrawBackdrop(canvas, w, h, theme, elapsed);
-            if (DrawThemedWeatherAtmosphere(canvas, w, h, scene, theme, elapsed))
+            animated = _themeEngine.DrawBackground(canvas, w, h, _activeTokens, elapsed, allowDecorative);
+            if (DrawThemedWeatherAtmosphere(canvas, w, h, scene, theme, effectiveElapsed) && allowDecorative)
                 animated = true;
         }
 
@@ -917,12 +926,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             }
         }
 
-        if (!hasCustomBg)
+        if (!hasCustomBg && allowDecorative)
         {
             DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: true);
         }
 
-        return animated;
+        return animated && allowDecorative;
     }
 
     public static string FormatAmbientCityName(string? cityName)
@@ -998,16 +1007,17 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         bool isPortrait = h > w;
         float horizonY = isPortrait ? h * 0.62f : h * 0.64f;
         var scene = ClassifyWeatherScene(weather);
+        bool allowDecorative = _performanceModeTracker.AllowDecorativeThemeAnimations;
 
         // If user configured a custom background image/GIF/video, keep it visible without covering it with the opaque sky/sun!
         if (!hasCustomBg)
         {
             DrawWeatherReactiveSynthBackdrop(
-                canvas, w, h, horizonY, scene, elapsed,
+                canvas, w, h, horizonY, scene, allowDecorative ? elapsed : TimeSpan.Zero,
                 isOutrunStyle: true,
                 baseBgColor: SynthSkyTop,
                 gridColor: SynthFuchsia.WithAlpha(185),
-                animateGrid: true);
+                animateGrid: allowDecorative);
         }
         else
         {
@@ -1047,13 +1057,13 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             canvas.DrawText($"HUM {weather.HumidityPercent}% • {weather.WindSpeedKmh:0} km/h", glassRect.Right - 12f, glassRect.MidY + 17f, SKTextAlign.Right, _fontTiny, _textPaint);
         }
 
-        if (!hasCustomBg)
+        if (!hasCustomBg && allowDecorative)
         {
             DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: false);
         }
 
-        // Animated perspective grid & weather particles when using built-in Outrun backdrop
-        return !hasCustomBg;
+        // Animated perspective grid & weather particles ONLY in Desktop performance mode
+        return !hasCustomBg && allowDecorative;
     }
 
     // =========================================================================
