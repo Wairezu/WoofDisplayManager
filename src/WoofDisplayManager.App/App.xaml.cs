@@ -35,7 +35,8 @@ public partial class App : Application
     private MainWindow? _mainWindow;
     private TaskbarIcon? _trayIcon;
     private BatteryAlertWindow? _activeBatteryPopup;
-    private bool _isExiting;
+    private int _isExitingFlag;
+    private bool _isExiting => Volatile.Read(ref _isExitingFlag) != 0;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -112,12 +113,18 @@ public partial class App : Application
             ExitApplicationAsync,
             Dispatcher);
 
-        _mainWindow = new MainWindow(_mainViewModel, _configService, _displayService, () => _isExiting);
+        _mainWindow = new MainWindow(
+            _mainViewModel,
+            _configService,
+            _displayService,
+            () => Volatile.Read(ref _isExitingFlag) != 0,
+            ExitApplicationAsync);
         _mainWindow.Icon = TrayIconHelper.LoadAppIcon();
 
         InitializeTrayIcon();
         _localizationService.LanguageChanged += (_, _) => RebuildTrayMenu();
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SessionEnding += OnSessionEnding;
 
         _hardwareService.Start();
         _fpsService.Start();
@@ -134,6 +141,7 @@ public partial class App : Application
 
         if (startMinimized)
         {
+            _mainWindow.ShowInTaskbar = false;
             _displayService.IsPreviewActive = false;
         }
         else
@@ -267,10 +275,13 @@ public partial class App : Application
 
     private void InitializeTrayIcon()
     {
+        if (_trayIcon is not null)
+            return;
+
         _trayIcon = new TaskbarIcon
         {
             IconSource = TrayIconHelper.LoadAppIcon(),
-            ToolTipText = _localizationService?.GetString("Str_TrayTooltip", "WoofDisplayHub — Thermalright 360 LCD")
+            ToolTipText = _localizationService?.GetString("Str_TrayTooltip", "WOOF Display Hub")
         };
 
         _trayIcon.TrayMouseDoubleClick += (_, _) => ShowMainWindow();
@@ -282,13 +293,13 @@ public partial class App : Application
         if (_trayIcon is null || _localizationService is null)
             return;
 
-        _trayIcon.ToolTipText = _localizationService.GetString("Str_TrayTooltip", "WoofDisplayHub — Thermalright 360 LCD");
+        _trayIcon.ToolTipText = _localizationService.GetString("Str_TrayTooltip", "WOOF Display Hub");
 
         var contextMenu = new ContextMenu();
 
         var openItem = new MenuItem
         {
-            Header = _localizationService.GetString("Str_TrayOpen", "Apri WoofDisplayHub"),
+            Header = _localizationService.GetString("Str_TrayOpen", "Apri WOOF Display Hub"),
             FontWeight = FontWeights.SemiBold
         };
         openItem.Click += (_, _) => ShowMainWindow();
@@ -334,8 +345,10 @@ public partial class App : Application
 
     public void ShowMainWindow()
     {
-        if (_mainWindow is null || _displayService is null)
+        if (_mainWindow is null || _displayService is null || _isExiting)
             return;
+
+        _mainWindow.ShowInTaskbar = true;
 
         if (!_mainWindow.IsVisible)
             _mainWindow.Show();
@@ -350,6 +363,29 @@ public partial class App : Application
         {
             _ = TryShowPostUpdatePatchNotesAsync();
         }
+    }
+
+    private void OnSessionEnding(object? sender, SessionEndingCancelEventArgs e)
+    {
+        // Never block Windows shutdown/logoff with a confirmation dialog.
+        // Execute fast, safe hardware cleanup (BIOS fan restore, LCD clear, tray dispose).
+        e.Cancel = false;
+        SafeShutdownSyncForSessionEnding();
+    }
+
+    private void SafeShutdownSyncForSessionEnding()
+    {
+        if (Interlocked.Exchange(ref _isExitingFlag, 1) != 0)
+            return;
+
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SessionEnding -= OnSessionEnding;
+
+        try { _fanControllerService?.RestoreDefaultFanControl(); } catch { /* ignore */ }
+        try { _displayService?.HandleSystemSuspend(); } catch { /* ignore */ }
+        try { _trayIcon?.Dispose(); } catch { /* ignore */ }
+        try { _singleInstanceMutex?.ReleaseMutex(); } catch { /* ignore */ }
+        try { _singleInstanceMutex?.Dispose(); } catch { /* ignore */ }
     }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
@@ -371,11 +407,11 @@ public partial class App : Application
 
     public async Task ExitApplicationAsync()
     {
-        if (_isExiting)
+        if (Interlocked.Exchange(ref _isExitingFlag, 1) != 0)
             return;
 
-        _isExiting = true;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SessionEnding -= OnSessionEnding;
 
         if (_activeBatteryPopup is not null)
         {
@@ -429,6 +465,7 @@ public partial class App : Application
         _themeService?.Dispose();
         _renderer?.Dispose();
         _trayIcon?.Dispose();
+        _trayIcon = null;
         _mainWindow?.Close();
 
         try { _singleInstanceMutex?.ReleaseMutex(); } catch { /* ignore */ }

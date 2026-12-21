@@ -318,12 +318,28 @@ public enum AppTheme
     WoofCyber = 6
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CloseBehavior
+{
+    AskEveryTime = 0,
+    MinimizeToTray = 1,
+    ExitApplication = 2
+}
+
 public sealed class GeneralConfig
 {
     public string Language { get; set; } = "it";
     public AppTheme Theme { get; set; } = AppTheme.LemonViolet;
     public int SensorPollIntervalMs { get; set; } = 1000;
-    public bool MinimizeToTrayOnClose { get; set; } = true;
+    public CloseBehavior CloseBehavior { get; set; } = CloseBehavior.AskEveryTime;
+
+    [JsonIgnore]
+    public bool MinimizeToTrayOnClose
+    {
+        get => CloseBehavior == CloseBehavior.MinimizeToTray;
+        set => CloseBehavior = value ? CloseBehavior.MinimizeToTray : CloseBehavior.ExitApplication;
+    }
+
     public bool ClearDisplayOnExit { get; set; } = true;
     public bool ClearDisplayOnSleep { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;

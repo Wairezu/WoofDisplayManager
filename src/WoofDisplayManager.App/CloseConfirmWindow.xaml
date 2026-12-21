@@ -1,0 +1,94 @@
+<ui:FluentWindow x:Class="WoofDisplayManager.App.CloseConfirmWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="{DynamicResource Str_CloseDialogTitle}"
+                 Width="470"
+                 SizeToContent="Height"
+                 ResizeMode="NoResize"
+                 WindowStartupLocation="CenterOwner"
+                 ShowInTaskbar="False"
+                 Background="{DynamicResource AppBackgroundBrush}"
+                 Foreground="{DynamicResource AppTextBrush}"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 WindowCornerPreference="Round">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="34" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="{DynamicResource AppBackgroundBrush}"
+                BorderBrush="{DynamicResource AppTitleBarBorderBrush}"
+                BorderThickness="0,0,0,1">
+            <ui:TitleBar x:Name="DialogTitleBar"
+                         Title="{DynamicResource Str_AppName}"
+                         Height="34"
+                         ShowMinimize="False"
+                         ShowMaximize="False"
+                         ShowClose="True"
+                         VerticalAlignment="Center" />
+        </Border>
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource AppSurfaceBrush}"
+                Padding="22,18,22,20">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                    <Image x:Name="AppLogoImage"
+                           Width="36"
+                           Height="36"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           Margin="0,0,12,0" />
+                    <TextBlock Text="{DynamicResource Str_CloseDialogTitle}"
+                               FontSize="16.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <TextBlock Text="{DynamicResource Str_CloseDialogDescription}"
+                           FontSize="13"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
+                           TextWrapping="Wrap"
+                           LineHeight="20"
+                           Margin="0,0,0,14" />
+
+                <CheckBox x:Name="DontAskAgainCheckBox"
+                          Content="{DynamicResource Str_CloseDialogDontAskAgain}"
+                          IsChecked="False"
+                          Foreground="{DynamicResource AppTextBrush}"
+                          Margin="0,0,0,18" />
+
+                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <ui:Button Content="{DynamicResource Str_CloseDialogCancel}"
+                               IsCancel="True"
+                               Appearance="Secondary"
+                               Padding="14,8"
+                               Margin="0,0,8,0"
+                               Click="OnCancelClicked" />
+
+                    <ui:Button Content="{DynamicResource Str_CloseDialogExit}"
+                               Appearance="Danger"
+                               Padding="14,8"
+                               Margin="0,0,8,0"
+                               Click="OnExitClicked" />
+
+                    <ui:Button x:Name="MinimizeButton"
+                               Content="{DynamicResource Str_CloseDialogMinimize}"
+                               IsDefault="True"
+                               Appearance="Primary"
+                               Background="{DynamicResource AppAccentBrush}"
+                               MouseOverBackground="{DynamicResource AppAccentHoverBrush}"
+                               Foreground="{DynamicResource AppAccentForegroundBrush}"
+                               FontWeight="SemiBold"
+                               Padding="16,8"
+                               Click="OnMinimizeClicked" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

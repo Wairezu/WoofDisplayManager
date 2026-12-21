@@ -102,9 +102,21 @@
                         </StackPanel>
                     </Border>
 
-                    <CheckBox Content="{DynamicResource Str_MinimizeToTray}"
-                              IsChecked="{Binding MinimizeToTrayOnClose}"
-                              Margin="0,0,0,12" />
+                    <TextBlock Text="{DynamicResource Str_CloseBehaviorSection}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextBrush}"
+                               Margin="0,2,0,4" />
+                    <TextBlock Text="{DynamicResource Str_CloseBehaviorWhenPressingX}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableCloseBehaviors}"
+                              SelectedItem="{Binding SelectedCloseBehaviorOption}"
+                              DisplayMemberPath="DisplayName"
+                              Width="260"
+                              HorizontalAlignment="Left"
+                              Margin="0,0,0,14" />
 
                     <TextBlock Text="{DynamicResource Str_SensorPollInterval}"
                                FontSize="12"

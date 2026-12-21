@@ -22,6 +22,7 @@ public sealed record ThemeOption(AppTheme Theme, string DisplayName);
 public sealed record LcdThemeOption(LcdThemeStyle Style, string DisplayName);
 public sealed record ScreenCastFitOption(ScreenCastFitMode Mode, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
+public sealed record CloseBehaviorOption(CloseBehavior Behavior, string DisplayName);
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -88,11 +89,14 @@ public sealed partial class MainViewModel : ObservableObject
         new(2000, "2000 ms (2 s)")
     ];
 
+    public ObservableCollection<CloseBehaviorOption> AvailableCloseBehaviors { get; } = new();
+
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
     [ObservableProperty] private LcdThemeOption? _selectedLcdThemeOption;
     [ObservableProperty] private ScreenCastFitOption? _selectedScreenCastFitOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
+    [ObservableProperty] private CloseBehaviorOption? _selectedCloseBehaviorOption;
 
     // Navigation: 0 = Home (default), 1 = Display, 2 = Fans, 3 = ARGB, 4 = Settings
     [ObservableProperty] private int _selectedSectionIndex;
@@ -247,6 +251,7 @@ public sealed partial class MainViewModel : ObservableObject
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
+        RebuildLocalizedCloseBehaviorOptions(_configService.Current.General.CloseBehavior);
         LoadFromConfig(_configService.Current);
         RefreshMonitors();
         RefreshWindows();
@@ -259,6 +264,7 @@ public sealed partial class MainViewModel : ObservableObject
         _hardwareService.SnapshotUpdated += OnHardwareSnapshotUpdated;
         _weatherService.WeatherUpdated += OnWeatherUpdated;
         _wirelessBatteryService.DevicesUpdated += OnWirelessDevicesUpdated;
+        _configService.ConfigChanged += (_, cfg) => _dispatcher.BeginInvoke(() => SyncCloseBehaviorFromConfig(cfg.General.CloseBehavior));
         _localizationService.LanguageChanged += (_, _) => _dispatcher.BeginInvoke(OnLanguageChangedUi);
         _themeService.ThemeChanged += (_, _) => _dispatcher.BeginInvoke(() => ThemeVersion++);
 
@@ -337,11 +343,54 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void RebuildLocalizedCloseBehaviorOptions(CloseBehavior selected)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableCloseBehaviors.Clear();
+            AvailableCloseBehaviors.Add(new CloseBehaviorOption(
+                CloseBehavior.AskEveryTime,
+                _localizationService.GetString("Str_CloseBehaviorAsk", "Chiedi ogni volta")));
+            AvailableCloseBehaviors.Add(new CloseBehaviorOption(
+                CloseBehavior.MinimizeToTray,
+                _localizationService.GetString("Str_CloseBehaviorMinimize", "Riduci in background")));
+            AvailableCloseBehaviors.Add(new CloseBehaviorOption(
+                CloseBehavior.ExitApplication,
+                _localizationService.GetString("Str_CloseBehaviorExit", "Esci dall'applicazione")));
+
+            SelectedCloseBehaviorOption = AvailableCloseBehaviors.FirstOrDefault(o => o.Behavior == selected)
+                ?? AvailableCloseBehaviors[0];
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
+    private void SyncCloseBehaviorFromConfig(CloseBehavior behavior)
+    {
+        if (SelectedCloseBehaviorOption?.Behavior == behavior)
+            return;
+
+        _isLoadingConfig = true;
+        try
+        {
+            SelectedCloseBehaviorOption = AvailableCloseBehaviors.FirstOrDefault(o => o.Behavior == behavior)
+                ?? AvailableCloseBehaviors.FirstOrDefault();
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
+        RebuildLocalizedCloseBehaviorOptions(_configService.Current.General.CloseBehavior);
         RefreshStartupStatus();
         RefreshLocalizedDynamicStrings();
     }
@@ -783,6 +832,14 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     partial void OnGameIdleGraceSecondsChanged(int value) => UpdateConfig(c => c.AutoSwitch.GameIdleGraceSeconds = Math.Clamp(value, 0, 15));
+
+    partial void OnSelectedCloseBehaviorOptionChanged(CloseBehaviorOption? value)
+    {
+        if (_isLoadingConfig || value is null)
+            return;
+
+        UpdateConfig(c => c.General.CloseBehavior = value.Behavior);
+    }
 
     partial void OnMinimizeToTrayOnCloseChanged(bool value) => UpdateConfig(c => c.General.MinimizeToTrayOnClose = value);
     partial void OnClearDisplayOnExitChanged(bool value) => UpdateConfig(c => c.General.ClearDisplayOnExit = value);
