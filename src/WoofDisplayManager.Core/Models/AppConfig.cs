@@ -29,30 +29,27 @@ public enum ScreenCastFitMode
 }
 
 /// <summary>
-/// Unified 10-theme selector ("Temi e stile") applied consistently across
+/// Unified 7-theme selector ("Temi e stile") applied consistently across
 /// Gaming Stats, Music, Ambient Weather, Screen Cast status cards, and Wireless Notification popups.
-/// Includes automatic migration from v1.0 and legacy/removed theme names.
+/// Includes automatic migration from v1.0 / v1.1 and legacy/removed theme names with safe fallback to Clean.
 /// </summary>
 [JsonConverter(typeof(LcdThemeStyleJsonConverter))]
 public enum LcdThemeStyle
 {
     CleanModern = 0,
     CyberpunkSynthwave = 1,
-    Matrix = 2,
     AncientRome = 3,
     Western = 4,
-    Lovecraftian = 5,
     ComicBook = 6,
     Pompompurin = 9,
-    Zelda = 10,
     Retro8Bit = 11
 }
 
 /// <summary>
-/// Tolerant JSON converter for <see cref="LcdThemeStyle"/> that cleanly migrates v1.0/legacy theme strings
-/// (e.g. "Digital Rain", "Eldritch", "Comic Book", "Pastel Paws", "Enchanted Realms", "8-Bit Retro",
-/// "CyberTerminal", "VaporNeon", "OutrunSunset", "GamingCyberpunk") and safely falls back removed themes
-/// ("Noir Vigilante", "Heroic Pulse", "DcStyle", "MarvelStyle", "Cybersecurity") to <see cref="LcdThemeStyle.CleanModern"/>.
+/// Tolerant JSON converter for <see cref="LcdThemeStyle"/> that cleanly migrates legacy/v1.0/v1.1 theme strings
+/// and safely falls back all removed themes ("Matrix", "Digital Rain", "Lovecraft", "Lovecraftian", "Eldritch",
+/// "Zelda", "Enchanted Realms", "Noir Vigilante", "DcStyle", "Heroic Pulse", "MarvelStyle", "Cybersecurity")
+/// to <see cref="LcdThemeStyle.CleanModern"/>.
 /// </summary>
 public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
 {
@@ -65,6 +62,16 @@ public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
 
         // Removed themes: fall back safely to Clean
         if (trimmed.Equals("Cybersecurity", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Matrix", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("DigitalRain", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Digital Rain", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Lovecraft", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Lovecraftian", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Lovecraftiano", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Eldritch", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Zelda", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("EnchantedRealms", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Enchanted Realms", StringComparison.OrdinalIgnoreCase)
             || trimmed.Equals("DcStyle", StringComparison.OrdinalIgnoreCase)
             || trimmed.Equals("MarvelStyle", StringComparison.OrdinalIgnoreCase)
             || trimmed.Equals("NoirVigilante", StringComparison.OrdinalIgnoreCase)
@@ -81,18 +88,15 @@ public sealed class LcdThemeStyleJsonConverter : JsonConverter<LcdThemeStyle>
             return parsed;
         }
 
-        // Exact v1.1 display names + v1.0 / legacy aliases
+        // Exact 7 display names + legacy aliases
         return trimmed.ToLowerInvariant() switch
         {
             "clean" or "clean & modern" => LcdThemeStyle.CleanModern,
             "cyberpunk" or "cyberterminal" or "vaporneon" or "outrunsunset" or "gamingcyberpunk" => LcdThemeStyle.CyberpunkSynthwave,
-            "matrix" or "digitalrain" or "digital rain" => LcdThemeStyle.Matrix,
             "spqr" or "s.p.q.r." or "antica roma" => LcdThemeStyle.AncientRome,
             "western" => LcdThemeStyle.Western,
-            "lovecraft" or "eldritch" or "lovecraftiano" => LcdThemeStyle.Lovecraftian,
             "comics" or "comic book" or "fumetto" => LcdThemeStyle.ComicBook,
             "pompompurin" or "pastelpaws" or "pastel paws" => LcdThemeStyle.Pompompurin,
-            "zelda" or "enchantedrealms" or "enchanted realms" => LcdThemeStyle.Zelda,
             "8-bit" or "8-bit retro" or "8bit" => LcdThemeStyle.Retro8Bit,
             _ => LcdThemeStyle.CleanModern
         };
@@ -370,6 +374,13 @@ public enum AppTheme
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
+public enum AppColorMode
+{
+    WoofOriginal = 0,
+    FollowLcdTheme = 1
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum CloseBehavior
 {
     AskEveryTime = 0,
@@ -381,6 +392,7 @@ public sealed class GeneralConfig
 {
     public string Language { get; set; } = "it";
     public AppTheme Theme { get; set; } = AppTheme.LemonViolet;
+    public AppColorMode ColorMode { get; set; } = AppColorMode.WoofOriginal;
     public int SensorPollIntervalMs { get; set; } = 1000;
     public CloseBehavior CloseBehavior { get; set; } = CloseBehavior.AskEveryTime;
 

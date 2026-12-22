@@ -306,4 +306,8 @@
     <sys:String x:Key="Str_WirelessNotifSilenceGaming">Silence non-urgent notifications while gaming</sys:String>
     <sys:String x:Key="Str_WirelessPerDeviceNotif">Per-device settings</sys:String>
     <sys:String x:Key="Str_WirelessResetGlobalRules">Reset to global</sys:String>
+    <sys:String x:Key="Str_AppColorMode">Application colors</sys:String>
+    <sys:String x:Key="Str_AppColorModeHint">Choose whether to keep the original WOOF look (purple/yellow) or adapt the app to the active LCD theme.</sys:String>
+    <sys:String x:Key="Str_AppColorModeOriginal">WOOF Original</sys:String>
+    <sys:String x:Key="Str_AppColorModeFollowLcd">Follow LCD Theme</sys:String>
 </ResourceDictionary>

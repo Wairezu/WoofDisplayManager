@@ -12,7 +12,6 @@ public enum LcdCardFrameStyle
     DoubleRule = 3,
     PixelStep = 4,
     ComicBold = 5,
-    BracketTech = 6,
     KawaiiPill = 7
 }
 
@@ -20,19 +19,16 @@ public enum LcdBackdropMotif
 {
     Clean = 0,
     OutrunSynthwave = 1,
-    MatrixRain = 2,
     AncientRome = 3,
     WesternSaloon = 4,
-    LovecraftAbyss = 5,
     ComicHalftone = 6,
     PompompurinKawaii = 9,
-    ZeldaHyrule = 10,
     Retro8BitGrid = 11
 }
 
 /// <summary>
-/// Compatibility descriptor facade over <see cref="ThemeDesignTokens"/> for the 10 themes in
-/// WOOF Visual Theme Engine 2.0.
+/// Compatibility descriptor facade over <see cref="ThemeDesignTokens"/> for the 7 themes in
+/// WOOF Visual Theme Engine.
 /// </summary>
 public sealed record LcdThemeDescriptor(
     LcdThemeStyle Style,

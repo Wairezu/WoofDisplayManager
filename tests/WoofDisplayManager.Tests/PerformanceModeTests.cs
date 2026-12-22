@@ -35,7 +35,7 @@ public sealed class PerformanceModeTests
     public void GamingPerformanceMode_ThrottlesDecorativeThemeAnimations_WhileKeepingLiveTelemetryActive()
     {
         var cfg = new AppConfig();
-        cfg.Display.ThemeStyle = LcdThemeStyle.Matrix; // Digital Rain has decorative rain animation
+        cfg.Display.ThemeStyle = LcdThemeStyle.Retro8Bit; // 8-Bit has decorative twinkling star animation
         cfg.AutoSwitch.GameIdleGraceSeconds = 0;
 
         var hw1 = new HardwareSnapshot(55f, 35f, 60f, 40f, 16f, 32f, 50f, "CPU", "GPU", true, DateTime.UtcNow);

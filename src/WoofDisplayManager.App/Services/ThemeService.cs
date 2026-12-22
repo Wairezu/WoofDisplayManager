@@ -18,6 +18,7 @@ public sealed class ThemeService : IDisposable
     private bool _disposed;
 
     public AppTheme RequestedTheme { get; private set; } = AppTheme.LemonViolet;
+    public AppColorMode ActiveColorMode { get; private set; } = AppColorMode.WoofOriginal;
     public ThemePalette CurrentPalette { get; private set; } = ThemePaletteResolver.GetPalette(AppTheme.LemonViolet);
 
     public event EventHandler<ThemePalette>? ThemeChanged;
@@ -35,6 +36,19 @@ public sealed class ThemeService : IDisposable
         RequestedTheme = theme;
         bool systemLight = IsWindowsLightThemeEnabled();
         var palette = ThemePaletteResolver.GetPalette(theme, systemLight);
+        ApplyResolvedPalette(palette);
+    }
+
+    public void ApplyAppColorMode(AppColorMode colorMode, LcdThemeStyle lcdTheme, string? userAccentHex = null)
+    {
+        ActiveColorMode = colorMode;
+        var palette = ThemePaletteResolver.GetPaletteForAppColorMode(colorMode, lcdTheme, userAccentHex);
+        RequestedTheme = palette.ResolvedTheme;
+        ApplyResolvedPalette(palette);
+    }
+
+    private void ApplyResolvedPalette(ThemePalette palette)
+    {
         CurrentPalette = palette;
 
         var app = Application.Current;

@@ -161,4 +161,172 @@ public static class ThemePaletteResolver
                 GraphTooltipBgHex: "#DC151D2B")
         };
     }
+
+    /// <summary>
+    /// Resolves the Windows application chrome palette for the requested <see cref="AppColorMode"/>.
+    /// <see cref="AppColorMode.WoofOriginal"/> always preserves the iconic WOOF purple/lemon design.
+    /// <see cref="AppColorMode.FollowLcdTheme"/> adapts app panels, borders, buttons, and menus to the active LCD theme.
+    /// </summary>
+    public static ThemePalette GetPaletteForAppColorMode(
+        AppColorMode colorMode,
+        LcdThemeStyle lcdTheme,
+        string? userAccentHex = null)
+    {
+        if (colorMode != AppColorMode.FollowLcdTheme)
+            return GetPalette(AppTheme.LemonViolet);
+
+        return lcdTheme switch
+        {
+            LcdThemeStyle.CleanModern => BuildCleanFollowPalette(userAccentHex),
+
+            LcdThemeStyle.CyberpunkSynthwave => new ThemePalette(
+                ResolvedTheme: AppTheme.WoofCyber,
+                IsLight: false,
+                SurfaceHex: "#0D071B",
+                SidebarHex: "#110924",
+                CardHex: "#190F30",
+                InnerCardHex: "#241645",
+                BorderHex: "#62257A",
+                AccentHex: "#00F0FF",
+                AccentHoverHex: "#4CF6FF",
+                AccentForegroundHex: "#0B0617",
+                SecondaryAccentHex: "#FF2A85",
+                TextHex: "#F8F7FF",
+                MutedTextHex: "#C7B6E8",
+                BannerBgHex: "#291248",
+                GraphBgHex: "#0B0616",
+                GraphGridHex: "#3000F0FF",
+                GraphAreaHex: "#38FF2A85",
+                GraphTooltipBgHex: "#EE190F30"),
+
+            LcdThemeStyle.AncientRome => new ThemePalette(
+                ResolvedTheme: AppTheme.Dark,
+                IsLight: false,
+                SurfaceHex: "#171310",
+                SidebarHex: "#1E1813",
+                CardHex: "#27201A",
+                InnerCardHex: "#342A21",
+                BorderHex: "#8D7035",
+                AccentHex: "#E6BD5A",
+                AccentHoverHex: "#F2CE74",
+                AccentForegroundHex: "#171310",
+                SecondaryAccentHex: "#C93838",
+                TextHex: "#FAF2DF",
+                MutedTextHex: "#C7B99D",
+                BannerBgHex: "#342419",
+                GraphBgHex: "#14100D",
+                GraphGridHex: "#33E6BD5A",
+                GraphAreaHex: "#38C93838",
+                GraphTooltipBgHex: "#EE27201A"),
+
+            LcdThemeStyle.Western => new ThemePalette(
+                ResolvedTheme: AppTheme.Dark,
+                IsLight: false,
+                SurfaceHex: "#1A120B",
+                SidebarHex: "#22160D",
+                CardHex: "#2C1D11",
+                InnerCardHex: "#3A2717",
+                BorderHex: "#8B5A2B",
+                AccentHex: "#E8A84C",
+                AccentHoverHex: "#F5BE6B",
+                AccentForegroundHex: "#1A120B",
+                SecondaryAccentHex: "#D95F38",
+                TextHex: "#FBF0D9",
+                MutedTextHex: "#CBB38E",
+                BannerBgHex: "#3B2414",
+                GraphBgHex: "#160F09",
+                GraphGridHex: "#33E8A84C",
+                GraphAreaHex: "#38D95F38",
+                GraphTooltipBgHex: "#EE2C1D11"),
+
+            LcdThemeStyle.ComicBook => new ThemePalette(
+                ResolvedTheme: AppTheme.Dark,
+                IsLight: false,
+                SurfaceHex: "#141224",
+                SidebarHex: "#100E1D",
+                CardHex: "#1F1B36",
+                InnerCardHex: "#2B254A",
+                BorderHex: "#E63946",
+                AccentHex: "#FFE500",
+                AccentHoverHex: "#FFF04D",
+                AccentForegroundHex: "#0B0B10",
+                SecondaryAccentHex: "#00D4FF",
+                TextHex: "#FFFFFF",
+                MutedTextHex: "#C8C2E6",
+                BannerBgHex: "#2F1938",
+                GraphBgHex: "#110F1F",
+                GraphGridHex: "#3300D4FF",
+                GraphAreaHex: "#38FFE500",
+                GraphTooltipBgHex: "#EE1F1B36"),
+
+            LcdThemeStyle.Pompompurin => new ThemePalette(
+                ResolvedTheme: AppTheme.Light,
+                IsLight: true,
+                SurfaceHex: "#FFF6DC",
+                SidebarHex: "#FFEFBF",
+                CardHex: "#FFFFFF",
+                InnerCardHex: "#FFF9E8",
+                BorderHex: "#E2BE82",
+                AccentHex: "#F2B63D",
+                AccentHoverHex: "#F7C863",
+                AccentForegroundHex: "#3D240E",
+                SecondaryAccentHex: "#F08AA8",
+                TextHex: "#4A2E14",
+                MutedTextHex: "#7E5B3A",
+                BannerBgHex: "#FFEBC2",
+                GraphBgHex: "#FFFDF5",
+                GraphGridHex: "#388C5E35",
+                GraphAreaHex: "#44F2B63D",
+                GraphTooltipBgHex: "#F2FFFFFF"),
+
+            LcdThemeStyle.Retro8Bit => new ThemePalette(
+                ResolvedTheme: AppTheme.Dark,
+                IsLight: false,
+                SurfaceHex: "#0B0E1E",
+                SidebarHex: "#080A16",
+                CardHex: "#121730",
+                InnerCardHex: "#1B2246",
+                BorderHex: "#3E56A8",
+                AccentHex: "#5DFC62",
+                AccentHoverHex: "#87FF8B",
+                AccentForegroundHex: "#0B0E1E",
+                SecondaryAccentHex: "#FFDF3B",
+                TextHex: "#F2F6FF",
+                MutedTextHex: "#9BAAD6",
+                BannerBgHex: "#16244A",
+                GraphBgHex: "#080B18",
+                GraphGridHex: "#335DFC62",
+                GraphAreaHex: "#365DFC62",
+                GraphTooltipBgHex: "#EE121730"),
+
+            _ => GetPalette(AppTheme.LemonViolet)
+        };
+    }
+
+    private static ThemePalette BuildCleanFollowPalette(string? userAccentHex)
+    {
+        var basePalette = GetPalette(AppTheme.LemonViolet);
+        if (string.IsNullOrWhiteSpace(userAccentHex)
+            || !SkiaSharp.SKColor.TryParse(userAccentHex.Trim(), out var accent))
+        {
+            return basePalette;
+        }
+
+        string accentHex = $"#{accent.Red:X2}{accent.Green:X2}{accent.Blue:X2}";
+        var hover = new SkiaSharp.SKColor(
+            (byte)Math.Min(255, accent.Red + 20),
+            (byte)Math.Min(255, accent.Green + 20),
+            (byte)Math.Min(255, accent.Blue + 20));
+        string hoverHex = $"#{hover.Red:X2}{hover.Green:X2}{hover.Blue:X2}";
+
+        double luminance = (0.299 * accent.Red + 0.587 * accent.Green + 0.114 * accent.Blue) / 255.0;
+        string fgHex = luminance >= 0.55 ? "#120E1B" : "#FFFFFF";
+
+        return basePalette with
+        {
+            AccentHex = accentHex,
+            AccentHoverHex = hoverHex,
+            AccentForegroundHex = fgHex
+        };
+    }
 }

@@ -174,7 +174,11 @@ public sealed class MusicTimelineAndSpectrumTests
     [Theory]
     [InlineData(LcdThemeStyle.CleanModern)]
     [InlineData(LcdThemeStyle.CyberpunkSynthwave)]
-    [InlineData(LcdThemeStyle.Zelda)]
+    [InlineData(LcdThemeStyle.AncientRome)]
+    [InlineData(LcdThemeStyle.Western)]
+    [InlineData(LcdThemeStyle.ComicBook)]
+    [InlineData(LcdThemeStyle.Pompompurin)]
+    [InlineData(LcdThemeStyle.Retro8Bit)]
     public void LcdFrameRenderer_MusicPresets_RenderRealTimelineAndPauseStopsAnimation(LcdThemeStyle style)
     {
         var t0 = new DateTimeOffset(2026, 12, 18, 18, 30, 0, TimeSpan.Zero);

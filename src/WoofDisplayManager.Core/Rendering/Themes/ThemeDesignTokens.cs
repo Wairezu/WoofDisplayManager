@@ -17,13 +17,10 @@ public enum ThemeGaugeStyle
 {
     CleanSmoothArc = 0,
     CyberpunkSegmentedNeon = 1,
-    DigitalRainMatrixBar = 2,
     SpqrLaurelArch = 3,
     WesternDialCompass = 4,
-    EldritchRuneRing = 5,
     ComicHalftoneBurst = 6,
     PastelPawsBubbleRing = 9,
-    EnchantedTriforceCrest = 10,
     Retro8BitPixelBlocks = 11
 }
 
@@ -31,13 +28,10 @@ public enum ThemeSpectrumStyle
 {
     SmoothRoundedBars = 0,
     CyberNeonSegmented = 1,
-    MatrixAsciiColumns = 2,
     RomanFlutedPillars = 3,
     WesternNotchedBars = 4,
-    EldritchWaveSpikes = 5,
     ComicBoldStripes = 6,
     PastelDotCapsules = 9,
-    EnchantedRuneCrystals = 10,
     Retro8BitLedBlocks = 11
 }
 
@@ -45,19 +39,16 @@ public enum ThemeWeatherStyle
 {
     MinimalClean = 0,
     OutrunSynthwave = 1,
-    MatrixTerminal = 2,
     ClassicalMarble = 3,
     WesternSkyline = 4,
-    EldritchMist = 5,
     ComicHalftoneSky = 6,
     PastelCozySky = 9,
-    EnchantedRealmSky = 10,
     Retro8BitPixelSky = 11
 }
 
 /// <summary>
-/// Complete structural + chromatic token definition for each of the 10 WOOF Visual Theme Engine 2.0 themes.
-/// Ensures every theme has distinct geometry, typography, framing, gauges, spectrum bars, and weather scenes.
+/// Complete structural + chromatic token definition for each of the 7 WOOF Display Hub themes.
+/// Ensures every theme has distinct geometry, typography, framing, gauges, spectrum bars, icons, and weather scenes.
 /// </summary>
 public sealed record ThemeDesignTokens(
     LcdThemeStyle Style,

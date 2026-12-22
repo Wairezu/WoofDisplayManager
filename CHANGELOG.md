@@ -8,6 +8,29 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.2.0] — 2026-12-22 *(Redesign Completo dei 7 Temi LCD, Icone Meteo Personalizzate & Colori App Windows)*
+
+### 7 Temi Definitivi con Identità Visiva Unica (anche in Scala di Grigi)
+- **Clean** e **Cyberpunk**: invariati nella grafica originale.
+- **S.P.Q.R.** (*stile anfora greco-romana / Hercules*): terracotta e pannelli nero ossidiana a figure nere, greca continua in oro olimpico, colonne con volute ioniche a spirale, nuvolette stilizzate dell'Olimpo e medaglioni meteo incisi.
+- **Western** (*stile Outlaws 1997*): cornici in ottone anticato sbalzato con riccioli e rivetti, targhe in pergamena con inchiostro seppia, carte da gioco impilate col cuoricino su FPS, tubo termometro in vetro rosso sulla barra RAM e stampe meteo vintage su pergamena con polvere del deserto animata.
+- **Comics** (*vecchio fumetto americano Golden/Silver Age*): carta da fumetto vintage con retini Ben-Day CMYK rosso/ciano, vignette con cornice nera spessa e ombra netta sfalsata, riquadri didascalia gialli, starburst dietro gli FPS e icone meteo pop fumettistiche.
+- **Pompompurin** (*kawaii pastello*): sfondo a strisce burro e bianco, card a cuscino con bordo cacao, cagnolino giallo con orecchie cadenti e basco marrone col picciolo presente su Gaming Stats, Music e Ambient Weather, più icone meteo morbide e sorridenti.
+- **8-Bit** (*autentica pixel art*): zero antialiasing, finestre RPG a gradini, cielo pixel stellato con orizzonte a blocchi e scacchiera arcade, barre e sprite meteo `14×14` pixelati animati.
+- **Pulizia elenco temi e migrazione automatica**: rimossi *Matrix*, *Lovecraft*, *Zelda*, *Noir Vigilante* e *Heroic Pulse*; eventuali preferenze precedenti salvate passano automaticamente e in sicurezza a **Clean**.
+
+### 45 Icone Meteo Originali & Popup Batteria a Tema
+- **Set di 9 icone meteo disegnate su misura per ciascuno dei 5 temi ridisegnati** (*Sole*, *Parzialmente nuvoloso*, *Nuvoloso*, *Pioggia*, *Temporale*, *Neve*, *Nebbia*, *Notte serena*, *Notte nuvolosa*), selezionate automaticamente in base alle condizioni reali Open-Meteo giorno/notte con leggere animazioni.
+- **Popup notifiche batteria wireless** coordinato allo stile di cornici, ombre, angoli e font del tema LCD attivo.
+- **Leggerezza preservata**: le animazioni decorative si fermano automaticamente durante il gaming e quando la musica è in pausa (1 FPS).
+
+### Nuova Opzione "Colori dell'applicazione" su Windows
+- Aggiunto nelle **Impostazioni → Generali** il selettore **Colori dell'applicazione** con due modalità istantanee a runtime (senza mai modificare il logo ufficiale):
+  - **WOOF Original** *(predefinito)*: mantiene il design classico viola/giallo.
+  - **Segui tema LCD**: adatta pannelli, card, pulsanti, bordi e barra del titolo dell'app Windows alla palette del tema LCD selezionato (inclusa la variante chiara pastello per *Pompompurin*).
+
+---
+
 ## [1.1.1] — 2026-12-22 *(Hotfix Critico Avvio)*
 
 ### Correzioni

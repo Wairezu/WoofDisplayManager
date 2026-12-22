@@ -10,16 +10,23 @@ namespace WoofDisplayManager.Core.Rendering.Themes;
 public sealed class WoofVisualThemeEngine : IDisposable
 {
     private readonly LcdThemePainter _backdropAndCardCore = new();
-    private readonly WoofGaugePainter _gaugePainter = new();
+    private readonly WoofThemeIconPainter _iconPainter = new();
+    private readonly WoofGaugePainter _gaugePainter;
     private readonly WoofSpectrumPainter _spectrumPainter = new();
     private readonly Dictionary<(string Family, bool Bold), SKTypeface> _typefaceCache = new();
     private readonly SKPaint _weatherFill = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _weatherStroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke };
 
+    public WoofVisualThemeEngine()
+    {
+        _gaugePainter = new WoofGaugePainter(_iconPainter);
+    }
+
     public IReadOnlyList<ThemeDesignTokens> All => WoofThemeRegistry.All;
 
     public IGaugePainter GaugePainter => _gaugePainter;
     public ISpectrumPainter SpectrumPainter => _spectrumPainter;
+    public WoofThemeIconPainter IconPainter => _iconPainter;
 
     public ThemeDesignTokens Resolve(LcdThemeStyle style, string? userAccentHex) =>
         WoofThemeRegistry.Resolve(style, userAccentHex);
@@ -137,6 +144,7 @@ public sealed class WoofVisualThemeEngine : IDisposable
     public void Dispose()
     {
         _backdropAndCardCore.Dispose();
+        _iconPainter.Dispose();
         _gaugePainter.Dispose();
         _spectrumPainter.Dispose();
         _weatherFill.Dispose();

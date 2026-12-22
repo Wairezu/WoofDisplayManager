@@ -20,7 +20,7 @@ public sealed class SettingsAndDiagnosticsTests
     public void DiagnosticLogExporter_BuildSanitizedReport_IncludesWirelessAndHardwareWithoutPersonalPaths()
     {
         var cfg = new AppConfig();
-        cfg.Display.ThemeStyle = LcdThemeStyle.Matrix;
+        cfg.Display.ThemeStyle = LcdThemeStyle.AncientRome;
         cfg.Display.GamingBackgroundPath = @"C:\Users\SecretUsername\Pictures\bg.gif";
         cfg.General.CloseBehavior = CloseBehavior.AskEveryTime;
 
@@ -65,7 +65,7 @@ public sealed class SettingsAndDiagnosticsTests
 
         Assert.Contains("App Version:     1.1.0", report);
         Assert.Contains("PerformanceMode:      Gaming (low-overhead)", report);
-        Assert.Contains("ThemeStyle:      Matrix", report);
+        Assert.Contains("ThemeStyle:      AncientRome", report);
         Assert.Contains("Support=Full", report);
         Assert.Contains("Battery=72%", report);
         Assert.Contains("HasAlias=True", report);

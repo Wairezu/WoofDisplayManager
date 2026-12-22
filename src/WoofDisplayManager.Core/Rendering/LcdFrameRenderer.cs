@@ -272,7 +272,10 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         var fps = _fpsProvider();
         var weather = _weatherProvider();
         var now = DateTime.Now;
-        byte cardAlpha = hasCustomBg ? (byte)202 : (byte)236;
+        bool isRedesigned = WoofThemeIconPainter.HasCustomIconSet(theme.Style);
+        byte cardAlpha = hasCustomBg
+            ? (isRedesigned ? (byte)196 : (byte)202)
+            : (isRedesigned ? (byte)218 : (byte)236);
 
         bool isPortrait = h > w;
 
@@ -290,11 +293,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
             DrawSemicircleGaugeCard(
                 canvas, gpuRect, "GPU", hw.GpuTempC, hw.GpuLoadPercent,
-                theme, cardAlpha, radius: 48f, strokeWidth: 10f);
+                theme, cardAlpha, radius: 48f, strokeWidth: 10f, elapsed);
 
             DrawSemicircleGaugeCard(
                 canvas, cpuRect, "CPU", hw.CpuTempC, hw.CpuLoadPercent,
-                theme, cardAlpha, radius: 48f, strokeWidth: 10f);
+                theme, cardAlpha, radius: 48f, strokeWidth: 10f, elapsed);
 
             // Row 2 (y: 130..236, h: 106): FPS (82px) + RAM (134px) + Clock/Weather/Date (88px)
             float bottomTop = pad + topH + gap; // 130 (gap 126..130 centered at y = 128)
@@ -309,7 +312,8 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
             DrawHudFpsCard(canvas, new SKRect(pad, bottomTop, fpsRight, bottomBottom), fps, theme, cardAlpha);
             DrawHudRamCard(canvas, new SKRect(ramLeft, bottomTop, ramRight, bottomBottom), hw, config.Display.ShowRamInGb, theme, cardAlpha);
-            DrawHudClockWeatherDateCard(canvas, new SKRect(clockLeft, bottomTop, clockRight, bottomBottom), now, weather, config.Weather.UseFahrenheit, theme, cardAlpha);
+            if (DrawHudClockWeatherDateCard(canvas, new SKRect(clockLeft, bottomTop, clockRight, bottomBottom), now, weather, config.Weather.UseFahrenheit, theme, cardAlpha, elapsed, allowDecorative))
+                animated = true;
         }
         else
         {
@@ -325,18 +329,19 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             DrawSemicircleGaugeCard(
                 canvas, new SKRect(pad, pad, pad + halfW, pad + row1H),
                 "GPU", hw.GpuTempC, hw.GpuLoadPercent,
-                theme, cardAlpha, radius: 40f, strokeWidth: 9.5f);
+                theme, cardAlpha, radius: 40f, strokeWidth: 9.5f, elapsed);
 
             DrawSemicircleGaugeCard(
                 canvas, new SKRect(pad + halfW + gap, pad, w - pad, pad + row1H),
                 "CPU", hw.CpuTempC, hw.CpuLoadPercent,
-                theme, cardAlpha, radius: 40f, strokeWidth: 9.5f);
+                theme, cardAlpha, radius: 40f, strokeWidth: 9.5f, elapsed);
 
             DrawHudRamCard(canvas, new SKRect(pad, row2Top, w - pad, row2Top + row2H), hw, config.Display.ShowRamInGb, theme, cardAlpha);
 
             float fpsW = 104f;
             DrawHudFpsCard(canvas, new SKRect(pad, row3Top, pad + fpsW, h - pad), fps, theme, cardAlpha);
-            DrawHudClockWeatherDateCard(canvas, new SKRect(pad + fpsW + gap, row3Top, w - pad, h - pad), now, weather, config.Weather.UseFahrenheit, theme, cardAlpha);
+            if (DrawHudClockWeatherDateCard(canvas, new SKRect(pad + fpsW + gap, row3Top, w - pad, h - pad), now, weather, config.Weather.UseFahrenheit, theme, cardAlpha, elapsed, allowDecorative))
+                animated = true;
         }
 
         return animated;
@@ -351,7 +356,8 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         LcdThemeDescriptor theme,
         byte cardAlpha,
         float radius,
-        float strokeWidth)
+        float strokeWidth,
+        TimeSpan elapsed)
     {
         _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha);
 
@@ -374,7 +380,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             tempFont,
             _fontMicro,
             _textPaint,
-            TimeSpan.Zero,
+            elapsed,
             allowDecorativeAnimation: _performanceModeTracker.AllowDecorativeThemeAnimations);
     }
 
@@ -384,16 +390,93 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         bool active = fps.IsGameActive && fps.CurrentFps > 0;
         _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha, active ? theme.PrimaryAccent : null);
 
-        _textPaint.Color = active ? theme.PrimaryAccent : (theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted);
-        canvas.DrawText("FPS", rect.MidX, rect.Top + 20f, SKTextAlign.Center, _fontSmall, _textPaint);
+        bool customIcons = WoofThemeIconPainter.HasCustomIconSet(theme.Style);
+        bool isComic = theme.Style == LcdThemeStyle.ComicBook;
+        bool isWestern = theme.Style == LcdThemeStyle.Western;
+        float topY = theme.Style == LcdThemeStyle.AncientRome
+            ? rect.Top + 22f
+            : (isComic ? rect.Top + 15.5f : rect.Top + 20f);
+
+        if (customIcons)
+        {
+            string fpsHeader = isComic ? "FPS!" : "FPS";
+            float headerW = _fontSmall.MeasureText(fpsHeader);
+            float startX = rect.MidX - (headerW + 14f) * 0.5f;
+            _themeEngine.IconPainter.DrawHudIcon(canvas, startX + 5.5f, topY - 4f, 11f, HudIconKind.Fps, _activeTokens);
+            _textPaint.Color = isComic ? new SKColor(0x0B, 0x0B, 0x10) : (active ? theme.PrimaryAccent : theme.TextMuted);
+            canvas.DrawText(fpsHeader, startX + 14f, topY, SKTextAlign.Left, _fontSmall, _textPaint);
+        }
+        else
+        {
+            _textPaint.Color = active ? theme.PrimaryAccent : (theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted);
+            canvas.DrawText("FPS", rect.MidX, topY, SKTextAlign.Center, _fontSmall, _textPaint);
+        }
+
+        // Theme-signature decorative backing behind FPS digits
+        if (isWestern)
+        {
+            // Outlaws (1997) stacked ivory playing cards with heart suit pip
+            var backCard = new SKRect(rect.Left + 11f, rect.Top + 25f, rect.Right - 14f, rect.Bottom - 22f);
+            var frontCard = new SKRect(rect.Left + 14f, rect.Top + 28f, rect.Right - 11f, rect.Bottom - 19f);
+            _fillPaint.Color = new SKColor(0xE8, 0xDB, 0xBE);
+            canvas.DrawRoundRect(backCard, 3f, 3f, _fillPaint);
+            _strokePaint.Color = new SKColor(0x4A, 0x2A, 0x10);
+            _strokePaint.StrokeWidth = 1.1f;
+            canvas.DrawRoundRect(backCard, 3f, 3f, _strokePaint);
+
+            _fillPaint.Color = new SKColor(0xFF, 0xFB, 0xF0);
+            canvas.DrawRoundRect(frontCard, 3f, 3f, _fillPaint);
+            canvas.DrawRoundRect(frontCard, 3f, 3f, _strokePaint);
+
+            // Mini Outlaws crimson/brown heart pip in top-left of card
+            float hx = frontCard.Left + 6.5f;
+            float hy = frontCard.Top + 7f;
+            _fillPaint.Color = new SKColor(0x9E, 0x24, 0x18);
+            canvas.DrawCircle(hx - 1.8f, hy - 0.8f, 2.0f, _fillPaint);
+            canvas.DrawCircle(hx + 1.8f, hy - 0.8f, 2.0f, _fillPaint);
+            _scratchPath.Reset();
+            _scratchPath.MoveTo(hx - 3.6f, hy - 0.2f);
+            _scratchPath.LineTo(hx, hy + 4.2f);
+            _scratchPath.LineTo(hx + 3.6f, hy - 0.2f);
+            _scratchPath.Close();
+            canvas.DrawPath(_scratchPath, _fillPaint);
+        }
+        else if (isComic && active)
+        {
+            // Vintage American comic pop starburst behind live FPS digits
+            float cx = rect.MidX;
+            float cy = rect.MidY + 5f;
+            _scratchPath.Reset();
+            const int spikes = 12;
+            for (int i = 0; i < spikes * 2; i++)
+            {
+                float a = i * MathF.PI / spikes;
+                float r = (i % 2 == 0) ? 26f : 17.5f;
+                float px = cx + MathF.Cos(a) * r;
+                float py = cy + MathF.Sin(a) * (r * 0.72f);
+                if (i == 0) _scratchPath.MoveTo(px, py); else _scratchPath.LineTo(px, py);
+            }
+            _scratchPath.Close();
+            _fillPaint.Color = new SKColor(0xFF, 0xE0, 0x2E, 235);
+            canvas.DrawPath(_scratchPath, _fillPaint);
+            _strokePaint.Color = new SKColor(0x0A, 0x0A, 0x0E);
+            _strokePaint.StrokeWidth = 1.6f;
+            canvas.DrawPath(_scratchPath, _strokePaint);
+        }
 
         string fpsVal = active ? $"{fps.CurrentFps}" : "--";
         var numFont = fpsVal.Length >= 4 ? _fontMetric : _fontBig;
+        float numY = rect.MidY + (isComic ? 14f : 11f);
+        if (isComic && active)
+        {
+            _textPaint.Color = new SKColor(0x0A, 0x0A, 0x0E);
+            canvas.DrawText(fpsVal, rect.MidX + 1.5f, numY + 1.5f, SKTextAlign.Center, numFont, _textPaint);
+        }
         _textPaint.Color = active ? theme.PrimaryAccent : theme.TextMuted.WithAlpha(165);
-        canvas.DrawText(fpsVal, rect.MidX, rect.MidY + 11f, SKTextAlign.Center, numFont, _textPaint);
+        canvas.DrawText(fpsVal, rect.MidX, numY, SKTextAlign.Center, numFont, _textPaint);
 
         _textPaint.Color = active ? theme.TextPrimary.WithAlpha(190) : theme.TextMuted.WithAlpha(140);
-        canvas.DrawText(active ? fps.Source.ToUpperInvariant() : "IDLE", rect.MidX, rect.Bottom - 12f, SKTextAlign.Center, _fontMicro, _textPaint);
+        canvas.DrawText(active ? fps.Source.ToUpperInvariant() : "IDLE", rect.MidX, rect.Bottom - 10f, SKTextAlign.Center, _fontMicro, _textPaint);
     }
 
     private void DrawHudRamCard(
@@ -402,10 +485,21 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha);
 
         float ramPct = Math.Clamp(hw.RamLoadPercent, 0f, 100f);
+        bool customIcons = WoofThemeIconPainter.HasCustomIconSet(theme.Style);
+        bool isComic = theme.Style == LcdThemeStyle.ComicBook;
+        float topY = theme.Style == LcdThemeStyle.AncientRome
+            ? rect.Top + 22f
+            : (isComic ? rect.Top + 15.5f : rect.Top + 20f);
 
-        // Top-left: RAM, Top-right: secondary metric (% + total when showRamInGb, or used/total GB when %)
-        _textPaint.Color = theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted;
-        canvas.DrawText("RAM", rect.Left + 9f, rect.Top + 20f, SKTextAlign.Left, _fontSmall, _textPaint);
+        // Top-left: themed RAM icon + RAM label, Top-right: secondary metric
+        float labelX = rect.Left + 9f;
+        if (customIcons)
+        {
+            _themeEngine.IconPainter.DrawHudIcon(canvas, rect.Left + 14f, topY - 4f, 11f, HudIconKind.Ram, _activeTokens);
+            labelX = rect.Left + 23f;
+        }
+        _textPaint.Color = isComic ? new SKColor(0x0B, 0x0B, 0x10) : (theme.SegmentedArcs ? theme.SecondaryAccent : theme.TextMuted);
+        canvas.DrawText("RAM", labelX, topY, SKTextAlign.Left, _fontSmall, _textPaint);
 
         string topRightText = showRamInGb
             ? (hw.RamTotalGb > 0.1f
@@ -414,18 +508,188 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             : (hw.RamTotalGb > 0.1f
                 ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}/{1:0} GB", hw.RamUsedGb, hw.RamTotalGb)
                 : "-- GB");
-        _textPaint.Color = theme.TextPrimary;
-        canvas.DrawText(topRightText, rect.Right - 9f, rect.Top + 20f, SKTextAlign.Right, _fontTiny, _textPaint);
+        _textPaint.Color = isComic ? new SKColor(0x0B, 0x0B, 0x10) : theme.TextPrimary;
+        canvas.DrawText(topRightText, rect.Right - 9f, topY, SKTextAlign.Right, _fontTiny, _textPaint);
 
-        // Center: thick horizontal rounded or segmented progress bar
+        // Center: theme-specific RAM meter bar
         float barH = 13f;
-        float barTop = rect.MidY - barH * 0.5f - 3f;
+        float barTop = rect.MidY - barH * 0.5f + (isComic ? 1f : -2f);
         var trackRect = new SKRect(rect.Left + 9f, barTop, rect.Right - 9f, barTop + barH);
         float ramFrac = ramPct / 100f;
 
+        DrawThemedRamProgressBar(canvas, trackRect, ramFrac, theme);
+
+        // Bottom-left: large bold primary metric (GB when showRamInGb is true, % otherwise)
+        _textPaint.Color = theme.TextPrimary;
+        if (showRamInGb)
+        {
+            string primaryNum = hw.RamTotalGb > 0.1f
+                ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}", hw.RamUsedGb)
+                : "--";
+            var numFont = _fontMetric.MeasureText(primaryNum) <= rect.Width - 62f
+                ? _fontMetric
+                : _fontClockCompact;
+            float numW = numFont.MeasureText(primaryNum);
+            canvas.DrawText(primaryNum, rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, numFont, _textPaint);
+
+            _textPaint.Color = theme.TextMuted;
+            canvas.DrawText("GB", rect.Left + 12f + numW, rect.Bottom - 14f, SKTextAlign.Left, _fontSmall, _textPaint);
+        }
+        else
+        {
+            canvas.DrawText($"{ramPct:0}%", rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, _fontMetric, _textPaint);
+        }
+
+        if (theme.Style == LcdThemeStyle.Pompompurin)
+        {
+            // Adorable mini Pompompurin doggy mascot in bottom-right of RAM card!
+            _themeEngine.IconPainter.DrawPompompurinMascot(canvas, rect.Right - 22f, rect.Bottom - 19f, 22f, peeking: false);
+        }
+        else
+        {
+            _textPaint.Color = theme.TextMuted;
+            canvas.DrawText("MEM", rect.Right - 9f, rect.Bottom - 14f, SKTextAlign.Right, _fontMicro, _textPaint);
+        }
+    }
+
+    private void DrawThemedRamProgressBar(SKCanvas canvas, SKRect trackRect, float ramFrac, LcdThemeDescriptor theme)
+    {
+        switch (theme.Style)
+        {
+            case LcdThemeStyle.AncientRome:
+            {
+                // Carved terracotta & Olympic gold amphora blocks
+                const int stones = 8;
+                const float gap = 2.5f;
+                float sw = (trackRect.Width - gap * (stones - 1)) / stones;
+                int lit = (int)Math.Round(ramFrac * stones);
+                for (int i = 0; i < stones; i++)
+                {
+                    var bRect = new SKRect(trackRect.Left + i * (sw + gap), trackRect.Top, trackRect.Left + i * (sw + gap) + sw, trackRect.Bottom);
+                    _fillPaint.Color = i < lit ? (i >= stones - 2 ? theme.SecondaryAccent : theme.PrimaryAccent) : theme.TrackColor;
+                    canvas.DrawRect(bRect, _fillPaint);
+                    _strokePaint.Color = theme.CardBorder.WithAlpha(185);
+                    _strokePaint.StrokeWidth = 1f;
+                    canvas.DrawRect(bRect, _strokePaint);
+                }
+                return;
+            }
+
+            case LcdThemeStyle.Western:
+            {
+                // Iconic Outlaws (1997) glass mercury / dynamite crimson tube with left bulb & brass end-caps!
+                float bulbR = trackRect.Height * 0.52f;
+                float bulbCx = trackRect.Left + bulbR;
+                float cy = trackRect.MidY;
+                var tubeRect = new SKRect(bulbCx + 2f, trackRect.Top + 2f, trackRect.Right - 3f, trackRect.Bottom - 2f);
+
+                // Dark smoked glass tube interior
+                _fillPaint.Color = new SKColor(0x2D, 0x19, 0x0B);
+                canvas.DrawRoundRect(tubeRect, 4f, 4f, _fillPaint);
+
+                // Glowing crimson liquid fill
+                float fillW = Math.Max(0f, tubeRect.Width * ramFrac);
+                if (fillW >= 2f)
+                {
+                    _fillPaint.Color = new SKColor(0xC8, 0x26, 0x18);
+                    canvas.DrawRoundRect(new SKRect(tubeRect.Left, tubeRect.Top + 1f, tubeRect.Left + fillW, tubeRect.Bottom - 1f), 3f, 3f, _fillPaint);
+                    // Glass specular highlight streak along top of red liquid
+                    _fillPaint.Color = new SKColor(0xFF, 0xB8, 0x8A, 165);
+                    canvas.DrawRect(tubeRect.Left + 2f, tubeRect.Top + 2f, Math.Max(0f, fillW - 4f), 1.8f, _fillPaint);
+                }
+
+                // Antique brass rim around glass tube + right brass cap
+                _strokePaint.Color = theme.CardBorder;
+                _strokePaint.StrokeWidth = 1.6f;
+                canvas.DrawRoundRect(tubeRect, 4f, 4f, _strokePaint);
+
+                _fillPaint.Color = theme.CardBorder;
+                canvas.DrawRect(tubeRect.Right - 2f, trackRect.Top + 1f, 4.5f, trackRect.Height - 2f, _fillPaint);
+
+                // Left crimson glass thermometer bulb with specular glint
+                _fillPaint.Color = new SKColor(0xC8, 0x26, 0x18);
+                canvas.DrawCircle(bulbCx, cy, bulbR, _fillPaint);
+                _strokePaint.Color = new SKColor(0x36, 0x1C, 0x07);
+                _strokePaint.StrokeWidth = 1.5f;
+                canvas.DrawCircle(bulbCx, cy, bulbR, _strokePaint);
+                _fillPaint.Color = new SKColor(0xFF, 0xE2, 0xC4, 195);
+                canvas.DrawCircle(bulbCx - 1.8f, cy - 1.8f, 1.8f, _fillPaint);
+                return;
+            }
+
+            case LcdThemeStyle.ComicBook:
+            {
+                // Bold slanted black-inked comic power cells with hard shadow
+                const int cells = 7;
+                const float gap = 3f;
+                float cw = (trackRect.Width - gap * (cells - 1) - 4f) / cells;
+                int lit = (int)Math.Round(ramFrac * cells);
+                for (int i = 0; i < cells; i++)
+                {
+                    float x0 = trackRect.Left + i * (cw + gap);
+                    _scratchPath.Reset();
+                    _scratchPath.MoveTo(x0 + 3.5f, trackRect.Top);
+                    _scratchPath.LineTo(x0 + cw + 3.5f, trackRect.Top);
+                    _scratchPath.LineTo(x0 + cw, trackRect.Bottom);
+                    _scratchPath.LineTo(x0, trackRect.Bottom);
+                    _scratchPath.Close();
+
+                    _fillPaint.Color = i < lit ? (i >= cells - 2 ? theme.SecondaryAccent : theme.PrimaryAccent) : theme.TrackColor;
+                    canvas.DrawPath(_scratchPath, _fillPaint);
+                    _strokePaint.Color = new SKColor(0x05, 0x07, 0x0E);
+                    _strokePaint.StrokeWidth = 1.6f;
+                    canvas.DrawPath(_scratchPath, _strokePaint);
+                }
+                return;
+            }
+
+            case LcdThemeStyle.Pompompurin:
+            {
+                // Plush kawaii pastel candy pill bar with glossy cream highlight & blush dots
+                float r = trackRect.Height * 0.5f;
+                _fillPaint.Color = theme.TrackColor;
+                canvas.DrawRoundRect(trackRect, r, r, _fillPaint);
+                float fillW = trackRect.Width * ramFrac;
+                if (fillW >= 4f)
+                {
+                    var fRect = new SKRect(trackRect.Left, trackRect.Top, Math.Min(trackRect.Right, trackRect.Left + Math.Max(12f, fillW)), trackRect.Bottom);
+                    _fillPaint.Color = theme.PrimaryAccent;
+                    canvas.DrawRoundRect(fRect, r, r, _fillPaint);
+                    _fillPaint.Color = new SKColor(0xFF, 0xFF, 0xFF, 130);
+                    canvas.DrawRoundRect(new SKRect(fRect.Left + 4f, fRect.Top + 2.5f, fRect.Right - 4f, fRect.Top + 5f), 1.5f, 1.5f, _fillPaint);
+                }
+                _strokePaint.Color = new SKColor(0x5A, 0x38, 0x25);
+                _strokePaint.StrokeWidth = 1.5f;
+                canvas.DrawRoundRect(trackRect, r, r, _strokePaint);
+                return;
+            }
+
+            case LcdThemeStyle.Retro8Bit:
+            {
+                // Crisp zero-antialias 8-bit RPG mana bricks
+                _fillPaint.IsAntialias = false;
+                _strokePaint.IsAntialias = false;
+                const int bricks = 10;
+                const float gap = 2f;
+                float bw = MathF.Floor((trackRect.Width - gap * (bricks - 1)) / bricks);
+                int lit = (int)Math.Round(ramFrac * bricks);
+                for (int i = 0; i < bricks; i++)
+                {
+                    float bx = MathF.Round(trackRect.Left + i * (bw + gap));
+                    float by = MathF.Round(trackRect.Top);
+                    _fillPaint.Color = i < lit ? (i >= bricks - 2 ? theme.SecondaryAccent : theme.CardBorder) : theme.TrackColor;
+                    canvas.DrawRect(bx, by, bw, MathF.Round(trackRect.Height), _fillPaint);
+                }
+                _fillPaint.IsAntialias = true;
+                _strokePaint.IsAntialias = true;
+                return;
+            }
+        }
+
+        // Clean & Cyberpunk — UNTOUCHED
         if (theme.SegmentedArcs)
         {
-            int blocks = theme.FrameStyle == LcdCardFrameStyle.PixelStep ? 10 : 12;
+            int blocks = 12;
             const float blockGap = 2.5f;
             float blockW = (trackRect.Width - blockGap * (blocks - 1)) / blocks;
             int litBlocks = (int)Math.Round(ramFrac * blocks);
@@ -465,63 +729,61 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 canvas.DrawRoundRect(fillRect, barRadius, barRadius, _fillPaint);
             }
         }
-
-        // Bottom-left: large bold primary metric (GB when showRamInGb is true, % otherwise)
-        _textPaint.Color = theme.TextPrimary;
-        if (showRamInGb)
-        {
-            string primaryNum = hw.RamTotalGb > 0.1f
-                ? string.Format(CultureInfo.InvariantCulture, "{0:0.0}", hw.RamUsedGb)
-                : "--";
-            var numFont = _fontMetric.MeasureText(primaryNum) <= rect.Width - 62f
-                ? _fontMetric
-                : _fontClockCompact;
-            float numW = numFont.MeasureText(primaryNum);
-            canvas.DrawText(primaryNum, rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, numFont, _textPaint);
-
-            _textPaint.Color = theme.TextMuted;
-            canvas.DrawText("GB", rect.Left + 12f + numW, rect.Bottom - 14f, SKTextAlign.Left, _fontSmall, _textPaint);
-        }
-        else
-        {
-            canvas.DrawText($"{ramPct:0}%", rect.Left + 9f, rect.Bottom - 13f, SKTextAlign.Left, _fontMetric, _textPaint);
-        }
-
-        _textPaint.Color = theme.TextMuted;
-        canvas.DrawText("MEM", rect.Right - 9f, rect.Bottom - 14f, SKTextAlign.Right, _fontMicro, _textPaint);
     }
 
-    private void DrawHudClockWeatherDateCard(
+    private bool DrawHudClockWeatherDateCard(
         SKCanvas canvas,
         SKRect rect,
         DateTime now,
         WeatherSnapshot weather,
         bool useFahrenheit,
         LcdThemeDescriptor theme,
-        byte cardAlpha)
+        byte cardAlpha,
+        TimeSpan elapsed,
+        bool allowDecorative)
     {
         _themePainter.DrawThemedCard(canvas, rect, theme, cardAlpha);
 
-        // Top: Large readable Clock (HH:mm)
+        // Top: Large readable Clock (HH:mm) — in Comics, neatly framed inside the yellow caption header bar
+        bool isComic = theme.Style == LcdThemeStyle.ComicBook;
+        float clockY = isComic
+            ? rect.Top + 16.5f
+            : (theme.Style == LcdThemeStyle.AncientRome ? rect.Top + 32f : rect.Top + 30f);
         _textPaint.Color = theme.TextPrimary;
-        canvas.DrawText(now.ToString("HH:mm", CultureInfo.InvariantCulture), rect.MidX, rect.Top + 30f, SKTextAlign.Center, _fontClockCompact, _textPaint);
+        canvas.DrawText(
+            now.ToString("HH:mm", CultureInfo.InvariantCulture),
+            rect.MidX,
+            clockY,
+            SKTextAlign.Center,
+            isComic ? _fontTitle : _fontClockCompact,
+            _textPaint);
 
-        // Middle: Compact vector weather icon + temperature
+        // Middle: Theme-native weather icon + temperature
         double tempVal = useFahrenheit ? weather.TemperatureC * 9.0 / 5.0 + 32.0 : weather.TemperatureC;
         string unit = useFahrenheit ? "°F" : "°C";
         string weatherText = weather.HasData ? $"{tempVal:0}{unit}" : "--°C";
 
         float rowCy = rect.MidY + 5f;
         float textW = _fontSmall.MeasureText(weatherText);
-        float iconW = 18f;
+        float iconW = WoofThemeIconPainter.HasCustomIconSet(theme.Style) ? 21f : 18f;
         float totalW = iconW + 4f + textW;
         float startX = rect.MidX - totalW * 0.5f;
 
-        canvas.Save();
-        canvas.Translate(startX + iconW * 0.5f, rowCy);
-        canvas.Scale(0.46f, 0.46f);
-        DrawWeatherIcon(canvas, 0f, 0f, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
-        canvas.Restore();
+        bool iconAnimated = false;
+        if (WoofThemeIconPainter.HasCustomIconSet(theme.Style))
+        {
+            var iconKind = WoofThemeIconPainter.ClassifyWeatherIcon(weather.WeatherCode, weather.IsDay);
+            iconAnimated = _themeEngine.IconPainter.DrawWeatherIcon(
+                canvas, startX + iconW * 0.5f, rowCy, iconW, iconKind, _activeTokens, elapsed, allowDecorative);
+        }
+        else
+        {
+            canvas.Save();
+            canvas.Translate(startX + iconW * 0.5f, rowCy);
+            canvas.Scale(0.46f, 0.46f);
+            DrawWeatherIcon(canvas, 0f, 0f, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
+            canvas.Restore();
+        }
 
         _textPaint.Color = theme.PrimaryAccent;
         canvas.DrawText(weatherText, startX + iconW + 4f, rowCy + 4.5f, SKTextAlign.Left, _fontSmall, _textPaint);
@@ -530,6 +792,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         string dateText = now.ToString("dd/MM/yy", CultureInfo.InvariantCulture);
         _textPaint.Color = theme.TextMuted;
         canvas.DrawText(dateText, rect.MidX, rect.Bottom - 12f, SKTextAlign.Center, _fontSmall, _textPaint);
+        return iconAnimated;
     }
 
     private static SKColor GetHudArcColor(float tempC, SKColor accent) => tempC switch
@@ -580,8 +843,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         var now = DateTime.Now;
         bool isPortrait = h > w;
 
-        // 1. Procedural theme backdrop + subtle blurred album art tint
-        bool bgAnimated = _themeEngine.DrawBackground(canvas, w, h, _activeTokens, elapsed, _performanceModeTracker.AllowDecorativeThemeAnimations);
+        // 1. Procedural theme backdrop + subtle blurred album art tint (pause decorative animation when music is paused)
+        bool allowMusicAnim = _performanceModeTracker.AllowDecorativeThemeAnimations && media.IsPlaying;
+        bool bgAnimated = _themeEngine.DrawBackground(canvas, w, h, _activeTokens, elapsed, allowMusicAnim);
         if (_cachedBlurredBg is not null)
         {
             _fillPaint.Color = new SKColor(255, 255, 255, 36);
@@ -590,58 +854,157 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
         // 2. Top themed header tag + current clock
         string sourceTag = FormatMediaSourceTag(media.SourceAppName);
-        _textPaint.Color = theme.SecondaryAccent;
-        DrawEllipsizedText(canvas, $"{theme.HeaderPrefix} // {sourceTag}", 10f, 16f, w - 82f, _fontMicro, _textPaint);
+        bool hasCustomIcons = WoofThemeIconPainter.HasCustomIconSet(theme.Style);
+        bool isWestern = theme.Style == LcdThemeStyle.Western;
+        bool isComic = theme.Style == LcdThemeStyle.ComicBook;
+        bool isPompom = theme.Style == LcdThemeStyle.Pompompurin;
+        bool isSpqr = theme.Style == LcdThemeStyle.AncientRome;
+        float sec = (float)(allowMusicAnim ? elapsed.TotalSeconds : 0.0);
 
-        _textPaint.Color = theme.PrimaryAccent;
-        canvas.DrawText(now.ToString("HH:mm"), w - 10f, 16f, SKTextAlign.Right, _fontMicro, _textPaint);
+        if (isComic)
+        {
+            // Vintage American comic yellow caption bar across top
+            var topStrip = new SKRect(10f, 3f, w - 10f, 20f);
+            _fillPaint.Color = new SKColor(0xFF, 0xE0, 0x2E);
+            canvas.DrawRect(topStrip, _fillPaint);
+            _strokePaint.Color = new SKColor(0x0A, 0x0A, 0x0E);
+            _strokePaint.StrokeWidth = 2.0f;
+            canvas.DrawRect(topStrip, _strokePaint);
+        }
+        else if (isSpqr)
+        {
+            // Clean obsidian plaque over top Greek-key frieze so S.P.Q.R. // SPOTIFY & clock have crisp contrast
+            var topStrip = new SKRect(10f, 3f, w - 10f, 20f);
+            _fillPaint.Color = new SKColor(0x18, 0x10, 0x0C, 240);
+            canvas.DrawRect(topStrip, _fillPaint);
+            _strokePaint.Color = theme.PrimaryAccent.WithAlpha(210);
+            _strokePaint.StrokeWidth = 1.2f;
+            canvas.DrawRect(topStrip, _strokePaint);
+        }
+
+        float headerX = (isComic || isSpqr) ? 16f : 10f;
+        if (hasCustomIcons)
+        {
+            _themeEngine.IconPainter.DrawHudIcon(canvas, headerX + 5f, 12.5f, 10f, HudIconKind.Music, _activeTokens);
+            headerX += 14f;
+        }
+        _textPaint.Color = isWestern
+            ? new SKColor(0xF6, 0xE2, 0xB8)
+            : (isComic ? new SKColor(0x0B, 0x0B, 0x10) : (isSpqr ? theme.PrimaryAccent : theme.SecondaryAccent));
+        DrawEllipsizedText(canvas, $"{theme.HeaderPrefix} // {sourceTag}", headerX, 16f, w - headerX - 58f, _fontMicro, _textPaint);
+
+        _textPaint.Color = isWestern
+            ? new SKColor(0xFF, 0xD2, 0x7A)
+            : (isComic ? new SKColor(0xD6, 0x1A, 0x24) : theme.PrimaryAccent);
+        canvas.DrawText(now.ToString("HH:mm"), (isComic || isSpqr) ? w - 16f : w - 10f, 16f, SKTextAlign.Right, _fontMicro, _textPaint);
 
         bool needsAnimation = media.IsPlaying || bgAnimated;
         float artRadius = Math.Min(8f, theme.CornerRadius);
+        byte cardAlpha = hasCustomIcons ? (byte)236 : (byte)235;
+        SKColor? artFallbackBg = hasCustomIcons ? theme.TrackColor : null;
+        string playingLabel = theme.Style switch
+        {
+            LcdThemeStyle.AncientRome => media.IsPlaying ? "CANTVS OLYMPI" : "PAVSA",
+            LcdThemeStyle.Western => media.IsPlaying ? "OUTLAWS SALOON" : "PAUSED",
+            LcdThemeStyle.ComicBook => media.IsPlaying ? "NOW PLAYING!" : "PAUSED!",
+            LcdThemeStyle.Pompompurin => media.IsPlaying ? "PURIN TUNES" : "PAUSED",
+            LcdThemeStyle.Retro8Bit => media.IsPlaying ? "PLAYING BGM" : "PAUSE",
+            _ => media.IsPlaying ? "NOW PLAYING" : "PAUSED"
+        };
 
         if (!isPortrait)
         {
             var artFrame = new SKRect(10f, 24f, 126f, 140f);
-            _themePainter.DrawThemedCard(canvas, artFrame, theme, 235, theme.PrimaryAccent);
+            _themePainter.DrawThemedCard(canvas, artFrame, theme, cardAlpha, theme.PrimaryAccent);
 
-            var artRect = new SKRect(artFrame.Left + 5f, artFrame.Top + 5f, artFrame.Right - 5f, artFrame.Bottom - 5f);
-            DrawAlbumArtSquare(canvas, artRect, theme.PrimaryAccent, cornerRadius: artRadius, drawBorder: false);
+            float artTopOffset = isSpqr ? 10f : (isComic ? 24f : 6f);
+            var artRect = new SKRect(artFrame.Left + 6f, artFrame.Top + artTopOffset, artFrame.Right - 6f, artFrame.Bottom - 6f);
+            if (isPompom && _cachedCoverThumb is null)
+            {
+                // Draw adorable Pompompurin mascot inside the album frame when no cover art is present!
+                _fillPaint.Color = new SKColor(0xFF, 0xF5, 0xC4);
+                canvas.DrawRoundRect(artRect, artRadius, artRadius, _fillPaint);
+                _themeEngine.IconPainter.DrawPompompurinMascot(canvas, artRect.MidX, artRect.MidY + 6f, Math.Min(artRect.Width, artRect.Height) * 0.80f, peeking: false, sec: sec);
+            }
+            else
+            {
+                DrawAlbumArtSquare(canvas, artRect, theme.PrimaryAccent, cornerRadius: artRadius, drawBorder: false, fallbackBg: artFallbackBg);
+            }
+
+            if (isComic)
+            {
+                _textPaint.Color = new SKColor(0x0B, 0x0B, 0x10);
+                canvas.DrawText("COVER!", artFrame.MidX, artFrame.Top + 15.5f, SKTextAlign.Center, _fontMicro, _textPaint);
+            }
 
             float textX = 136f;
             float textMaxW = w - textX - 10f;
+            float eqBottomY = 138f;
+            float eqHeight = 40f;
+            bool hasTrackCard = isWestern || isComic;
 
-            SKColor statusColor = media.IsPlaying ? theme.PrimaryAccent : theme.TextMuted;
-            DrawMiniPlayPauseIcon(canvas, textX, 30.5f, 7.5f, media.IsPlaying, statusColor);
+            if (hasTrackCard)
+            {
+                // Western Outlaws parchment plaque or Comics vintage white/yellow panel behind Title/Artist/EQ
+                var trackCard = new SKRect(132f, 24f, w - 10f, 140f);
+                _themePainter.DrawThemedCard(canvas, trackCard, theme, cardAlpha);
+                textX = trackCard.Left + 10f;
+                textMaxW = trackCard.Width - 20f;
+                eqBottomY = trackCard.Bottom - 7f;
+                eqHeight = isComic ? 32f : 36f;
+            }
+
+            SKColor statusColor = isComic
+                ? new SKColor(0x0B, 0x0B, 0x10)
+                : (media.IsPlaying ? theme.PrimaryAccent : theme.TextMuted);
+            float statusY = isComic ? 39.5f : (isWestern ? 40f : 38f);
+            DrawMiniPlayPauseIcon(canvas, textX, statusY - 7.5f, 7.5f, media.IsPlaying, isComic ? new SKColor(0xEE, 0x2A, 0x35) : statusColor);
             _textPaint.Color = statusColor;
-            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, 38f, SKTextAlign.Left, _fontMicro, _textPaint);
+            canvas.DrawText(playingLabel, textX + 11f, statusY, SKTextAlign.Left, _fontMicro, _textPaint);
 
-            if (DrawMarqueeText(canvas, media.Title, textX, 60f, textMaxW, _fontTitle, theme.TextPrimary, elapsed) && media.IsPlaying)
+            float titleY = isComic ? 65f : (isWestern ? 61f : 60f);
+            if (DrawMarqueeText(canvas, media.Title, textX, titleY, textMaxW, _fontTitle, theme.TextPrimary, elapsed) && media.IsPlaying)
                 needsAnimation = true;
 
             _textPaint.Color = theme.TextMuted;
-            DrawEllipsizedText(canvas, media.Artist, textX, 79f, textMaxW, _fontBody, _textPaint);
+            DrawEllipsizedText(canvas, media.Artist, textX, isComic ? 83f : 79f, textMaxW, _fontBody, _textPaint);
 
-            DrawGradientEqBars(canvas, textX, 138f, textMaxW, 40f, SpectrumAnalyzer.BandCount, media.IsPlaying, theme.EqStart, theme.EqEnd);
+            DrawGradientEqBars(canvas, textX, eqBottomY, textMaxW, eqHeight, SpectrumAnalyzer.BandCount, media.IsPlaying, theme.EqStart, theme.EqEnd);
 
             var footerCard = new SKRect(10f, 152f, w - 10f, h - 10f);
-            _themePainter.DrawThemedCard(canvas, footerCard, theme, 232);
+            _themePainter.DrawThemedCard(canvas, footerCard, theme, cardAlpha);
             DrawThemedMusicFooter(canvas, footerCard, media, theme);
+
+            if (isPompom)
+            {
+                // Cute Pompompurin peeking on the top-right shoulder of the Music footer!
+                _themeEngine.IconPainter.DrawPompompurinMascot(canvas, footerCard.Right - 28f, footerCard.Top - 5f, 28f, peeking: true, sec: sec);
+            }
         }
         else
         {
             const float frameSize = 138f;
             var artFrame = new SKRect((w - frameSize) / 2f, 24f, (w + frameSize) / 2f, 24f + frameSize);
-            _themePainter.DrawThemedCard(canvas, artFrame, theme, 235, theme.PrimaryAccent);
+            _themePainter.DrawThemedCard(canvas, artFrame, theme, cardAlpha, theme.PrimaryAccent);
 
-            var artRect = new SKRect(artFrame.Left + 6f, artFrame.Top + 6f, artFrame.Right - 6f, artFrame.Bottom - 6f);
-            DrawAlbumArtSquare(canvas, artRect, theme.PrimaryAccent, cornerRadius: artRadius, drawBorder: false);
+            var artRect = new SKRect(artFrame.Left + 6f, artFrame.Top + (isSpqr ? 10f : 6f), artFrame.Right - 6f, artFrame.Bottom - 6f);
+            if (isPompom && _cachedCoverThumb is null)
+            {
+                _fillPaint.Color = new SKColor(0xFF, 0xF5, 0xC4);
+                canvas.DrawRoundRect(artRect, artRadius, artRadius, _fillPaint);
+                _themeEngine.IconPainter.DrawPompompurinMascot(canvas, artRect.MidX, artRect.MidY + 6f, Math.Min(artRect.Width, artRect.Height) * 0.78f, peeking: false, sec: sec);
+            }
+            else
+            {
+                DrawAlbumArtSquare(canvas, artRect, theme.PrimaryAccent, cornerRadius: artRadius, drawBorder: false, fallbackBg: artFallbackBg);
+            }
 
             float textX = 14f;
             float textMaxW = w - 28f;
             SKColor statusColor = media.IsPlaying ? theme.PrimaryAccent : theme.TextMuted;
             DrawMiniPlayPauseIcon(canvas, textX, artFrame.Bottom + 11.5f, 7.5f, media.IsPlaying, statusColor);
             _textPaint.Color = statusColor;
-            canvas.DrawText(media.IsPlaying ? "NOW PLAYING" : "PAUSED", textX + 11f, artFrame.Bottom + 19f, SKTextAlign.Left, _fontMicro, _textPaint);
+            canvas.DrawText(playingLabel, textX + 11f, artFrame.Bottom + 19f, SKTextAlign.Left, _fontMicro, _textPaint);
 
             if (DrawMarqueeText(canvas, media.Title, textX, artFrame.Bottom + 41f, textMaxW, _fontTitle, theme.TextPrimary, elapsed) && media.IsPlaying)
                 needsAnimation = true;
@@ -652,7 +1015,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             DrawGradientEqBars(canvas, textX, h - 66f, textMaxW, 28f, SpectrumAnalyzer.BandCount, media.IsPlaying, theme.EqStart, theme.EqEnd);
 
             var footerCard = new SKRect(10f, h - 56f, w - 10f, h - 10f);
-            _themePainter.DrawThemedCard(canvas, footerCard, theme, 232);
+            _themePainter.DrawThemedCard(canvas, footerCard, theme, cardAlpha);
             DrawThemedMusicFooter(canvas, footerCard, media, theme);
         }
 
@@ -838,11 +1201,21 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         bool allowDecorative = _performanceModeTracker.AllowDecorativeThemeAnimations;
         TimeSpan effectiveElapsed = allowDecorative ? elapsed : TimeSpan.Zero;
 
+        bool isRedesigned = WoofThemeIconPainter.HasCustomIconSet(theme.Style);
+        var weatherIconKind = WoofThemeIconPainter.ClassifyWeatherIcon(weather.WeatherCode, weather.IsDay);
+
         if (!hasCustomBg)
         {
             animated = _themeEngine.DrawBackground(canvas, w, h, _activeTokens, elapsed, allowDecorative);
-            if (DrawThemedWeatherAtmosphere(canvas, w, h, scene, theme, effectiveElapsed) && allowDecorative)
+            if (isRedesigned)
+            {
+                if (_themeEngine.DrawWeatherAtmosphere(canvas, w, h, weather, _activeTokens, elapsed, allowDecorative) && allowDecorative)
+                    animated = true;
+            }
+            else if (DrawThemedWeatherAtmosphere(canvas, w, h, scene, theme, effectiveElapsed) && allowDecorative)
+            {
                 animated = true;
+            }
         }
 
         // Phase 1.2: NO top header bar — clean edge-to-edge clock + single date + weather with dynamic city name
@@ -850,39 +1223,82 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         string singleDate = ItalianCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMMM", ItalianCulture));
         string tempText = FormatWeatherTemp(weather, config.Weather.UseFahrenheit);
         string cityLabel = FormatAmbientCityName(weather.CityName);
-        byte cardAlpha = hasCustomBg ? (byte)195 : (byte)204;
+        byte cardAlpha = hasCustomBg ? (byte)195 : (isRedesigned ? (byte)214 : (byte)204);
 
         if (!isPortrait)
         {
-            var topCard = new SKRect(8f, 8f, w - 8f, 126f);
-            _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
+            bool isComic = theme.Style == LcdThemeStyle.ComicBook;
+            bool isPompom = theme.Style == LcdThemeStyle.Pompompurin;
 
-            if (theme.UseGlow)
+            if (theme.Style == LcdThemeStyle.Retro8Bit)
             {
-                DrawGlowingText(canvas, timeStr, topCard.MidX, topCard.Top + 72f, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
+                // 8-Bit iconic open pixel-art sky + stepped pixel horizon with hard-shadow RPG clock & date banner
+                _textPaint.Color = new SKColor(0x04, 0x03, 0x0C);
+                canvas.DrawText(timeStr, w * 0.5f + 3f, 76f + 3f, SKTextAlign.Center, _fontHero, _textPaint);
+                _textPaint.Color = theme.PrimaryAccent;
+                canvas.DrawText(timeStr, w * 0.5f, 76f, SKTextAlign.Center, _fontHero, _textPaint);
+
+                // Compact stepped pixel date ribbon
+                var dateRibbon = new SKRect(56f, 88f, w - 56f, 114f);
+                _themePainter.DrawThemedCard(canvas, dateRibbon, theme, 232, theme.SecondaryAccent);
+                _textPaint.Color = theme.TextPrimary;
+                DrawEllipsizedText(canvas, singleDate, dateRibbon.MidX, dateRibbon.MidY + 5f, dateRibbon.Width - 16f, _fontBody, _textPaint, SKTextAlign.Center);
             }
             else
             {
-                _textPaint.Color = theme.TextPrimary;
-                canvas.DrawText(timeStr, topCard.MidX, topCard.Top + 72f, SKTextAlign.Center, _fontHero, _textPaint);
+                var topCard = new SKRect(8f, 8f, w - 8f, 126f);
+                _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
+
+                float clockY = topCard.Top + 72f;
+                if (theme.UseGlow)
+                {
+                    DrawGlowingText(canvas, timeStr, topCard.MidX, clockY, SKTextAlign.Center, _fontHero, theme.TextPrimary, theme.GlowColor, glowRadius: 7f, glowAlpha: 140);
+                }
+                else
+                {
+                    if (isComic)
+                    {
+                        _textPaint.Color = new SKColor(0xFF, 0xE0, 0x2E);
+                        canvas.DrawText(timeStr, topCard.MidX + 3f, clockY + 2.5f, SKTextAlign.Center, _fontHero, _textPaint);
+                    }
+                    _textPaint.Color = theme.TextPrimary;
+                    canvas.DrawText(timeStr, topCard.MidX, clockY, SKTextAlign.Center, _fontHero, _textPaint);
+                }
+
+                _textPaint.Color = theme.SecondaryAccent;
+                DrawEllipsizedText(canvas, singleDate, topCard.MidX, topCard.Bottom - 16f, topCard.Width - 24f, _fontTitle, _textPaint, SKTextAlign.Center);
             }
 
-            _textPaint.Color = theme.SecondaryAccent;
-            DrawEllipsizedText(canvas, singleDate, topCard.MidX, topCard.Bottom - 16f, topCard.Width - 24f, _fontTitle, _textPaint, SKTextAlign.Center);
-
-            var botCard = new SKRect(8f, 134f, w - 8f, h - 8f);
+            var botCard = theme.Style == LcdThemeStyle.Retro8Bit
+                ? new SKRect(8f, 128f, w - 8f, h - 18f)
+                : new SKRect(8f, 134f, w - 8f, h - 8f);
             _themePainter.DrawThemedCard(canvas, botCard, theme, cardAlpha);
 
-            DrawWeatherIcon(canvas, botCard.Left + 34f, botCard.MidY, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
+            if (isRedesigned)
+            {
+                if (_themeEngine.IconPainter.DrawWeatherIcon(canvas, botCard.Left + 38f, botCard.MidY + 2f, 46f, weatherIconKind, _activeTokens, effectiveElapsed, allowDecorative))
+                    animated = true;
+            }
+            else
+            {
+                DrawWeatherIcon(canvas, botCard.Left + 34f, botCard.MidY, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
+            }
 
+            float textLeft = isRedesigned ? botCard.Left + 72f : botCard.Left + 66f;
+            float tempY = botCard.MidY + 4f;
+            if (isComic)
+            {
+                _textPaint.Color = new SKColor(0x0A, 0x0A, 0x0E);
+                canvas.DrawText(tempText, textLeft + 1.8f, tempY + 1.8f, SKTextAlign.Left, _fontBig, _textPaint);
+            }
             _textPaint.Color = theme.PrimaryAccent;
-            canvas.DrawText(tempText, botCard.Left + 66f, botCard.MidY + 4f, SKTextAlign.Left, _fontBig, _textPaint);
+            canvas.DrawText(tempText, textLeft, tempY, SKTextAlign.Left, _fontBig, _textPaint);
 
             // Replace textual weather description with the user's dynamic city name (clean scaling/ellipsis for long names)
             bool hasTelemetry = weather.HasData && (weather.HumidityPercent > 0 || weather.WindSpeedKmh > 0);
-            float cityMaxW = hasTelemetry ? (botCard.Width - 154f) : (botCard.Width - 82f);
+            float cityMaxW = hasTelemetry ? (botCard.Width - 160f) : (botCard.Width - 88f);
             _textPaint.Color = theme.TextPrimary;
-            DrawFittedCityText(canvas, cityLabel, botCard.Left + 66f, botCard.Bottom - 15f, Math.Max(70f, cityMaxW), _fontBody, _fontSmall, _textPaint);
+            DrawFittedCityText(canvas, cityLabel, textLeft, botCard.Bottom - 15f, Math.Max(70f, cityMaxW), _fontBody, _fontSmall, _textPaint);
 
             if (hasTelemetry)
             {
@@ -890,6 +1306,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 canvas.DrawText($"HUM {weather.HumidityPercent}%", botCard.Right - 12f, botCard.Top + 34f, SKTextAlign.Right, _fontTiny, _textPaint);
                 _textPaint.Color = theme.SecondaryAccent;
                 canvas.DrawText($"{weather.WindSpeedKmh:0} km/h", botCard.Right - 12f, botCard.Top + 56f, SKTextAlign.Right, _fontTiny, _textPaint);
+            }
+
+            if (isPompom)
+            {
+                // Adorable Pompompurin doggy mascot peeking right over the top-right edge of the weather card!
+                _themeEngine.IconPainter.DrawPompompurinMascot(canvas, botCard.Right - 38f, botCard.Top - 7f, 40f, peeking: true, sec: (float)effectiveElapsed.TotalSeconds);
             }
         }
         else
@@ -912,7 +1334,15 @@ public sealed class LcdFrameRenderer : IFrameRenderer
 
             var botCard = new SKRect(8f, 162f, w - 8f, h - 8f);
             _themePainter.DrawThemedCard(canvas, botCard, theme, cardAlpha);
-            DrawWeatherIcon(canvas, botCard.Left + 38f, botCard.Top + 44f, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
+            if (isRedesigned)
+            {
+                if (_themeEngine.IconPainter.DrawWeatherIcon(canvas, botCard.Left + 40f, botCard.Top + 46f, 48f, weatherIconKind, _activeTokens, effectiveElapsed, allowDecorative))
+                    animated = true;
+            }
+            else
+            {
+                DrawWeatherIcon(canvas, botCard.Left + 38f, botCard.Top + 44f, weather.WeatherCode, weather.IsDay, theme.PrimaryAccent);
+            }
             _textPaint.Color = theme.PrimaryAccent;
             canvas.DrawText(tempText, botCard.Left + 76f, botCard.Top + 54f, SKTextAlign.Left, _fontBig, _textPaint);
 
@@ -926,7 +1356,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             }
         }
 
-        if (!hasCustomBg && allowDecorative)
+        if (!hasCustomBg && allowDecorative && !isRedesigned)
         {
             DrawSynthWeatherParticlesOverlay(canvas, w, h, scene, elapsed, subtle: true);
         }
@@ -1579,7 +2009,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
     }
 
     private void DrawAlbumArtSquare(
-        SKCanvas canvas, SKRect rect, SKColor accent, float cornerRadius, bool drawBorder, float borderWidth = 1.5f)
+        SKCanvas canvas, SKRect rect, SKColor accent, float cornerRadius, bool drawBorder, float borderWidth = 1.5f, SKColor? fallbackBg = null)
     {
         canvas.Save();
         _scratchPath.Reset();
@@ -1593,7 +2023,7 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         }
         else
         {
-            _fillPaint.Color = LemonVioletTrack;
+            _fillPaint.Color = fallbackBg ?? LemonVioletTrack;
             canvas.DrawRect(rect, _fillPaint);
             _textPaint.Color = accent;
             canvas.DrawText("♪", rect.MidX, rect.MidY + 16f, SKTextAlign.Center, _fontHero, _textPaint);

@@ -23,13 +23,13 @@
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0"
-                Background="#120E1B"
-                BorderBrush="#2A2042"
+                Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}"
                 BorderThickness="0,0,0,1">
             <ui:TitleBar Title="{Binding AppVersionDisplay}"
                          Height="34"
                          Padding="12,0,0,0"
-                         Background="#120E1B"
+                         Background="{DynamicResource AppSurfaceBrush}"
                          Foreground="{DynamicResource AppTextBrush}"
                          ButtonsForeground="{DynamicResource AppTextBrush}"
                          FontSize="12"

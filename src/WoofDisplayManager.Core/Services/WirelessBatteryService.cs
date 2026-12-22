@@ -55,7 +55,11 @@ public sealed record BatteryAlertPopupStyle(
     string BadgeForegroundHex,
     double CornerRadius,
     bool UseMonospace,
-    string PrimaryFontFamily = "Segoe UI")
+    string PrimaryFontFamily = "Segoe UI",
+    double BorderThickness = 1.8,
+    bool UseHardShadow = false,
+    bool UsePixelCrispEdges = false,
+    string HeaderPrefix = "")
 {
     public static BatteryAlertPopupStyle Resolve(
         LcdThemeStyle themeStyle,
@@ -68,20 +72,65 @@ public sealed record BatteryAlertPopupStyle(
             ? LcdThemeDescriptor.ToHex(ledCol)
             : desc.SecondaryAccentHex;
 
+        // Clean & Cyberpunk remain strictly unchanged; the 5 redesigned themes carry distinctive frame styling.
+        string borderHex = desc.Style switch
+        {
+            LcdThemeStyle.AncientRome => "#D4AF37",
+            LcdThemeStyle.Western => "#8C5828",
+            LcdThemeStyle.ComicBook => "#0B0B10",
+            LcdThemeStyle.Pompompurin => "#F4A4B8",
+            LcdThemeStyle.Retro8Bit => desc.PrimaryAccentHex,
+            _ => desc.PrimaryAccentHex
+        };
+
+        double cornerRadius = desc.Style switch
+        {
+            LcdThemeStyle.AncientRome => 2.0,
+            LcdThemeStyle.Western => 3.0,
+            LcdThemeStyle.ComicBook => 2.0,
+            LcdThemeStyle.Pompompurin => 18.0,
+            LcdThemeStyle.Retro8Bit => 0.0,
+            _ => Math.Clamp(desc.CornerRadius, 2.0, 14.0)
+        };
+
+        double borderThickness = desc.Style switch
+        {
+            LcdThemeStyle.AncientRome => 2.2,
+            LcdThemeStyle.Western => 2.4,
+            LcdThemeStyle.ComicBook => 3.2,
+            LcdThemeStyle.Pompompurin => 2.4,
+            LcdThemeStyle.Retro8Bit => 3.0,
+            _ => 1.8
+        };
+
+        string headerPrefix = desc.Style switch
+        {
+            LcdThemeStyle.AncientRome => "❖ ",
+            LcdThemeStyle.Western => "★ ",
+            LcdThemeStyle.ComicBook => "⚡ ",
+            LcdThemeStyle.Pompompurin => "✦ ",
+            LcdThemeStyle.Retro8Bit => "► ",
+            _ => string.Empty
+        };
+
         return new BatteryAlertPopupStyle(
             ThemeStyle: desc.Style,
             BackgroundHex: desc.BackgroundHex,
             CardBackgroundHex: desc.CardBackgroundHex,
-            BorderHex: desc.PrimaryAccentHex,
+            BorderHex: borderHex,
             PrimaryAccentHex: desc.PrimaryAccentHex,
             SecondaryAccentHex: secondaryHex,
             TextPrimaryHex: desc.TextPrimaryHex,
             TextMutedHex: desc.TextMutedHex,
             TrackHex: desc.TrackColorHex,
             BadgeForegroundHex: desc.BadgeForegroundHex,
-            CornerRadius: Math.Clamp(desc.CornerRadius, 2.0, 14.0),
+            CornerRadius: cornerRadius,
             UseMonospace: desc.UseMonospace,
-            PrimaryFontFamily: tokens.Typography.PrimaryFontFamily);
+            PrimaryFontFamily: tokens.Typography.PrimaryFontFamily,
+            BorderThickness: borderThickness,
+            UseHardShadow: desc.Style == LcdThemeStyle.ComicBook,
+            UsePixelCrispEdges: desc.Style == LcdThemeStyle.Retro8Bit,
+            HeaderPrefix: headerPrefix);
     }
 }
 

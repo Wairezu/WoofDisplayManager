@@ -14,7 +14,7 @@
                        Foreground="{DynamicResource AppMutedTextBrush}"
                        Margin="0,4,0,18" />
 
-            <!-- Card 1: General (Language only — Theme & Style lives in Home and Display LCD without duplication) -->
+            <!-- Card 1: General (Language + Windows App Colors) -->
             <Border Background="{DynamicResource AppCardBrush}"
                     BorderBrush="{DynamicResource AppBorderBrush}"
                     BorderThickness="1"
@@ -36,7 +36,23 @@
                               SelectedItem="{Binding SelectedLanguageOption}"
                               DisplayMemberPath="DisplayName"
                               Width="260"
+                              HorizontalAlignment="Left"
+                              Margin="0,0,0,14" />
+
+                    <TextBlock Text="{DynamicResource Str_AppColorMode}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding AvailableAppColorModes}"
+                              SelectedItem="{Binding SelectedAppColorModeOption}"
+                              DisplayMemberPath="DisplayName"
+                              Width="260"
                               HorizontalAlignment="Left" />
+                    <TextBlock Text="{DynamicResource Str_AppColorModeHint}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,6,0,0" />
                 </StackPanel>
             </Border>
 

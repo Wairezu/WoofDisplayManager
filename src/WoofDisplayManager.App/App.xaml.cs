@@ -57,9 +57,12 @@ public partial class App : Application
         // Automatically keep Windows Task Scheduler auto-start synced after updates & clean legacy tasks
         _ = Task.Run(() => StartupTaskService.EnsureStartupTaskSynced(_configService.Current.General.StartWithWindows));
 
-        // Apply saved language and fixed Lemon & Violet theme before creating the main window
+        // Apply saved language and app color mode (WOOF Original by default, or Follow LCD Theme)
         _localizationService.ApplyLanguage(_configService.Current.General.Language);
-        _themeService.ApplyTheme(WoofDisplayManager.Core.Models.AppTheme.LemonViolet);
+        _themeService.ApplyAppColorMode(
+            _configService.Current.General.ColorMode,
+            _configService.Current.Display.ThemeStyle,
+            _configService.Current.Display.AccentColorHex);
 
         _hardwareService = new HardwareMonitorService(() => _configService.Current.General.SensorPollIntervalMs);
         _fpsService = new FpsMonitorService(_configService);

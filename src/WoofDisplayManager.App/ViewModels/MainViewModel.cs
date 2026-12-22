@@ -23,6 +23,7 @@ public sealed record LcdThemeOption(LcdThemeStyle Style, string DisplayName);
 public sealed record ScreenCastFitOption(ScreenCastFitMode Mode, string DisplayName);
 public sealed record PollIntervalOption(int Milliseconds, string DisplayName);
 public sealed record CloseBehaviorOption(CloseBehavior Behavior, string DisplayName);
+public sealed record AppColorModeOption(AppColorMode Mode, string DisplayName);
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -67,7 +68,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.1";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.2.0";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -91,6 +92,7 @@ public sealed partial class MainViewModel : ObservableObject
     ];
 
     public ObservableCollection<CloseBehaviorOption> AvailableCloseBehaviors { get; } = new();
+    public ObservableCollection<AppColorModeOption> AvailableAppColorModes { get; } = new();
 
     [ObservableProperty] private LanguageOption? _selectedLanguageOption;
     [ObservableProperty] private ThemeOption? _selectedThemeOption;
@@ -98,6 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private ScreenCastFitOption? _selectedScreenCastFitOption;
     [ObservableProperty] private PollIntervalOption? _selectedSensorIntervalOption;
     [ObservableProperty] private CloseBehaviorOption? _selectedCloseBehaviorOption;
+    [ObservableProperty] private AppColorModeOption? _selectedAppColorModeOption;
 
     // Navigation: 0 = Home (default), 1 = Display, 2 = Fans, 3 = ARGB, 4 = Settings
     [ObservableProperty] private int _selectedSectionIndex;
@@ -262,6 +265,7 @@ public sealed partial class MainViewModel : ObservableObject
         RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
         RebuildLocalizedCloseBehaviorOptions(_configService.Current.General.CloseBehavior);
+        RebuildLocalizedAppColorModeOptions(_configService.Current.General.ColorMode);
         LoadFromConfig(_configService.Current);
         RefreshMonitors();
         RefreshWindows();
@@ -395,12 +399,41 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void RebuildLocalizedAppColorModeOptions(AppColorMode selected)
+    {
+        _isLoadingConfig = true;
+        try
+        {
+            AvailableAppColorModes.Clear();
+            AvailableAppColorModes.Add(new AppColorModeOption(
+                AppColorMode.WoofOriginal,
+                _localizationService.GetString("Str_AppColorModeOriginal", "WOOF Original")));
+            AvailableAppColorModes.Add(new AppColorModeOption(
+                AppColorMode.FollowLcdTheme,
+                _localizationService.GetString("Str_AppColorModeFollowLcd", "Segui tema LCD")));
+
+            SelectedAppColorModeOption = AvailableAppColorModes.FirstOrDefault(o => o.Mode == selected)
+                ?? AvailableAppColorModes[0];
+        }
+        finally
+        {
+            _isLoadingConfig = false;
+        }
+    }
+
+    private void ApplyConfiguredAppColorMode()
+    {
+        var cfg = _configService.Current;
+        _themeService.ApplyAppColorMode(cfg.General.ColorMode, cfg.Display.ThemeStyle, cfg.Display.AccentColorHex);
+    }
+
     private void OnLanguageChangedUi()
     {
         RebuildLocalizedThemeOptions(_configService.Current.General.Theme);
         RebuildLocalizedLcdThemeOptions(_configService.Current.Display.ThemeStyle);
         RebuildLocalizedScreenCastFitOptions(_configService.Current.ScreenCast.FitMode);
         RebuildLocalizedCloseBehaviorOptions(_configService.Current.General.CloseBehavior);
+        RebuildLocalizedAppColorModeOptions(_configService.Current.General.ColorMode);
         RefreshStartupStatus();
         RefreshLocalizedDynamicStrings();
     }
@@ -535,6 +568,8 @@ public sealed partial class MainViewModel : ObservableObject
                 t => t.Theme == cfg.General.Theme) ?? AvailableThemes[0];
             SelectedLcdThemeOption = AvailableLcdThemes.FirstOrDefault(
                 t => t.Style == cfg.Display.ThemeStyle) ?? AvailableLcdThemes[0];
+            SelectedAppColorModeOption = AvailableAppColorModes.FirstOrDefault(
+                m => m.Mode == cfg.General.ColorMode) ?? AvailableAppColorModes[0];
             SelectedScreenCastFitOption = AvailableScreenCastFits.FirstOrDefault(
                 f => f.Mode == cfg.ScreenCast.FitMode) ?? AvailableScreenCastFits[1];
             SelectedSensorIntervalOption = AvailableSensorIntervals.FirstOrDefault(
@@ -700,7 +735,18 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_isLoadingConfig || value is null) return;
         UpdateConfig(c => c.Display.ThemeStyle = value.Style);
+        if (_configService.Current.General.ColorMode == AppColorMode.FollowLcdTheme)
+        {
+            ApplyConfiguredAppColorMode();
+        }
         _displayService.RequestImmediateRefresh();
+    }
+
+    partial void OnSelectedAppColorModeOptionChanged(AppColorModeOption? value)
+    {
+        if (_isLoadingConfig || value is null) return;
+        UpdateConfig(c => c.General.ColorMode = value.Mode);
+        ApplyConfiguredAppColorMode();
     }
 
     partial void OnSelectedScreenCastFitOptionChanged(ScreenCastFitOption? value)
@@ -809,7 +855,11 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnAccentColorHexChanged(string value)
     {
         if (!string.IsNullOrWhiteSpace(value))
+        {
             UpdateConfig(c => c.Display.AccentColorHex = value.Trim());
+            if (_configService.Current.General.ColorMode == AppColorMode.FollowLcdTheme)
+                ApplyConfiguredAppColorMode();
+        }
     }
     partial void OnBrightnessPercentChanged(int value) => UpdateConfig(c => c.Display.BrightnessPercent = value);
     partial void OnSelectedRotationChanged(DisplayRotation value)
@@ -1016,6 +1066,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         RebuildLocalizedLcdThemeOptions(cfg.Display.ThemeStyle);
         RebuildLocalizedCloseBehaviorOptions(cfg.General.CloseBehavior);
+        RebuildLocalizedAppColorModeOptions(cfg.General.ColorMode);
+        ApplyConfiguredAppColorMode();
         LoadFromConfig(cfg);
         RefreshStartupStatus();
         RefreshLocalizedDynamicStrings();

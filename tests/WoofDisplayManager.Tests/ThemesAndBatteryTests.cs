@@ -8,20 +8,23 @@ namespace WoofDisplayManager.Tests;
 
 public sealed class ThemesAndBatteryTests
 {
-    public static IEnumerable<object[]> AllTenThemes()
+    public static IEnumerable<object[]> AllSevenThemes()
     {
         foreach (var style in Enum.GetValues<LcdThemeStyle>())
             yield return [style];
     }
 
     [Fact]
-    public void LcdThemeRegistry_ExposesAllTenRequestedThemes_WithoutRemovedThemes()
+    public void LcdThemeRegistry_ExposesExactSevenRequestedThemes_WithoutRemovedThemes()
     {
-        Assert.Equal(10, LcdThemeRegistry.All.Count);
-        Assert.Equal(10, Enum.GetValues<LcdThemeStyle>().Length);
+        Assert.Equal(7, LcdThemeRegistry.All.Count);
+        Assert.Equal(7, Enum.GetValues<LcdThemeStyle>().Length);
         Assert.DoesNotContain(LcdThemeRegistry.All, d =>
             d.DisplayNameIt.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase)
             || d.DisplayNameEn.Contains("Cybersecurity", StringComparison.OrdinalIgnoreCase)
+            || d.DisplayNameEn.Contains("Matrix", StringComparison.OrdinalIgnoreCase)
+            || d.DisplayNameEn.Contains("Lovecraft", StringComparison.OrdinalIgnoreCase)
+            || d.DisplayNameEn.Contains("Zelda", StringComparison.OrdinalIgnoreCase)
             || d.DisplayNameEn.Contains("Noir", StringComparison.OrdinalIgnoreCase)
             || d.DisplayNameEn.Contains("Heroic", StringComparison.OrdinalIgnoreCase));
 
@@ -36,8 +39,8 @@ public sealed class ThemesAndBatteryTests
     }
 
     [Theory]
-    [MemberData(nameof(AllTenThemes))]
-    public void LcdFrameRenderer_AllTenThemes_RenderGamingMusicAndAmbientCleanly(LcdThemeStyle style)
+    [MemberData(nameof(AllSevenThemes))]
+    public void LcdFrameRenderer_AllSevenThemes_RenderGamingMusicAndAmbientCleanly(LcdThemeStyle style)
     {
         var cfg = new AppConfig();
         cfg.Display.ThemeStyle = style;
@@ -105,7 +108,9 @@ public sealed class ThemesAndBatteryTests
     [InlineData("GamingCyberpunk", LcdThemeStyle.CyberpunkSynthwave)]
     [InlineData("Cybersecurity", LcdThemeStyle.CleanModern)]
     [InlineData("cybersecurity", LcdThemeStyle.CleanModern)]
-    [InlineData("Matrix", LcdThemeStyle.Matrix)]
+    [InlineData("Matrix", LcdThemeStyle.CleanModern)]
+    [InlineData("Lovecraft", LcdThemeStyle.CleanModern)]
+    [InlineData("Zelda", LcdThemeStyle.CleanModern)]
     [InlineData("Pompompurin", LcdThemeStyle.Pompompurin)]
     [InlineData("UnknownRemovedTheme", LcdThemeStyle.CleanModern)]
     public void LcdThemeStyleJsonConverter_MigratesLegacyRemovedThemesCleanly(string raw, LcdThemeStyle expected)
@@ -119,7 +124,9 @@ public sealed class ThemesAndBatteryTests
     [InlineData("""{"Display":{"Style":"CleanModern","MusicAmbientStyle":"OutrunSunset"}}""", LcdThemeStyle.CyberpunkSynthwave)]
     [InlineData("""{"Display":{"Style":"GamingCyberpunk"}}""", LcdThemeStyle.CyberpunkSynthwave)]
     [InlineData("""{"Display":{"Style":"CleanModern"}}""", LcdThemeStyle.CleanModern)]
-    [InlineData("""{"Display":{"ThemeStyle":"Zelda"}}""", LcdThemeStyle.Zelda)]
+    [InlineData("""{"Display":{"ThemeStyle":"Zelda"}}""", LcdThemeStyle.CleanModern)]
+    [InlineData("""{"Display":{"ThemeStyle":"Matrix"}}""", LcdThemeStyle.CleanModern)]
+    [InlineData("""{"Display":{"ThemeStyle":"Lovecraft"}}""", LcdThemeStyle.CleanModern)]
     [InlineData("""{"Display":{"ThemeStyle":"CyberTerminal"}}""", LcdThemeStyle.CyberpunkSynthwave)]
     public void ConfigService_MigratesLegacyPreV09ConfigsCleanly(string legacyJson, LcdThemeStyle expectedTheme)
     {

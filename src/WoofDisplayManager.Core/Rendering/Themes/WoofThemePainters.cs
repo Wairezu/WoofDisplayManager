@@ -4,15 +4,21 @@ using WoofDisplayManager.Core.Models;
 namespace WoofDisplayManager.Core.Rendering.Themes;
 
 /// <summary>
-/// Structural gauge painter implementing 12 visually and geometrically distinct thermal gauges
-/// (distinguishable even in grayscale — not mere color swaps).
+/// Structural gauge painter implementing 7 visually and geometrically distinct thermal gauges
+/// (distinguishable even in grayscale — not mere color swaps). Clean and Cyberpunk remain unchanged.
 /// Reuses internal SKPaint/SKPath instances for zero per-frame heap churn.
 /// </summary>
 public sealed class WoofGaugePainter : IGaugePainter, IDisposable
 {
+    private readonly WoofThemeIconPainter? _iconPainter;
     private readonly SKPaint _fill = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
     private readonly SKPath _path = new();
+
+    public WoofGaugePainter(WoofThemeIconPainter? iconPainter = null)
+    {
+        _iconPainter = iconPainter;
+    }
 
     public void DrawThermalGauge(
         SKCanvas canvas,
@@ -35,16 +41,32 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
         float clampedLoad = Math.Clamp(loadPercent, 0f, 100f);
         float fraction = clampedLoad / 100f;
 
-        // Top row: label top-left, usage % top-right
-        textPaint.Color = tokens.SegmentedArcs ? tokens.SecondaryAccent : tokens.TextMuted;
-        canvas.DrawText(displayLabel, cardRect.Left + 10f, cardRect.Top + 16f, SKTextAlign.Left, fontLabel, textPaint);
+        bool hasCustomIcons = _iconPainter is not null && WoofThemeIconPainter.HasCustomIconSet(tokens.Style);
+        bool isComic = tokens.Style == LcdThemeStyle.ComicBook;
+        float labelX = cardRect.Left + 10f;
+        float topRowY = tokens.Style == LcdThemeStyle.AncientRome
+            ? cardRect.Top + 21f
+            : (isComic ? cardRect.Top + 15.5f : cardRect.Top + 16f);
 
-        textPaint.Color = tokens.PrimaryAccent;
-        canvas.DrawText($"{clampedLoad:0}%", cardRect.Right - 10f, cardRect.Top + 16f, SKTextAlign.Right, fontLabel, textPaint);
+        if (hasCustomIcons)
+        {
+            var iconKind = label.Equals("GPU", StringComparison.OrdinalIgnoreCase) ? HudIconKind.Gpu : HudIconKind.Cpu;
+            _iconPainter!.DrawHudIcon(canvas, cardRect.Left + 15f, topRowY - 3.5f, 11f, iconKind, tokens);
+            labelX = cardRect.Left + 24f;
+        }
+
+        // Top row: label top-left, usage % top-right (in Comics, pure black ink inside the yellow caption strip)
+        textPaint.Color = isComic
+            ? new SKColor(0x0B, 0x0B, 0x10)
+            : (tokens.SegmentedArcs ? tokens.SecondaryAccent : tokens.TextMuted);
+        canvas.DrawText(displayLabel, labelX, topRowY, SKTextAlign.Left, fontLabel, textPaint);
+
+        textPaint.Color = isComic ? new SKColor(0xD6, 0x1A, 0x24) : tokens.PrimaryAccent;
+        canvas.DrawText($"{clampedLoad:0}%", cardRect.Right - 10f, topRowY, SKTextAlign.Right, fontLabel, textPaint);
 
         float cx = cardRect.MidX;
-        float cy = cardRect.Top + cardRect.Height * 0.655f;
-        float clampedRadius = Math.Min(radius, Math.Min(cardRect.Width * 0.5f - strokeWidth - 5f, cy - cardRect.Top - 21f));
+        float cy = cardRect.Top + cardRect.Height * (isComic ? 0.69f : 0.655f);
+        float clampedRadius = Math.Min(radius, Math.Min(cardRect.Width * 0.5f - strokeWidth - 5f, cy - cardRect.Top - (isComic ? 24f : 21f)));
         var arcRect = new SKRect(cx - clampedRadius, cy - clampedRadius, cx + clampedRadius, cy + clampedRadius);
 
         switch (tokens.GaugeStyle)
@@ -57,16 +79,8 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
                 DrawSpqrLaurelArchGauge(canvas, cardRect, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
                 break;
 
-            case ThemeGaugeStyle.DigitalRainMatrixBar:
-                DrawDigitalRainMatrixGauge(canvas, cardRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
-                break;
-
             case ThemeGaugeStyle.WesternDialCompass:
                 DrawWesternDialCompassGauge(canvas, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
-                break;
-
-            case ThemeGaugeStyle.EldritchRuneRing:
-                DrawEldritchRuneRingGauge(canvas, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
                 break;
 
             case ThemeGaugeStyle.ComicHalftoneBurst:
@@ -75,10 +89,6 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
 
             case ThemeGaugeStyle.PastelPawsBubbleRing:
                 DrawPastelPawsBubbleGauge(canvas, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
-                break;
-
-            case ThemeGaugeStyle.EnchantedTriforceCrest:
-                DrawEnchantedTriforceGauge(canvas, arcRect, cx, cy, clampedRadius, strokeWidth, fraction, fillColor, tokens);
                 break;
 
             case ThemeGaugeStyle.Retro8BitPixelBlocks:
@@ -90,12 +100,27 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
                 break;
         }
 
-        // Centered bold temperature readout + sub-label
+        // Centered bold temperature readout + theme-authentic sub-label
         string tempText = tempC > 0 ? $"{tempC:0}°" : "--°";
+        float tempY = cy + (clampedRadius >= 44f ? 7f : 5f);
+        if (isComic)
+        {
+            // Vintage American comic pop offset drop shadow behind big temperature digits
+            textPaint.Color = new SKColor(0xFF, 0xE0, 0x2E);
+            canvas.DrawText(tempText, cx + 4f, tempY + 2f, SKTextAlign.Center, fontTemp, textPaint);
+        }
         textPaint.Color = tokens.TextPrimary;
-        canvas.DrawText(tempText, cx + 2f, cy + (clampedRadius >= 44f ? 7f : 5f), SKTextAlign.Center, fontTemp, textPaint);
+        canvas.DrawText(tempText, cx + 2f, tempY, SKTextAlign.Center, fontTemp, textPaint);
 
-        string subLabel = tokens.GaugeStyle == ThemeGaugeStyle.SpqrLaurelArch ? "GRADVS C" : "CELSIUS";
+        string subLabel = tokens.GaugeStyle switch
+        {
+            ThemeGaugeStyle.SpqrLaurelArch => "OLYMPVS",
+            ThemeGaugeStyle.WesternDialCompass => "DEG °C",
+            ThemeGaugeStyle.ComicHalftoneBurst => "POW! °C",
+            ThemeGaugeStyle.PastelPawsBubbleRing => "PURIN °C",
+            ThemeGaugeStyle.Retro8BitPixelBlocks => "TMP C",
+            _ => "CELSIUS"
+        };
         textPaint.Color = tokens.TextMuted;
         canvas.DrawText(subLabel, cx, cy + (clampedRadius >= 44f ? 21f : 17f), SKTextAlign.Center, fontMicro, textPaint);
     }
@@ -272,13 +297,18 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
     private void DrawMiniRomanColumn(SKCanvas canvas, float x, float y, float w, float h, ThemeDesignTokens tokens)
     {
         if (h < 6f) return;
-        // Capital & base plinth
-        _fill.Color = tokens.CardBorder.WithAlpha(175);
+        // Ionic capital with Hercules curly spiral volutes + base plinth
+        _fill.Color = tokens.CardBorder.WithAlpha(200);
         canvas.DrawRect(x - 2f, y, w + 4f, 3f, _fill);
         canvas.DrawRect(x - 2f, y + h - 3f, w + 4f, 3f, _fill);
 
+        _stroke.Color = tokens.CardBorder;
+        _stroke.StrokeWidth = 1.1f;
+        canvas.DrawCircle(x - 1.5f, y + 3f, 2.2f, _stroke);
+        canvas.DrawCircle(x + w + 1.5f, y + 3f, 2.2f, _stroke);
+
         // Shaft with 3 vertical flutes
-        _fill.Color = tokens.TextMuted.WithAlpha(95);
+        _fill.Color = tokens.TextMuted.WithAlpha(110);
         canvas.DrawRect(x, y + 3f, w, h - 6f, _fill);
         _stroke.Color = tokens.Background.WithAlpha(180);
         _stroke.StrokeWidth = 1f;
@@ -286,56 +316,7 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
         canvas.DrawLine(x + w * 0.66f, y + 4f, x + w * 0.66f, y + h - 4f, _stroke);
     }
 
-    // 3. Digital Rain — Octagonal CRT terminal meter + dual vertical load columns
-    private void DrawDigitalRainMatrixGauge(
-        SKCanvas canvas, SKRect cardRect, float cx, float cy, float radius, float strokeWidth,
-        float fraction, SKColor fillColor, ThemeDesignTokens tokens)
-    {
-        float boxW = radius * 1.9f;
-        float boxH = radius * 1.35f;
-        var meter = new SKRect(cx - boxW * 0.5f, cy - boxH * 0.58f, cx + boxW * 0.5f, cy + boxH * 0.48f);
-
-        // Terminal corner brackets
-        _stroke.IsAntialias = false;
-        _stroke.StrokeWidth = 1.6f;
-        _stroke.Color = tokens.PrimaryAccent.WithAlpha(180);
-        float b = 9f;
-        canvas.DrawLine(meter.Left, meter.Top + b, meter.Left, meter.Top, _stroke);
-        canvas.DrawLine(meter.Left, meter.Top, meter.Left + b, meter.Top, _stroke);
-        canvas.DrawLine(meter.Right - b, meter.Top, meter.Right, meter.Top, _stroke);
-        canvas.DrawLine(meter.Right, meter.Top, meter.Right, meter.Top + b, _stroke);
-        canvas.DrawLine(meter.Left, meter.Bottom - b, meter.Left, meter.Bottom, _stroke);
-        canvas.DrawLine(meter.Left, meter.Bottom, meter.Left + b, meter.Bottom, _stroke);
-        canvas.DrawLine(meter.Right - b, meter.Bottom, meter.Right, meter.Bottom, _stroke);
-        canvas.DrawLine(meter.Right, meter.Bottom, meter.Right, meter.Bottom - b, _stroke);
-
-        // Left & right vertical LED bar ladders (8 discrete cells each)
-        const int cells = 8;
-        int litCells = (int)Math.Round(fraction * cells);
-        float cellH = (meter.Height - 16f) / cells;
-        for (int i = 0; i < cells; i++)
-        {
-            float cellY = meter.Bottom - 8f - (i + 1) * cellH;
-            bool lit = i < litCells;
-            _fill.Color = lit ? fillColor : tokens.TrackColor;
-            canvas.DrawRect(meter.Left + 5f, cellY + 1.5f, 8f, cellH - 3f, _fill);
-            canvas.DrawRect(meter.Right - 13f, cellY + 1.5f, 8f, cellH - 3f, _fill);
-        }
-
-        // Top segmented binary rail
-        const int topCols = 10;
-        int topLit = (int)Math.Round(fraction * topCols);
-        float segW = (meter.Width - 36f) / topCols;
-        for (int i = 0; i < topCols; i++)
-        {
-            _fill.Color = i < topLit ? tokens.SecondaryAccent : tokens.TrackColor;
-            canvas.DrawRect(meter.Left + 18f + i * segW, meter.Top + 4f, segW - 2f, 4f, _fill);
-        }
-
-        _stroke.IsAntialias = true;
-    }
-
-    // 4. Western — Pocket-watch compass dial with brass rivets & 12-hour tick marks
+    // 4. Western — Outlaws-inspired embossed brass compass bezel with crimson gauge fill & golden rivets
     private void DrawWesternDialCompassGauge(
         SKCanvas canvas, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
         float fraction, SKColor fillColor, ThemeDesignTokens tokens)
@@ -345,14 +326,17 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
 
         _stroke.IsAntialias = true;
         _stroke.StrokeCap = SKStrokeCap.Butt;
-        _stroke.StrokeWidth = 2f;
+        _stroke.StrokeWidth = 3.2f;
+        _stroke.Color = new SKColor(0x36, 0x1E, 0x09);
+        canvas.DrawCircle(cx, cy, radius + 5f, _stroke);
+        _stroke.StrokeWidth = 1.9f;
         _stroke.Color = tokens.CardBorder;
         canvas.DrawCircle(cx, cy, radius + 5f, _stroke);
         _stroke.StrokeWidth = 1f;
-        _stroke.Color = tokens.CardBorder.WithAlpha(120);
+        _stroke.Color = tokens.CardBorder.WithAlpha(145);
         canvas.DrawCircle(cx, cy, radius - strokeWidth * 0.6f - 2f, _stroke);
 
-        // Track + fill arc
+        // Track + crimson mercury arc
         _stroke.StrokeWidth = strokeWidth - 2.5f;
         _stroke.Color = tokens.TrackColor;
         canvas.DrawArc(arcRect, startAngle, totalSweep, false, _stroke);
@@ -362,86 +346,28 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
             canvas.DrawArc(arcRect, startAngle, totalSweep * fraction, false, _stroke);
         }
 
-        // 9 compass ticks + brass rivets at N, W, E
+        // 9 brass compass ticks
         for (int i = 0; i <= 8; i++)
         {
             float a = (startAngle + i * (totalSweep / 8f)) * MathF.PI / 180f;
             float r1 = radius - 3f;
-            float r2 = radius + 4f;
+            float r2 = radius + 4.2f;
             _stroke.Color = tokens.SecondaryAccent;
             _stroke.StrokeWidth = i % 2 == 0 ? 1.8f : 1f;
             canvas.DrawLine(cx + MathF.Cos(a) * r1, cy + MathF.Sin(a) * r1, cx + MathF.Cos(a) * r2, cy + MathF.Sin(a) * r2, _stroke);
         }
 
-        // Pointer arrowhead at current load angle
+        // Outlaws embossed brass pointer rivet at current load angle
         float needleRad = (startAngle + totalSweep * fraction) * MathF.PI / 180f;
         float px = cx + MathF.Cos(needleRad) * (radius + 1f);
         float py = cy + MathF.Sin(needleRad) * (radius + 1f);
-        _fill.Color = tokens.SecondaryAccent;
-        canvas.DrawCircle(px, py, 3.5f, _fill);
+        _fill.Color = new SKColor(0x2E, 0x18, 0x07);
+        canvas.DrawCircle(px, py, 4.0f, _fill);
+        _fill.Color = tokens.CardBorder;
+        canvas.DrawCircle(px, py, 2.7f, _fill);
     }
 
-    // 5. Eldritch — Twin runic rings with radial sigil spikes & apex abyssal eye
-    private void DrawEldritchRuneRingGauge(
-        SKCanvas canvas, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
-        float fraction, SKColor fillColor, ThemeDesignTokens tokens)
-    {
-        const float startAngle = 155f;
-        const float totalSweep = 230f;
-
-        // Outer dashed sigil circle
-        _stroke.IsAntialias = true;
-        _stroke.StrokeCap = SKStrokeCap.Round;
-        _stroke.StrokeWidth = 1.4f;
-        _stroke.Color = tokens.SecondaryAccent.WithAlpha(160);
-        for (int i = 0; i < 12; i++)
-        {
-            float deg = startAngle + i * (totalSweep / 11f);
-            float rad = deg * MathF.PI / 180f;
-            float x1 = cx + MathF.Cos(rad) * (radius + 2f);
-            float y1 = cy + MathF.Sin(rad) * (radius + 2f);
-            float x2 = cx + MathF.Cos(rad) * (radius + 7f);
-            float y2 = cy + MathF.Sin(rad) * (radius + 7f);
-            canvas.DrawLine(x1, y1, x2, y2, _stroke);
-        }
-
-        // Twin arcs (main + offset inner orbit)
-        _stroke.StrokeWidth = strokeWidth - 2f;
-        _stroke.Color = tokens.TrackColor;
-        canvas.DrawArc(arcRect, startAngle, totalSweep, false, _stroke);
-
-        var innerOrbit = new SKRect(arcRect.Left + 8f, arcRect.Top + 8f, arcRect.Right - 8f, arcRect.Bottom - 8f);
-        _stroke.StrokeWidth = 1.6f;
-        _stroke.Color = tokens.SecondaryAccent.WithAlpha(135);
-        canvas.DrawArc(innerOrbit, startAngle, totalSweep, false, _stroke);
-
-        if (fraction > 0.01f)
-        {
-            _stroke.StrokeWidth = strokeWidth - 2f;
-            _stroke.Color = fillColor.WithAlpha(70);
-            canvas.DrawArc(arcRect, startAngle, totalSweep * fraction, false, _stroke);
-            _stroke.StrokeWidth = strokeWidth - 4f;
-            _stroke.Color = fillColor;
-            canvas.DrawArc(arcRect, startAngle, totalSweep * fraction, false, _stroke);
-        }
-
-        // Stylized geometric sigil eye at the top apex
-        float eyeY = cy - radius - 2f;
-        _path.Reset();
-        _path.MoveTo(cx - 8f, eyeY);
-        _path.QuadTo(cx, eyeY - 5.5f, cx + 8f, eyeY);
-        _path.QuadTo(cx, eyeY + 5.5f, cx - 8f, eyeY);
-        _path.Close();
-        _fill.Color = tokens.Background;
-        canvas.DrawPath(_path, _fill);
-        _stroke.Color = tokens.PrimaryAccent;
-        _stroke.StrokeWidth = 1.4f;
-        canvas.DrawPath(_path, _stroke);
-        _fill.Color = tokens.PrimaryAccent;
-        canvas.DrawCircle(cx, eyeY, 2.2f, _fill);
-    }
-
-    // 6. Comic Book — Heavy black-inked pop arc + hard drop offset + starburst speed rays
+    // 5. Comics — Vintage American Pop-Art black-inked gauge + black speed rays + solid offset shadow
     private void DrawComicHalftoneBurstGauge(
         SKCanvas canvas, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
         float fraction, SKColor fillColor, ThemeDesignTokens tokens)
@@ -449,43 +375,43 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
         const float startAngle = 165f;
         const float totalSweep = 210f;
 
-        // Pop starburst speed lines behind gauge
+        // Crisp black ink pop speed lines radiating behind gauge
         _stroke.IsAntialias = true;
         _stroke.StrokeCap = SKStrokeCap.Butt;
-        _stroke.Color = tokens.SecondaryAccent.WithAlpha(140);
-        _stroke.StrokeWidth = 2.2f;
+        _stroke.Color = new SKColor(0x0B, 0x0B, 0x10, 145);
+        _stroke.StrokeWidth = 2.0f;
         for (int i = 0; i < 9; i++)
         {
             float rad = (170f + i * 25f) * MathF.PI / 180f;
             canvas.DrawLine(
-                cx + MathF.Cos(rad) * (radius + 3f),
-                cy + MathF.Sin(rad) * (radius + 3f),
-                cx + MathF.Cos(rad) * (radius + 10f),
-                cy + MathF.Sin(rad) * (radius + 10f),
+                cx + MathF.Cos(rad) * (radius + 3.5f),
+                cy + MathF.Sin(rad) * (radius + 3.5f),
+                cx + MathF.Cos(rad) * (radius + 9.5f),
+                cy + MathF.Sin(rad) * (radius + 9.5f),
                 _stroke);
         }
 
-        // Heavy comic black ink outline underneath arc (+2px drop shadow)
+        // Heavy pure black comic ink outline underneath arc (+2.5px hard drop shadow)
         var shadowRect = new SKRect(arcRect.Left + 2.5f, arcRect.Top + 2.5f, arcRect.Right + 2.5f, arcRect.Bottom + 2.5f);
-        _stroke.Color = SKColors.Black;
+        _stroke.Color = new SKColor(0x0A, 0x0A, 0x0E);
         _stroke.StrokeWidth = strokeWidth + 4.5f;
         canvas.DrawArc(shadowRect, startAngle, totalSweep, false, _stroke);
         canvas.DrawArc(arcRect, startAngle, totalSweep, false, _stroke);
 
-        // Track inside black ink border
+        // Cream track inside black ink border
         _stroke.Color = tokens.TrackColor;
         _stroke.StrokeWidth = strokeWidth - 0.5f;
         canvas.DrawArc(arcRect, startAngle, totalSweep, false, _stroke);
 
         if (fraction > 0.01f)
         {
-            _stroke.Color = fillColor;
+            _stroke.Color = new SKColor(0xFF, 0x2E, 0x3B);
             _stroke.StrokeWidth = strokeWidth - 0.5f;
             canvas.DrawArc(arcRect, startAngle, totalSweep * fraction, false, _stroke);
         }
     }
 
-    // 7. Pompompurin — Plush beaded bubble ring + decorative paw print motif
+    // 6. Pompompurin — Plush buttercream beaded ring topped with Pompompurin's signature brown beret!
     private void DrawPastelPawsBubbleGauge(
         SKCanvas canvas, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
         float fraction, SKColor fillColor, ThemeDesignTokens tokens)
@@ -495,14 +421,14 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
         const int beads = 11;
         int litBeads = (int)Math.Round(fraction * beads);
 
-        // Soft thick plush background ring
+        // Soft thick buttercream plush background ring
         _stroke.IsAntialias = true;
         _stroke.StrokeCap = SKStrokeCap.Round;
         _stroke.StrokeWidth = strokeWidth + 2f;
         _stroke.Color = tokens.TrackColor;
         canvas.DrawArc(arcRect, startAngle, totalSweep, false, _stroke);
 
-        // Circular beads placed along the arc
+        // Circular beads placed along the arc with subtle cocoa outline
         for (int i = 0; i < beads; i++)
         {
             float t = (float)i / (beads - 1);
@@ -511,69 +437,24 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
             float by = cy + MathF.Sin(rad) * radius;
             bool lit = i < litBeads;
 
-            _fill.Color = lit ? fillColor : tokens.SecondaryAccent.WithAlpha(80);
-            canvas.DrawCircle(bx, by, lit ? 5.2f : 3.4f, _fill);
+            _fill.Color = lit ? fillColor : tokens.SecondaryAccent.WithAlpha(95);
+            canvas.DrawCircle(bx, by, lit ? 5.1f : 3.3f, _fill);
 
             if (lit)
             {
-                _fill.Color = tokens.TextPrimary.WithAlpha(180);
+                _fill.Color = new SKColor(0xFF, 0xFE, 0xF5, 200);
                 canvas.DrawCircle(bx - 1.3f, by - 1.3f, 1.4f, _fill);
             }
         }
 
-        // Cute tiny paw print at top apex
-        float py = cy - radius - 8f;
-        _fill.Color = tokens.PrimaryAccent.WithAlpha(200);
-        canvas.DrawCircle(cx, py + 2f, 2.4f, _fill);
-        canvas.DrawCircle(cx - 3.6f, py - 1f, 1.3f, _fill);
-        canvas.DrawCircle(cx, py - 2.3f, 1.3f, _fill);
-        canvas.DrawCircle(cx + 3.6f, py - 1f, 1.3f, _fill);
+        // Signature Pompompurin brown beret perched atop the gauge apex!
+        if (_iconPainter is not null)
+        {
+            _iconPainter.DrawMiniBrownBeret(canvas, cx, cy - radius - 5.5f, 0.72f);
+        }
     }
 
-    // 10. Enchanted Realms — Diamond-studded runic ring + triple-triangle golden crest at apex
-    private void DrawEnchantedTriforceGauge(
-        SKCanvas canvas, SKRect arcRect, float cx, float cy, float radius, float strokeWidth,
-        float fraction, SKColor fillColor, ThemeDesignTokens tokens)
-    {
-        const float startAngle = 165f;
-        const float totalSweep = 210f;
-
-        _stroke.IsAntialias = true;
-        _stroke.StrokeCap = SKStrokeCap.Round;
-        _stroke.StrokeWidth = strokeWidth - 2.5f;
-        _stroke.Color = tokens.TrackColor;
-        canvas.DrawArc(arcRect, startAngle, totalSweep, false, _stroke);
-
-        if (fraction > 0.01f)
-        {
-            _stroke.Color = fillColor;
-            canvas.DrawArc(arcRect, startAngle, totalSweep * fraction, false, _stroke);
-        }
-
-        // Diamond runes around perimeter
-        for (int i = 0; i <= 6; i++)
-        {
-            float rad = (startAngle + i * (totalSweep / 6f)) * MathF.PI / 180f;
-            float dx = cx + MathF.Cos(rad) * (radius + 5.5f);
-            float dy = cy + MathF.Sin(rad) * (radius + 5.5f);
-            _path.Reset();
-            _path.MoveTo(dx, dy - 3f);
-            _path.LineTo(dx + 3f, dy);
-            _path.LineTo(dx, dy + 3f);
-            _path.LineTo(dx - 3f, dy);
-            _path.Close();
-            _fill.Color = i % 2 == 0 ? tokens.PrimaryAccent : tokens.SecondaryAccent;
-            canvas.DrawPath(_path, _fill);
-        }
-
-        // Triple-triangle golden crest crowning the top
-        float crestY = cy - radius + 1f;
-        DrawMiniTriangle(canvas, cx, crestY - 6f, 5.5f, tokens.PrimaryAccent);
-        DrawMiniTriangle(canvas, cx - 4.2f, crestY + 1f, 5.5f, tokens.PrimaryAccent);
-        DrawMiniTriangle(canvas, cx + 4.2f, crestY + 1f, 5.5f, tokens.PrimaryAccent);
-    }
-
-    // 11. 8-Bit Retro — Crisp un-antialiased stepped pixel blocks arranged in arcade arch
+    // 7. 8-Bit — Crisp un-antialiased stepped pixel blocks arranged in arcade arch
     private void DrawRetro8BitPixelGauge(
         SKCanvas canvas, float cx, float cy, float radius, float strokeWidth,
         float fraction, SKColor fillColor, ThemeDesignTokens tokens)
@@ -616,19 +497,6 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
         _stroke.IsAntialias = true;
     }
 
-    private void DrawMiniTriangle(SKCanvas canvas, float cx, float cy, float size, SKColor color)
-    {
-        float half = size * 0.5f;
-        float h = size * 0.866f;
-        _path.Reset();
-        _path.MoveTo(cx, cy - h * 0.55f);
-        _path.LineTo(cx + half, cy + h * 0.45f);
-        _path.LineTo(cx - half, cy + h * 0.45f);
-        _path.Close();
-        _fill.Color = color;
-        canvas.DrawPath(_path, _fill);
-    }
-
     public void Dispose()
     {
         _fill.Dispose();
@@ -638,7 +506,7 @@ public sealed class WoofGaugePainter : IGaugePainter, IDisposable
 }
 
 /// <summary>
-/// Structural equalizer spectrum painter implementing 12 distinct bar geometries for Music mode.
+/// Structural equalizer spectrum painter implementing 7 distinct bar geometries for Music mode.
 /// </summary>
 public sealed class WoofSpectrumPainter : ISpectrumPainter, IDisposable
 {
@@ -680,7 +548,7 @@ public sealed class WoofSpectrumPainter : ISpectrumPainter, IDisposable
             {
                 case ThemeSpectrumStyle.CyberNeonSegmented:
                 {
-                    // Discrete neon blocks with glowing cap
+                    // Discrete neon blocks with glowing cap (Cyberpunk — UNTOUCHED)
                     int segs = Math.Max(1, (int)(bh / 5f));
                     for (int s = 0; s < segs; s++)
                     {
@@ -693,95 +561,67 @@ public sealed class WoofSpectrumPainter : ISpectrumPainter, IDisposable
 
                 case ThemeSpectrumStyle.RomanFlutedPillars:
                 {
-                    // Classical marble column with capital & plinth
+                    // Classical fluted marble column with gilded capital & plinth
                     _fill.Color = barColor.WithAlpha(alpha);
                     canvas.DrawRect(bx, baselineY - bh, barW, bh, _fill);
-                    _fill.Color = tokens.CardBorder.WithAlpha(235);
-                    canvas.DrawRect(bx - 1f, baselineY - bh - 2f, barW + 2f, 2.5f, _fill);
+                    _stroke.Color = new SKColor(0xFA, 0xF2, 0xE1, 80);
+                    _stroke.StrokeWidth = 0.8f;
+                    canvas.DrawLine(bx + barW * 0.5f, baselineY - bh + 2f, bx + barW * 0.5f, baselineY - 2f, _stroke);
+                    _fill.Color = tokens.CardBorder.WithAlpha(240);
+                    canvas.DrawRect(bx - 1f, baselineY - bh - 2.2f, barW + 2f, 2.5f, _fill);
                     canvas.DrawRect(bx - 1f, baselineY - 2f, barW + 2f, 2f, _fill);
-                    break;
-                }
-
-                case ThemeSpectrumStyle.MatrixAsciiColumns:
-                {
-                    _fill.IsAntialias = false;
-                    int rows = Math.Max(1, (int)(bh / 4f));
-                    for (int r = 0; r < rows; r++)
-                    {
-                        float ry = baselineY - (r + 1) * 4f + 1f;
-                        _fill.Color = (r == rows - 1 ? tokens.TextPrimary : barColor).WithAlpha(alpha);
-                        canvas.DrawRect(bx, ry, barW, 2.5f, _fill);
-                    }
-                    _fill.IsAntialias = true;
                     break;
                 }
 
                 case ThemeSpectrumStyle.ComicBoldStripes:
                 {
+                    // Hard black-inked comic bar with solid offset shadow
+                    _fill.Color = new SKColor(0x05, 0x07, 0x0E, 230);
+                    canvas.DrawRect(bx + 1.5f, baselineY - bh + 1.5f, barW, bh, _fill);
                     var rect = new SKRect(bx, baselineY - bh, bx + barW, baselineY);
                     _fill.Color = barColor.WithAlpha(alpha);
                     canvas.DrawRect(rect, _fill);
                     _stroke.Color = SKColors.Black;
-                    _stroke.StrokeWidth = 1.6f;
+                    _stroke.StrokeWidth = 1.8f;
                     canvas.DrawRect(rect, _stroke);
                     break;
                 }
 
                 case ThemeSpectrumStyle.PastelDotCapsules:
                 {
+                    // Plush pastel pill capsule with bouncing blush/cream dot on top
                     float r = barW * 0.5f;
                     _fill.Color = barColor.WithAlpha(alpha);
                     canvas.DrawRoundRect(new SKRect(bx, baselineY - bh, bx + barW, baselineY), r, r, _fill);
-                    _fill.Color = tokens.TextPrimary.WithAlpha(220);
-                    canvas.DrawCircle(bx + r, baselineY - bh - 3.5f, Math.Max(1.6f, r * 0.45f), _fill);
-                    break;
-                }
-
-                case ThemeSpectrumStyle.EnchantedRuneCrystals:
-                {
-                    _path.Reset();
-                    _path.MoveTo(bx + barW * 0.5f, baselineY - bh - 2.5f);
-                    _path.LineTo(bx + barW, baselineY - bh + 2f);
-                    _path.LineTo(bx + barW, baselineY);
-                    _path.LineTo(bx, baselineY);
-                    _path.LineTo(bx, baselineY - bh + 2f);
-                    _path.Close();
-                    _fill.Color = barColor.WithAlpha(alpha);
-                    canvas.DrawPath(_path, _fill);
+                    _fill.Color = tokens.SecondaryAccent.WithAlpha(235);
+                    canvas.DrawCircle(bx + r, baselineY - bh - 3.5f, Math.Max(1.8f, r * 0.52f), _fill);
                     break;
                 }
 
                 case ThemeSpectrumStyle.Retro8BitLedBlocks:
                 {
+                    // Crisp zero-antialias 8-bit stacked arcade LED bricks with gold peak cap
                     _fill.IsAntialias = false;
                     float step = Math.Max(4f, barW);
                     int blocks = Math.Max(1, (int)(bh / (step + 1.5f)));
                     for (int b = 0; b < blocks; b++)
                     {
                         float by = baselineY - (b + 1) * (step + 1.5f) + 1.5f;
-                        _fill.Color = barColor.WithAlpha(alpha);
+                        _fill.Color = (b == blocks - 1 && isPlaying ? tokens.PrimaryAccent : barColor).WithAlpha(alpha);
                         canvas.DrawRect(MathF.Round(bx), MathF.Round(by), MathF.Round(barW), MathF.Round(step), _fill);
                     }
                     _fill.IsAntialias = true;
                     break;
                 }
 
-                case ThemeSpectrumStyle.EldritchWaveSpikes:
-                {
-                    _path.Reset();
-                    _path.MoveTo(bx, baselineY);
-                    _path.LineTo(bx + barW * 0.5f, baselineY - bh);
-                    _path.LineTo(bx + barW, baselineY);
-                    _path.Close();
-                    _fill.Color = barColor.WithAlpha(alpha);
-                    canvas.DrawPath(_path, _fill);
-                    break;
-                }
-
                 case ThemeSpectrumStyle.WesternNotchedBars:
                 {
+                    // Frontier wooden saloon picket with dark wood edge & brass nail rivet
                     _fill.Color = barColor.WithAlpha(alpha);
                     canvas.DrawRect(bx, baselineY - bh, barW, bh, _fill);
+                    _stroke.Color = new SKColor(0x28, 0x13, 0x06);
+                    _stroke.StrokeWidth = 1.0f;
+                    canvas.DrawRect(bx, baselineY - bh, barW, bh, _stroke);
                     _fill.Color = tokens.SecondaryAccent;
                     canvas.DrawCircle(bx + barW * 0.5f, baselineY - bh + 2.5f, 1.5f, _fill);
                     break;
@@ -789,6 +629,7 @@ public sealed class WoofSpectrumPainter : ISpectrumPainter, IDisposable
 
                 default:
                 {
+                    // Clean — UNTOUCHED
                     _fill.Color = barColor.WithAlpha(alpha);
                     canvas.DrawRoundRect(new SKRect(bx, baselineY - bh, bx + barW, baselineY), 1.5f, 1.5f, _fill);
                     break;

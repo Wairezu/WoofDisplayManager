@@ -133,7 +133,11 @@ public sealed class RendererTests
     [Theory]
     [InlineData(LcdThemeStyle.CleanModern)]
     [InlineData(LcdThemeStyle.CyberpunkSynthwave)]
-    [InlineData(LcdThemeStyle.Zelda)]
+    [InlineData(LcdThemeStyle.AncientRome)]
+    [InlineData(LcdThemeStyle.Western)]
+    [InlineData(LcdThemeStyle.ComicBook)]
+    [InlineData(LcdThemeStyle.Pompompurin)]
+    [InlineData(LcdThemeStyle.Retro8Bit)]
     public void LcdFrameRenderer_AmbientWeather_ReactsVisuallyToWeatherCodesAndDayNight(LcdThemeStyle style)
     {
         static (byte[] Bytes, bool Animated) RenderWeather(LcdThemeStyle st, int wmoCode, bool isDay)

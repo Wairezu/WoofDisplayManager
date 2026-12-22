@@ -94,13 +94,63 @@ public partial class BatteryAlertWindow : Window
 
         OuterCard.Background = cardBrush;
         OuterCard.BorderBrush = borderBrush;
+        OuterCard.BorderThickness = new Thickness(style.BorderThickness);
         OuterCard.CornerRadius = new CornerRadius(style.CornerRadius);
 
+        if (style.UseHardShadow)
+        {
+            OuterCard.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = 0,
+                ShadowDepth = 5,
+                Direction = 315,
+                Opacity = 0.92
+            };
+        }
+        else if (style.UsePixelCrispEdges)
+        {
+            OuterCard.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = Colors.Black,
+                BlurRadius = 0,
+                ShadowDepth = 4,
+                Direction = 315,
+                Opacity = 0.88
+            };
+            OuterCard.SnapsToDevicePixels = true;
+        }
+        else if (style.ThemeStyle == WoofDisplayManager.Core.Models.LcdThemeStyle.Pompompurin)
+        {
+            OuterCard.Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = (Color)ColorConverter.ConvertFromString("#7A4F2B"),
+                BlurRadius = 16,
+                ShadowDepth = 3,
+                Opacity = 0.32
+            };
+        }
+
+        double subRadius = style.ThemeStyle switch
+        {
+            WoofDisplayManager.Core.Models.LcdThemeStyle.Retro8Bit => 0.0,
+            WoofDisplayManager.Core.Models.LcdThemeStyle.ComicBook => 2.0,
+            WoofDisplayManager.Core.Models.LcdThemeStyle.AncientRome => 2.0,
+            WoofDisplayManager.Core.Models.LcdThemeStyle.Western => 3.0,
+            WoofDisplayManager.Core.Models.LcdThemeStyle.Pompompurin => 14.0,
+            _ => 8.0
+        };
+        double barRadius = style.UsePixelCrispEdges ? 0.0 : (style.ThemeStyle == WoofDisplayManager.Core.Models.LcdThemeStyle.Pompompurin ? 4.5 : 3.5);
+
         IconCircle.Background = BrushFromHex(style.BackgroundHex, "#120E1B");
-        IconCircle.BorderBrush = secondaryBrush;
+        IconCircle.BorderBrush = style.ThemeStyle == WoofDisplayManager.Core.Models.LcdThemeStyle.ComicBook ? borderBrush : secondaryBrush;
+        IconCircle.BorderThickness = new Thickness(style.ThemeStyle is WoofDisplayManager.Core.Models.LcdThemeStyle.ComicBook or WoofDisplayManager.Core.Models.LcdThemeStyle.Retro8Bit ? 2.0 : 1.0);
+        IconCircle.CornerRadius = new CornerRadius(subRadius);
         DeviceIconText.Text = device.KindGlyph;
 
-        HeaderTagText.Text = headerLabel.ToUpperInvariant();
+        HeaderTagText.Text = string.IsNullOrEmpty(style.HeaderPrefix)
+            ? headerLabel.ToUpperInvariant()
+            : $"{style.HeaderPrefix}{headerLabel.ToUpperInvariant()}";
         HeaderTagText.Foreground = secondaryBrush;
         HeaderTagText.FontFamily = fontFamily;
 
@@ -111,14 +161,17 @@ public partial class BatteryAlertWindow : Window
         PercentBadge.Background = device.BatteryPercent <= 10
             ? BrushFromHex("#EF4444", "#EF4444")
             : accentBrush;
+        PercentBadge.CornerRadius = new CornerRadius(Math.Min(subRadius, 10.0));
         PercentBadgeText.Text = $"{Math.Clamp(device.BatteryPercent, 0, 100)}%";
         PercentBadgeText.Foreground = device.BatteryPercent <= 10 ? Brushes.White : badgeFgBrush;
         PercentBadgeText.FontFamily = fontFamily;
 
         ProgressTrack.Background = trackBrush;
+        ProgressTrack.CornerRadius = new CornerRadius(barRadius);
         ProgressFill.Background = device.BatteryPercent <= 10
             ? BrushFromHex("#EF4444", "#EF4444")
             : accentBrush;
+        ProgressFill.CornerRadius = new CornerRadius(barRadius);
 
         // Calculate fill width relative to inner track width (~308px)
         double frac = Math.Clamp(device.BatteryPercent, 0, 100) / 100.0;
