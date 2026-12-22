@@ -234,6 +234,75 @@ public sealed class BrandingThemeLocalizationTests
         }
     }
 
+    [Fact]
+    public void AllXamlResourceDictionaries_HaveNoDuplicateKeys_InAnyFileOrMergedAppDictionary()
+    {
+        string repoRoot = LocateRepoRoot();
+        string appDir = Path.Combine(repoRoot, "src", "WoofDisplayManager.App");
+        string[] xamlFiles = Directory.GetFiles(appDir, "*.xaml", SearchOption.AllDirectories);
+
+        Assert.NotEmpty(xamlFiles);
+
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var topLevelKeysByFile = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string xamlPath in xamlFiles)
+        {
+            string relPath = Path.GetRelativePath(repoRoot, xamlPath).Replace('\\', '/');
+            var doc = XDocument.Load(xamlPath);
+            Assert.NotNull(doc.Root);
+
+            // Inspect every ResourceDictionary node (standalone ResourceDictionary files AND inline *.Resources)
+            var dictNodes = doc.Descendants()
+                .Where(e => e.Name.LocalName == "ResourceDictionary" || e.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal))
+                .ToList();
+
+            foreach (var dictNode in dictNodes)
+            {
+                var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+                var duplicates = new List<string>();
+
+                foreach (var child in dictNode.Elements())
+                {
+                    if (child.Name.LocalName == "ResourceDictionary.MergedDictionaries")
+                        continue;
+
+                    string? key = child.Attribute(xNs + "Key")?.Value;
+                    if (string.IsNullOrEmpty(key))
+                        continue;
+
+                    if (!seenKeys.Add(key))
+                        duplicates.Add(key);
+                }
+
+                Assert.True(
+                    duplicates.Count == 0,
+                    $"Duplicate x:Key(s) in '{relPath}' (<{dictNode.Name.LocalName}>): {string.Join(", ", duplicates.Distinct())}");
+
+                if (dictNode == doc.Root || (dictNode.Parent?.Name.LocalName == "Application.Resources"))
+                {
+                    topLevelKeysByFile[relPath] = seenKeys;
+                }
+            }
+        }
+
+        // Verify App.xaml has no x:Key collisions with merged Strings.*.xaml dictionaries
+        Assert.True(topLevelKeysByFile.TryGetValue("src/WoofDisplayManager.App/App.xaml", out var appKeys));
+        foreach (string langRel in new[]
+        {
+            "src/WoofDisplayManager.App/Resources/Strings.it.xaml",
+            "src/WoofDisplayManager.App/Resources/Strings.en.xaml"
+        })
+        {
+            Assert.True(topLevelKeysByFile.TryGetValue(langRel, out var langKeys), $"Missing parsed dictionary for {langRel}");
+            Assert.NotEmpty(langKeys!);
+            var overlap = appKeys!.Intersect(langKeys!, StringComparer.Ordinal).OrderBy(k => k).ToList();
+            Assert.True(
+                overlap.Count == 0,
+                $"x:Key collision between App.xaml and '{langRel}': {string.Join(", ", overlap)}");
+        }
+    }
+
     private static Dictionary<string, string> ParseResourceStrings(string xamlPath)
     {
         XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -243,7 +312,11 @@ public sealed class BrandingThemeLocalizationTests
         {
             var key = el.Attribute(xNs + "Key")?.Value;
             if (!string.IsNullOrEmpty(key))
-                dict[key] = el.Value;
+            {
+                Assert.True(
+                    dict.TryAdd(key, el.Value),
+                    $"Duplicate x:Key '{key}' detected in '{Path.GetFileName(xamlPath)}'.");
+            }
         }
         return dict;
     }

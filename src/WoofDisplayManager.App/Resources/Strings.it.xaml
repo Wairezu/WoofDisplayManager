@@ -306,6 +306,4 @@
     <sys:String x:Key="Str_WirelessNotifSilenceGaming">Silenzia notifiche non urgenti durante il gaming</sys:String>
     <sys:String x:Key="Str_WirelessPerDeviceNotif">Personalizzazione dispositivo</sys:String>
     <sys:String x:Key="Str_WirelessResetGlobalRules">Ripristina globali</sys:String>
-    <sys:String x:Key="Str_Save">Salva</sys:String>
-    <sys:String x:Key="Str_Cancel">Annulla</sys:String>
 </ResourceDictionary>

@@ -8,6 +8,14 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.1.1] — 2026-12-22 *(Hotfix Critico Avvio)*
+
+### Correzioni
+- **Risolto il crash immediato all'avvio su Windows introdotto nella `v1.1.0`**: rimosse le chiavi di localizzazione duplicate (`Str_Save` e `Str_Cancel`) nei dizionari di lingua italiano e inglese che impedivano l'inizializzazione dell'interfaccia all'avvio.
+- **Protezione anti-regressione automatica**: aggiunto un test automatico che verifica tutti i file di risorse XAML ad ogni build per impedire che chiavi duplicate possano mai più finire in release.
+
+---
+
 ## [1.1.0] — 2026-12-21 *(Nuova Sezione Dispositivi Wireless, Notifiche Smart, Menu ARGB Ridisegnato, 10 Temi Definitivi & Fix Chiusura `X`)*
 
 ### Nuova Sezione `Dispositivi wireless` & Riquadro `Batterie dispositivi` nella Home
