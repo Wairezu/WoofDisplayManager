@@ -8,6 +8,13 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.2.3] — 2026-12-27 *(Pulsante Refresh Rapido Dispositivi Wireless nella Home)*
+
+### Miglioramenti UI
+- **Pulsante Refresh nella card `Batterie dispositivi` della Home**: sostituito il tasto *Mostra tutti / Show all* con un pulsante compatto **Aggiorna** (`↻`) che forza immediatamente il rilevamento e l'aggiornamento dei dispositivi wireless direttamente dalla Home.
+
+---
+
 ## [1.2.2] — 2026-12-27 *(Rifinitura Card Dispositivi Wireless & Ottimizzazione Leggerezza in Background / Gaming)*
 
 ### Ottimizzazioni CPU & RAM (Zero Rinunce alle Funzionalità)

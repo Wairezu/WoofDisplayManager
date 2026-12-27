@@ -80,14 +80,13 @@
                         <StackPanel>
                             <DockPanel Margin="0,0,0,10">
                                 <ui:Button DockPanel.Dock="Right"
-                                           Content="{DynamicResource Str_HomeShowAll}"
+                                           Icon="{ui:SymbolIcon ArrowSync20}"
+                                           ToolTip="{DynamicResource Str_ScreenCastRefreshList}"
                                            Appearance="Transparent"
                                            Foreground="{DynamicResource AppAccentBrush}"
-                                           FontSize="11.5"
-                                           FontWeight="SemiBold"
-                                           Padding="6,2"
-                                           Command="{Binding SelectSectionCommand}"
-                                           CommandParameter="4" />
+                                           Padding="6,4"
+                                           VerticalAlignment="Center"
+                                           Command="{Binding Wireless.RefreshNowCommand}" />
                                 <TextBlock Text="{DynamicResource Str_HomeCardDeviceBatteries}"
                                            FontWeight="SemiBold"
                                            FontSize="14"

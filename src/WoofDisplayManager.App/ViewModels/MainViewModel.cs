@@ -68,7 +68,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.2.2";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.2.3";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
