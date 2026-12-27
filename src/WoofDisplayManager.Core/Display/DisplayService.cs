@@ -38,6 +38,7 @@ public sealed class DisplayService : IDisposable
     private readonly byte[] _previewBgraBuffer = new byte[ScsiProtocol.DisplayWidth * ScsiProtocol.DisplayHeight * 4];
     private readonly object _transportLock = new();
     private readonly SemaphoreSlim _frameIoGate = new(1, 1);
+    private readonly SemaphoreSlim _refreshWakeup = new(0, 1);
 
     private IDisplayTransport? _transport;
     private bool _transportIsMock;
@@ -67,7 +68,7 @@ public sealed class DisplayService : IDisposable
         {
             _isPreviewActive = value;
             if (value)
-                _forceRefresh = true;
+                SignalWakeup();
         }
     }
 
@@ -109,7 +110,7 @@ public sealed class DisplayService : IDisposable
         _wireLandscape = new SKBitmap(landscapeInfo);
         _wireLandscapeCanvas = new SKCanvas(_wireLandscape);
 
-        _configService.ConfigChanged += (_, _) => _forceRefresh = true;
+        _configService.ConfigChanged += (_, _) => SignalWakeup();
     }
 
     public void Start()
@@ -121,7 +122,16 @@ public sealed class DisplayService : IDisposable
         _loopTask = Task.Run(() => RunLoopAsync(_cts.Token), _cts.Token);
     }
 
-    public void RequestImmediateRefresh() => _forceRefresh = true;
+    public void RequestImmediateRefresh() => SignalWakeup();
+
+    private void SignalWakeup()
+    {
+        _forceRefresh = true;
+        if (!_disposed && _refreshWakeup.CurrentCount == 0)
+        {
+            try { _refreshWakeup.Release(); } catch (SemaphoreFullException) { } catch (ObjectDisposedException) { }
+        }
+    }
 
     /// <summary>
     /// Activates the hardware diagnostic test pattern for the specified duration (or cancels it if already active).
@@ -131,13 +141,13 @@ public sealed class DisplayService : IDisposable
         if (IsTestPatternActive)
         {
             Interlocked.Exchange(ref _testPatternUntilUtcTicks, 0);
-            _forceRefresh = true;
+            SignalWakeup();
             return false;
         }
 
         long until = DateTime.UtcNow.AddSeconds(Math.Clamp(durationSeconds, 2, 60)).Ticks;
         Interlocked.Exchange(ref _testPatternUntilUtcTicks, until);
-        _forceRefresh = true;
+        SignalWakeup();
         return true;
     }
 
@@ -176,7 +186,7 @@ public sealed class DisplayService : IDisposable
     public void HandleSystemResume()
     {
         _isSuspended = false;
-        _forceRefresh = true;
+        SignalWakeup();
     }
 
     public async Task StopAsync()
@@ -427,14 +437,11 @@ public sealed class DisplayService : IDisposable
                     targetDelayMs = Math.Clamp(1000 / Math.Clamp(config.Display.GifFps, 1, 25), 40, 1000);
                 }
 
-                // Wake up early if settings changed, test pattern triggered, or preview re-enabled
-                int waited = 0;
-                int sliceMs = targetDelayMs < 100 ? 25 : 50;
-                while (waited < targetDelayMs && !_forceRefresh && !ct.IsCancellationRequested)
+                // Event-driven wait: sleeps cleanly for the full interval (1 wakeup/sec at 1 FPS)
+                // and wakes instantaneously on settings/mode/preview/test-pattern changes.
+                if (!_forceRefresh && !ct.IsCancellationRequested)
                 {
-                    int step = Math.Min(sliceMs, targetDelayMs - waited);
-                    await Task.Delay(step, ct).ConfigureAwait(false);
-                    waited += step;
+                    await _refreshWakeup.WaitAsync(targetDelayMs, ct).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -542,5 +549,6 @@ public sealed class DisplayService : IDisposable
         _wireLandscape.Dispose();
         _srcClearPaint.Dispose();
         _frameIoGate.Dispose();
+        _refreshWakeup.Dispose();
     }
 }

@@ -57,7 +57,7 @@ public sealed class HardwareMonitorService : IDisposable
                 {
                     IsCpuEnabled = true,
                     IsGpuEnabled = true,
-                    IsMemoryEnabled = true,
+                    IsMemoryEnabled = false, // RAM is read natively via zero-overhead Win32 GlobalMemoryStatusEx
                     IsMotherboardEnabled = true,
                     IsControllerEnabled = true,
                     IsStorageEnabled = false,

@@ -226,6 +226,7 @@ public partial class MainWindow : FluentWindow
         else if (IsVisible)
         {
             _displayService.IsPreviewActive = true;
+            _viewModel.OnWindowRestored();
         }
     }
 

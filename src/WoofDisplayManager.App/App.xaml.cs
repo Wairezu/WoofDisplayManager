@@ -395,6 +395,7 @@ public partial class App : Application
         _mainWindow.Activate();
         _mainWindow.Focus();
         _displayService.IsPreviewActive = true;
+        _mainViewModel?.OnWindowRestored();
 
         if (!_patchNotesCheckedThisSession)
         {

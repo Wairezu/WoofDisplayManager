@@ -91,13 +91,20 @@ public sealed partial class FansViewModel : ObservableObject
     [ObservableProperty] private bool _canResetChannelName;
     [ObservableProperty] private string _selectedChannelOriginalName = string.Empty;
 
+    private readonly Func<bool> _isUiVisible;
+
     public event EventHandler? RenameEditorOpened;
 
-    public FansViewModel(ConfigService configService, FanControllerService fanController, Dispatcher dispatcher)
+    public FansViewModel(
+        ConfigService configService,
+        FanControllerService fanController,
+        Dispatcher dispatcher,
+        Func<bool>? isUiVisible = null)
     {
         _configService = configService;
         _fanController = fanController;
         _dispatcher = dispatcher;
+        _isUiVisible = isUiVisible ?? (() => true);
 
         _isLoading = true;
         GlobalFanControlEnabled = _configService.Current.Fans.Enabled;
@@ -109,8 +116,21 @@ public sealed partial class FansViewModel : ObservableObject
         _fanController.ChannelsUpdated += OnChannelsUpdated;
     }
 
+    public void SyncFromLiveService()
+    {
+        var snapshots = _fanController.Channels;
+        _dispatcher.BeginInvoke(() =>
+        {
+            ApplyChannelSnapshotsInPlace(snapshots);
+            RefreshAutoSmartStatusText();
+        }, DispatcherPriority.Background);
+    }
+
     private void OnChannelsUpdated(object? sender, IReadOnlyList<FanChannelSnapshot> snapshots)
     {
+        if (!_isUiVisible())
+            return;
+
         _dispatcher.BeginInvoke(() =>
         {
             ApplyChannelSnapshotsInPlace(snapshots);

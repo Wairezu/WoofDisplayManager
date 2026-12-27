@@ -73,6 +73,12 @@ public sealed class UsbHidWirelessBatteryTests
         Assert.Equal(70, tens.BatteryPercent);
         Assert.False(tens.IsOnExternalPower);
 
+        // Model 0x85 is shared across Attack Shark X3 and X6 revisions
+        var sharedX3X6 = UsbHidWirelessBatteryProvider.TryParseXentaReport([0x03, 0x85, 0x40, 0x01, 68]);
+        Assert.NotNull(sharedX3X6);
+        Assert.Equal("Attack Shark X3 / X6", sharedX3X6.ModelName);
+        Assert.Equal(68, sharedX3X6.BatteryPercent);
+
         // Unknown model code is surfaced without inventing a percentage
         var unknown = UsbHidWirelessBatteryProvider.TryParseXentaReport([0x03, 0xFE, 0x40, 0x01, 55]);
         Assert.NotNull(unknown);

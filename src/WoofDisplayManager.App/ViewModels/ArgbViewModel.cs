@@ -76,16 +76,20 @@ public sealed partial class ArgbViewModel : ObservableObject
     public bool CanCustomizeSelectedDevice => !GlobalSync && SelectedDevice is not null;
     public string SelectedDeviceDisplayName => SelectedDevice?.Name ?? "—";
 
+    private readonly Func<bool> _isUiVisible;
+
     public ArgbViewModel(
         ConfigService configService,
         OpenRgbService openRgbService,
         LocalizationService localizationService,
-        Dispatcher dispatcher)
+        Dispatcher dispatcher,
+        Func<bool>? isUiVisible = null)
     {
         _configService = configService;
         _openRgbService = openRgbService;
         _localizationService = localizationService;
         _dispatcher = dispatcher;
+        _isUiVisible = isUiVisible ?? (() => true);
 
         RebuildLocalizedEffectOptions();
         LoadFromConfig(_configService.Current.Argb);
@@ -93,7 +97,11 @@ public sealed partial class ArgbViewModel : ObservableObject
         _openRgbService.StatusChanged += (_, status) =>
             _dispatcher.BeginInvoke(() => StatusText = status, DispatcherPriority.Background);
         _openRgbService.PreviewColorChanged += (_, hex) =>
+        {
+            if (!_isUiVisible())
+                return;
             _dispatcher.BeginInvoke(() => LivePreviewColorHex = hex, DispatcherPriority.Background);
+        };
         _openRgbService.DevicesChanged += OnDevicesChanged;
         _localizationService.LanguageChanged += (_, _) => _dispatcher.BeginInvoke(RebuildLocalizedEffectOptions);
 
@@ -101,6 +109,17 @@ public sealed partial class ArgbViewModel : ObservableObject
         LivePreviewColorHex = _openRgbService.CurrentPreviewColorHex;
 
         _ = RefreshDiagnosticsAsync();
+    }
+
+    public void SyncFromLiveService()
+    {
+        string status = _openRgbService.StatusText;
+        string hex = _openRgbService.CurrentPreviewColorHex;
+        _dispatcher.BeginInvoke(() =>
+        {
+            StatusText = status;
+            LivePreviewColorHex = hex;
+        }, DispatcherPriority.Background);
     }
 
     private void RebuildLocalizedEffectOptions()

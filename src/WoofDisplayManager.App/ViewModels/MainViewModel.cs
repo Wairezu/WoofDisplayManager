@@ -68,7 +68,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static string GetAppVersionRaw()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.2.1";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.2.2";
     }
 
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } =
@@ -234,8 +234,9 @@ public sealed partial class MainViewModel : ObservableObject
         _exitAppAsync = exitAppAsync;
         _dispatcher = dispatcher;
 
-        Fans = new FansViewModel(configService, fanControllerService, dispatcher);
-        Argb = new ArgbViewModel(configService, openRgbService, localizationService, dispatcher);
+        Func<bool> isUiVisible = () => _displayService.IsPreviewActive;
+        Fans = new FansViewModel(configService, fanControllerService, dispatcher, isUiVisible);
+        Argb = new ArgbViewModel(configService, openRgbService, localizationService, dispatcher, isUiVisible);
         Wireless = new WirelessDevicesViewModel(
             configService,
             wirelessBatteryService,
@@ -267,8 +268,12 @@ public sealed partial class MainViewModel : ObservableObject
         RebuildLocalizedCloseBehaviorOptions(_configService.Current.General.CloseBehavior);
         RebuildLocalizedAppColorModeOptions(_configService.Current.General.ColorMode);
         LoadFromConfig(_configService.Current);
-        RefreshMonitors();
-        RefreshWindows();
+        if (!_configService.Current.AutoSwitch.Enabled
+            && _configService.Current.Display.ManualMode == DisplayMode.ScreenCast)
+        {
+            RefreshMonitors();
+            RefreshWindows();
+        }
         RefreshStartupStatus();
         RefreshLocalizedDynamicStrings();
 
@@ -285,6 +290,13 @@ public sealed partial class MainViewModel : ObservableObject
         OnDeviceInfoChanged(this, _displayService.DeviceInfo);
         OnWeatherUpdated(this, _weatherService.Current);
         OnWirelessDevicesUpdated(this, _wirelessBatteryService.CurrentDevices);
+    }
+
+    public void OnWindowRestored()
+    {
+        Fans.SyncFromLiveService();
+        Argb.SyncFromLiveService();
+        OnHardwareSnapshotUpdated(this, _hardwareService.Current);
     }
 
     private void RebuildLocalizedThemeOptions(AppTheme selectedTheme)

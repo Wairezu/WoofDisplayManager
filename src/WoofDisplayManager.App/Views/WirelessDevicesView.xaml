@@ -161,16 +161,21 @@
                                                     </TextBlock>
                                                 </Border>
 
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding KindGlyph}"
+                                                <Grid VerticalAlignment="Center">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding KindGlyph}"
                                                                FontSize="20"
                                                                Margin="0,0,10,0"
                                                                VerticalAlignment="Center" />
-                                                    <StackPanel>
+                                                    <StackPanel Grid.Column="1">
                                                         <!-- Display name + Rename buttons (hidden while editing) -->
-                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <StackPanel.Style>
-                                                                <Style TargetType="StackPanel">
+                                                        <DockPanel LastChildFill="True" VerticalAlignment="Center">
+                                                            <DockPanel.Style>
+                                                                <Style TargetType="DockPanel">
                                                                     <Setter Property="Visibility" Value="Visible" />
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding IsRenaming}" Value="True">
@@ -178,41 +183,42 @@
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
-                                                            </StackPanel.Style>
+                                                            </DockPanel.Style>
+                                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <ui:Button Icon="{ui:SymbolIcon Edit20}"
+                                                                           Padding="5,3"
+                                                                           Margin="6,0,0,0"
+                                                                           Appearance="Transparent"
+                                                                           ToolTip="{DynamicResource Str_RenameFan}"
+                                                                           Command="{Binding DataContext.BeginRenameCommand, ElementName=WirelessRoot}"
+                                                                           CommandParameter="{Binding}" />
+                                                                <ui:Button Icon="{ui:SymbolIcon ArrowReset20}"
+                                                                           Padding="5,3"
+                                                                           Margin="2,0,0,0"
+                                                                           Appearance="Transparent"
+                                                                           ToolTip="{DynamicResource Str_WirelessResetName}"
+                                                                           Command="{Binding DataContext.ResetAliasCommand, ElementName=WirelessRoot}"
+                                                                           CommandParameter="{Binding}">
+                                                                    <ui:Button.Style>
+                                                                        <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HasCustomAlias}" Value="True">
+                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </ui:Button.Style>
+                                                                </ui:Button>
+                                                            </StackPanel>
                                                             <TextBlock Text="{Binding DisplayName}"
                                                                        FontSize="14"
                                                                        FontWeight="SemiBold"
                                                                        Foreground="{DynamicResource AppTextBrush}"
                                                                        TextTrimming="CharacterEllipsis"
-                                                                       MaxWidth="260"
                                                                        ToolTip="{Binding OriginalName}"
                                                                        VerticalAlignment="Center" />
-                                                            <ui:Button Icon="{ui:SymbolIcon Edit20}"
-                                                                       Padding="5,3"
-                                                                       Margin="8,0,0,0"
-                                                                       Appearance="Transparent"
-                                                                       ToolTip="{DynamicResource Str_RenameFan}"
-                                                                       Command="{Binding DataContext.BeginRenameCommand, ElementName=WirelessRoot}"
-                                                                       CommandParameter="{Binding}" />
-                                                            <ui:Button Icon="{ui:SymbolIcon ArrowReset20}"
-                                                                       Padding="5,3"
-                                                                       Margin="2,0,0,0"
-                                                                       Appearance="Transparent"
-                                                                       ToolTip="{DynamicResource Str_WirelessResetName}"
-                                                                       Command="{Binding DataContext.ResetAliasCommand, ElementName=WirelessRoot}"
-                                                                       CommandParameter="{Binding}">
-                                                                <ui:Button.Style>
-                                                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
-                                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding HasCustomAlias}" Value="True">
-                                                                                <Setter Property="Visibility" Value="Visible" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </ui:Button.Style>
-                                                            </ui:Button>
-                                                        </StackPanel>
+                                                        </DockPanel>
 
                                                         <!-- Inline Rename Editor -->
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -243,15 +249,15 @@
                                                                        CommandParameter="{Binding}" />
                                                         </StackPanel>
 
-                                                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                        <WrapPanel Orientation="Horizontal" Margin="0,3,0,0">
                                                             <TextBlock Text="{Binding KindLabel}" FontSize="11.5" Foreground="{DynamicResource AppMutedTextBrush}" />
                                                             <TextBlock Text=" • " FontSize="11.5" Foreground="{DynamicResource AppMutedTextBrush}" />
                                                             <TextBlock Text="{Binding ConnectionStatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentBrush}" />
                                                             <TextBlock Text=" • " FontSize="11.5" Foreground="{DynamicResource AppMutedTextBrush}" />
                                                             <TextBlock Text="{Binding ChargingStatusText}" FontSize="11.5" Foreground="{DynamicResource AppMutedTextBrush}" />
-                                                        </StackPanel>
+                                                        </WrapPanel>
                                                     </StackPanel>
-                                                </StackPanel>
+                                                </Grid>
                                             </DockPanel>
 
                                             <!-- Battery Level Progress Bar -->

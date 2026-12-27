@@ -8,6 +8,20 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.2.2] — 2026-12-27 *(Rifinitura Card Dispositivi Wireless & Ottimizzazione Leggerezza in Background / Gaming)*
+
+### Ottimizzazioni CPU & RAM (Zero Rinunce alle Funzionalità)
+- **95% di risvegli thread in meno in background (`DisplayService`)**: sostituito il ciclo di attesa a intervalli da 50 ms con un segnale event-driven (`SemaphoreSlim`), passando da 20 risvegli/sec a 1 solo risveglio/sec a 1 FPS e rendendo istantaneo il refresh al cambio impostazioni.
+- **Zero aggiornamenti UI nascosti in System Tray**: sospesi i dispatch sul thread WPF di `FansViewModel` e del colore anteprima `ArgbViewModel` (fino a 30/sec con effetti animati) mentre la finestra è ridotta nella System Tray; tutto si riallinea istantaneamente alla riapertura.
+- **Polling sensori più leggero**: disabilitato il modulo `Memory` ridondante di `LibreHardwareMonitorLib` (la RAM usa già l'API Win32 nativa `GlobalMemoryStatusEx` a costo quasi nullo).
+- **Avvio più veloce**: l'enumerazione delle finestre di *Screen Cast* avviene ora solo su richiesta quando *Screen Cast* è attivo (zero scansioni all'avvio minimizzato).
+
+### Rifiniture Dispositivi Wireless
+- **Fix layout card `Dispositivi wireless`**: risolto il troncamento del sottotitolo e del pulsante di rinomina accanto al badge batteria.
+- **Nome predefinito Attack Shark X3 (`0x85`)**: aggiornato il nome predefinito per i codici Xenta condivisi tra Attack Shark X3 e X6 in `Attack Shark X3 / X6`.
+
+---
+
 ## [1.2.1] — 2026-12-27 *(Supporto Batteria Dongle Wireless 2.4 GHz: Attack Shark X3 & Epomaker TH80 SE)*
 
 ### Nuovi Dispositivi Wireless 2.4 GHz Supportati (USB-HID Nativo)
