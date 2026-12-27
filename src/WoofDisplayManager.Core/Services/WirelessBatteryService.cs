@@ -198,6 +198,7 @@ public sealed class WirelessBatteryService : IDisposable
 {
     private readonly ConfigService _configService;
     private readonly BatteryAlertTracker _tracker = new();
+    private readonly UsbHidWirelessBatteryProvider _usbHidProvider;
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
@@ -234,6 +235,7 @@ public sealed class WirelessBatteryService : IDisposable
     public WirelessBatteryService(ConfigService configService)
     {
         _configService = configService;
+        _usbHidProvider = new UsbHidWirelessBatteryProvider(NotifyHardwareDeviceChanged);
     }
 
     public void Start()
@@ -249,6 +251,7 @@ public sealed class WirelessBatteryService : IDisposable
     public async Task StopAsync()
     {
         StopDeviceWatcher();
+        _usbHidProvider.StopListeners();
         _deviceChangeDebounceTimer?.Dispose();
         _deviceChangeDebounceTimer = null;
 
@@ -461,7 +464,7 @@ public sealed class WirelessBatteryService : IDisposable
         _bleWatcher = null;
     }
 
-    private static async Task<IReadOnlyList<WirelessDeviceRawObservation>> PollAllRawObservationsAsync(CancellationToken ct)
+    private async Task<IReadOnlyList<WirelessDeviceRawObservation>> PollAllRawObservationsAsync(CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows())
             return Array.Empty<WirelessDeviceRawObservation>();
@@ -490,6 +493,18 @@ public sealed class WirelessBatteryService : IDisposable
         }
         catch { /* BLE stack unavailable or no Bluetooth radio */ }
 
+        // 4. Native Win32 USB-HID 2.4 GHz receivers (Xenta / Attack Shark, Royuan / Rongyuan / Epomaker)
+        try
+        {
+            var hidObs = await _usbHidProvider.PollAsync(ct).ConfigureAwait(false);
+            observations.AddRange(hidObs);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch { /* USB-HID provider non-fatal */ }
+
         return observations;
     }
 
@@ -509,14 +524,19 @@ public sealed class WirelessBatteryService : IDisposable
         if (n.Contains("mouse") || n.Contains("superlight") || n.Contains("deathadder")
             || n.Contains("viper") || n.Contains("basilisk") || n.Contains("aerox")
             || n.Contains("mx master") || n.Contains("mx anywhere") || n.Contains("g305")
-            || n.Contains("g502") || n.Contains("g pro wireless"))
+            || n.Contains("g502") || n.Contains("g pro wireless")
+            || n.Contains("attack shark") || n.Contains("attackshark") || n.Contains("xenta")
+            || n.Contains("furycube") || n.Contains("delux") || n.Contains("inphic")
+            || n.Contains("mambasnake"))
         {
             return WirelessDeviceKind.Mouse;
         }
 
         if (n.Contains("keyboard") || n.Contains("tastiera") || n.Contains("keychron")
             || n.Contains("blackwidow") || n.Contains("huntsman") || n.Contains("g915")
-            || n.Contains("mx keys") || n.Contains("apex pro"))
+            || n.Contains("mx keys") || n.Contains("apex pro")
+            || n.Contains("epomaker") || n.Contains("th80") || n.Contains("royuan")
+            || n.Contains("rongyuan") || n.Contains("akko"))
         {
             return WirelessDeviceKind.Keyboard;
         }
@@ -955,6 +975,7 @@ public sealed class WirelessBatteryService : IDisposable
             return;
         _disposed = true;
         StopDeviceWatcher();
+        _usbHidProvider.Dispose();
         _deviceChangeDebounceTimer?.Dispose();
         _deviceChangeDebounceTimer = null;
         _cts?.Cancel();

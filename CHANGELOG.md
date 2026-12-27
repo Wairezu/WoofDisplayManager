@@ -8,6 +8,18 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.2.1] — 2026-12-27 *(Supporto Batteria Dongle Wireless 2.4 GHz: Attack Shark X3 & Epomaker TH80 SE)*
+
+### Nuovi Dispositivi Wireless 2.4 GHz Supportati (USB-HID Nativo)
+- **Mouse Attack Shark X3 e famiglia Xenta 2.4 GHz (`1D57:FA60` / `1D57:FA65`)**:
+  - Lettura **100% passiva in sola lettura** (non invia alcun comando al mouse, zero impatto in gioco e pienamente compatibile con gli hub USB).
+  - Riconoscimento automatico del modello (Attack Shark X3, X3 Pro/Max, X11, X6/R1, V3, X8, Delux, Inphic, FURYCUBE), filtro del falso `100%` al risveglio, rilevamento stato *In carica* e gestione automatica dello standby senza mai mostrare percentuali inventate.
+- **Tastiera Epomaker TH80 SE e ricevitori Royuan / Rongyuan 2.4 GHz (`3151:4011` e famiglia)**:
+  - Lettura in sola lettura della percentuale reale della batteria dal ricevitore 2.4 GHz, gestione dello standby e rilevamento automatico della ricarica quando collegata via cavo USB.
+  - Identificativo stabile dedicato così puoi rinominare la tastiera (es. `Epomaker TH80 SE`) mantenendo il nome anche dopo riavvii e standby.
+
+---
+
 ## [1.2.0] — 2026-12-22 *(Redesign Completo dei 7 Temi LCD, Icone Meteo Personalizzate & Colori App Windows)*
 
 ### 7 Temi Definitivi con Identità Visiva Unica (anche in Scala di Grigi)
