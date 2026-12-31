@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -317,6 +318,7 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
     private readonly Action? _onPushUpdate;
     private readonly ConcurrentDictionary<string, XentaListenerSession> _xentaListeners = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (int LastPercent, DateTime SeenUtc)> _rongyuanSlotHistory = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (int LastPercent, DateTime SeenUtc)> _gameSirSlotHistory = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _syncLock = new();
     private bool _disposed;
 
@@ -330,6 +332,9 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
     public static bool IsSupportedHidVidPid(ushort vid, ushort pid)
     {
         if (vid == XentaVendorId && (XentaReceiverPids.Contains(pid) || XentaWiredPids.Contains(pid)))
+            return true;
+
+        if (GameSirHidBatteryProtocol.IsSupportedVidPid(vid, pid))
             return true;
 
         uint key = MakeVidPidKey(vid, pid);
@@ -519,6 +524,20 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
         {
             var rongyuanObs = await PollRongyuanDevicesAsync(hidDevices, utcNow, ct).ConfigureAwait(false);
             observations.AddRange(rongyuanObs);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // Non-fatal
+        }
+
+        // 3. GameSir 2.4 GHz / USB-HID controllers (Nova / Nova 2 Lite, Cyclone 2/3, G7 Pro, Sapjoy)
+        try
+        {
+            observations.AddRange(PollGameSirDevices(hidDevices, utcNow, ct));
         }
         catch (OperationCanceledException)
         {
@@ -1101,6 +1120,310 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
 
     #endregion
 
+    #region GameSir 2.4 GHz / USB-HID Read-Only Controller Battery Query
+
+    private List<WirelessDeviceRawObservation> PollGameSirDevices(
+        List<HidCollectionInfo> allDevices,
+        DateTime utcNow,
+        CancellationToken ct)
+    {
+        var observations = new List<WirelessDeviceRawObservation>();
+        var gameSirCollections = allDevices
+            .Where(d => d.VendorId == GameSirHidBatteryProtocol.VendorId)
+            .ToList();
+
+        if (gameSirCollections.Count == 0)
+            return observations;
+
+        var seenStableSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool anyNovaActive = false;
+
+        var activeGroups = gameSirCollections
+            .Where(d => GameSirHidBatteryProtocol.GetModel(d.ProductId) is not null)
+            .GroupBy(d => d.ProductId)
+            .ToList();
+
+        foreach (var group in activeGroups)
+        {
+            ct.ThrowIfCancellationRequested();
+            ushort pid = group.Key;
+            var model = GameSirHidBatteryProtocol.GetModel(pid)!;
+
+            var candidates = group
+                .Where(c => GameSirHidBatteryProtocol.MatchesCollection(
+                    model.Protocol,
+                    c.UsagePage,
+                    c.Usage,
+                    c.InputReportByteLength,
+                    c.OutputReportByteLength))
+                .OrderBy(c => c.InterfaceNumber < 0 ? 99 : c.InterfaceNumber)
+                .ToList();
+
+            GameSirBatteryReading? reading = null;
+            HidCollectionInfo? chosenCol = null;
+
+            foreach (var col in candidates)
+            {
+                ct.ThrowIfCancellationRequested();
+                var (parsed, _) = QueryGameSirDevice(col, model.Protocol, ct);
+                if (parsed is not null)
+                {
+                    reading = parsed;
+                    chosenCol = col;
+                    break;
+                }
+            }
+
+            if (reading is null || chosenCol is null)
+                continue;
+
+            string slotKey = !string.IsNullOrWhiteSpace(reading.DeviceIdentity)
+                ? reading.DeviceIdentity!
+                : model.StableSlotKey;
+
+            if (string.Equals(model.StableSlotKey, "gamesir:3537:nova", StringComparison.OrdinalIgnoreCase))
+                anyNovaActive = true;
+
+            if (!seenStableSlots.Add(slotKey))
+                continue;
+
+            if (reading.BatteryPercent.HasValue)
+                _gameSirSlotHistory[slotKey] = (reading.BatteryPercent.Value, utcNow);
+
+            bool charging = reading.IsCharging || model.IsUsbCable;
+            WirelessChargingState chargingState = charging
+                ? (reading.BatteryPercent == 100 ? WirelessChargingState.FullyCharged : WirelessChargingState.Charging)
+                : (reading.BatteryPercent.HasValue ? WirelessChargingState.Discharging : WirelessChargingState.Unknown);
+
+            string name = ResolveGameSirDisplayName(model.DefaultName, chosenCol.ProductName);
+            string hwId = $@"USB\VID_{GameSirHidBatteryProtocol.VendorId:X4}&PID_{pid:X4}";
+            string source = model.IsUsbCable ? "USB-HID (GameSir Cable)" : "USB-HID 2.4 GHz (GameSir)";
+
+            string diagNote = charging && !reading.BatteryPercent.HasValue
+                ? (_gameSirSlotHistory.TryGetValue(slotKey, out var prev)
+                    ? $"GameSir {model.Protocol} ({pid:X4}) — in carica (livello non riportato durante la carica; ultimo: {prev.LastPercent}%)"
+                    : $"GameSir {model.Protocol} ({pid:X4}) — in carica (livello non riportato dal firmware durante la carica)")
+                : $"GameSir {model.Protocol} read-only (PID {pid:X4}, UsagePage 0x{chosenCol.UsagePage:X4})";
+
+            observations.Add(new WirelessDeviceRawObservation(
+                RawDeviceId: slotKey,
+                OriginalName: name,
+                Kind: WirelessDeviceKind.Controller,
+                ConnectionType: WirelessConnectionType.UsbHid,
+                IsConnected: true,
+                BatteryPercent: reading.BatteryPercent,
+                ChargingState: chargingState,
+                Source: source,
+                HardwareId: hwId,
+                SerialOrMac: slotKey,
+                Manufacturer: "GameSir",
+                Model: $"{model.DefaultName} ({pid:X4})",
+                DiagnosticNotes: diagNote));
+        }
+
+        // Idle Nova 2.4 GHz dongle (3537:2106 "Zikway HID zk") present with no active Nova pad linked yet
+        bool hasIdleNovaDongle = gameSirCollections.Any(d => d.ProductId == GameSirHidBatteryProtocol.IdleNovaDonglePid);
+        if (hasIdleNovaDongle && !anyNovaActive && seenStableSlots.Add("gamesir:3537:nova"))
+        {
+            string idleNote = _gameSirSlotHistory.TryGetValue("gamesir:3537:nova", out var prev)
+                ? $"Controller spento / in standby (ultimo rilevamento: {prev.LastPercent}%) — accendi il pad per aggiornare"
+                : "Ricevitore GameSir 2.4 GHz (3537:2106) rilevato — accendi il controller per leggere la batteria";
+
+            observations.Add(new WirelessDeviceRawObservation(
+                RawDeviceId: "gamesir:3537:nova",
+                OriginalName: "GameSir Nova",
+                Kind: WirelessDeviceKind.Controller,
+                ConnectionType: WirelessConnectionType.UsbHid,
+                IsConnected: false,
+                BatteryPercent: null,
+                ChargingState: WirelessChargingState.Unknown,
+                Source: "USB-HID 2.4 GHz (GameSir)",
+                HardwareId: $@"USB\VID_{GameSirHidBatteryProtocol.VendorId:X4}&PID_{GameSirHidBatteryProtocol.IdleNovaDonglePid:X4}",
+                SerialOrMac: "gamesir:3537:nova",
+                Manufacturer: "GameSir",
+                Model: "GameSir Nova Dongle (2106)",
+                DiagnosticNotes: idleNote));
+        }
+
+        return observations;
+    }
+
+    private static string ResolveGameSirDisplayName(string defaultName, string? hidProductString)
+    {
+        if (!string.IsNullOrWhiteSpace(hidProductString)
+            && hidProductString.Contains("gamesir", StringComparison.OrdinalIgnoreCase)
+            && !hidProductString.Contains("xbox", StringComparison.OrdinalIgnoreCase))
+        {
+            return hidProductString.Trim();
+        }
+
+        return defaultName;
+    }
+
+    private static (GameSirBatteryReading? Reading, string? Error) QueryGameSirDevice(
+        HidCollectionInfo col,
+        GameSirProtocolKind protocol,
+        CancellationToken ct)
+    {
+        IntPtr handle = CreateFileW(
+            col.DevicePath,
+            GenericRead | GenericWrite,
+            FileShareRead | FileShareWrite,
+            IntPtr.Zero,
+            OpenExisting,
+            FileFlagOverlapped,
+            IntPtr.Zero);
+
+        if (handle == InvalidHandleValue)
+        {
+            int err = Marshal.GetLastWin32Error();
+            return (null, $"apertura HID fallita (Win32 error {err})");
+        }
+
+        using var writeEvent = new ManualResetEvent(false);
+        using var readEvent = new ManualResetEvent(false);
+        byte[] request = GameSirHidBatteryProtocol.BuildQueryReport(protocol, col.OutputReportByteLength);
+        byte[] readBuf = new byte[Math.Max(65, col.InputReportByteLength)];
+
+        var pinnedWrite = GCHandle.Alloc(request, GCHandleType.Pinned);
+        var pinnedRead = GCHandle.Alloc(readBuf, GCHandleType.Pinned);
+        bool writePending = false;
+        bool readPending = false;
+
+        var writeOv = new NativeOverlappedStruct
+        {
+            EventHandle = writeEvent.SafeWaitHandle.DangerousGetHandle()
+        };
+        var readOv = new NativeOverlappedStruct
+        {
+            EventHandle = readEvent.SafeWaitHandle.DangerousGetHandle()
+        };
+
+        try
+        {
+            // Flush stale input frames queued before our read-only battery query
+            HidD_FlushQueue(handle);
+
+            // 1. Send single read-only query report (overlapped with 500ms timeout)
+            bool writeOk = WriteFile(
+                handle,
+                pinnedWrite.AddrOfPinnedObject(),
+                (uint)request.Length,
+                out _,
+                ref writeOv);
+
+            if (!writeOk)
+            {
+                int err = Marshal.GetLastWin32Error();
+                if (err != ErrorIoPending)
+                    return (null, $"WriteFile HID fallito (Win32 error {err})");
+
+                writePending = true;
+                uint waitWrite = WaitForSingleObject(writeEvent.SafeWaitHandle.DangerousGetHandle(), 500);
+                if (waitWrite != WaitObject0)
+                    return (null, "timeout invio query batteria GameSir");
+
+                writePending = false;
+                if (!GetOverlappedResult(handle, ref writeOv, out _, false))
+                {
+                    int ovErr = Marshal.GetLastWin32Error();
+                    return (null, $"errore WriteFile overlapped (Win32 error {ovErr})");
+                }
+            }
+
+            // 2. Read reply frames until a valid battery reply arrives or bounded timeout expires
+            int timeoutMs = protocol is GameSirProtocolKind.Cyclone2 or GameSirProtocolKind.G7Pro ? 1200 : 900;
+            var sw = Stopwatch.StartNew();
+
+            while (!ct.IsCancellationRequested && sw.ElapsedMilliseconds < timeoutMs)
+            {
+                if (!readPending)
+                {
+                    readEvent.Reset();
+                    readOv.InternalLow = IntPtr.Zero;
+                    readOv.InternalHigh = IntPtr.Zero;
+                    readOv.OffsetLow = 0;
+                    readOv.OffsetHigh = 0;
+                    readOv.EventHandle = readEvent.SafeWaitHandle.DangerousGetHandle();
+
+                    bool readOk = ReadFile(
+                        handle,
+                        pinnedRead.AddrOfPinnedObject(),
+                        (uint)readBuf.Length,
+                        out uint immediateBytes,
+                        ref readOv);
+
+                    if (readOk)
+                    {
+                        if (immediateBytes > 0)
+                        {
+                            var parsed = GameSirHidBatteryProtocol.TryParseReply(
+                                protocol,
+                                readBuf.AsSpan(0, (int)immediateBytes));
+                            if (parsed is not null)
+                                return (parsed, null);
+                        }
+                        continue;
+                    }
+
+                    int err = Marshal.GetLastWin32Error();
+                    if (err != ErrorIoPending)
+                        return (null, $"ReadFile HID fallito (Win32 error {err})");
+
+                    readPending = true;
+                }
+
+                int remainingMs = (int)Math.Max(1, timeoutMs - sw.ElapsedMilliseconds);
+                uint sliceMs = (uint)Math.Min(remainingMs, 200);
+                uint waitRead = WaitForSingleObject(readEvent.SafeWaitHandle.DangerousGetHandle(), sliceMs);
+                if (waitRead == WaitObject0)
+                {
+                    readPending = false;
+                    if (!GetOverlappedResult(handle, ref readOv, out uint bytesRead, false))
+                    {
+                        int ovErr = Marshal.GetLastWin32Error();
+                        return (null, $"errore ReadFile overlapped (Win32 error {ovErr})");
+                    }
+
+                    if (bytesRead > 0)
+                    {
+                        var parsed = GameSirHidBatteryProtocol.TryParseReply(
+                            protocol,
+                            readBuf.AsSpan(0, (int)bytesRead));
+                        if (parsed is not null)
+                            return (parsed, null);
+                    }
+                }
+                else if (waitRead != WaitTimeout)
+                {
+                    break;
+                }
+            }
+
+            return (null, "nessuna risposta batteria valida entro il timeout");
+        }
+        finally
+        {
+            if (writePending || readPending)
+            {
+                CancelIoEx(handle, IntPtr.Zero);
+                if (writePending)
+                    GetOverlappedResult(handle, ref writeOv, out _, true);
+                if (readPending)
+                    GetOverlappedResult(handle, ref readOv, out _, true);
+            }
+
+            if (pinnedRead.IsAllocated)
+                pinnedRead.Free();
+            if (pinnedWrite.IsAllocated)
+                pinnedWrite.Free();
+
+            CloseHandle(handle);
+        }
+    }
+
+    #endregion
+
     #region Passive Overlapped Xenta Listener Session
 
     private sealed class XentaListenerSession : IDisposable
@@ -1278,6 +1601,7 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
         ushort UsagePage,
         ushort Usage,
         int InputReportByteLength,
+        int OutputReportByteLength,
         int FeatureReportByteLength,
         string? ProductName,
         string? ManufacturerName);
@@ -1384,6 +1708,7 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
             ushort usagePage = 0;
             ushort usage = 0;
             int inputLen = 0;
+            int outputLen = 0;
             int featureLen = 0;
 
             if (HidD_GetPreparsedData(handle, out IntPtr preparsed) && preparsed != IntPtr.Zero)
@@ -1395,6 +1720,7 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
                         usagePage = caps.UsagePage;
                         usage = caps.Usage;
                         inputLen = caps.InputReportByteLength;
+                        outputLen = caps.OutputReportByteLength;
                         featureLen = caps.FeatureReportByteLength;
                     }
                 }
@@ -1415,6 +1741,7 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
                 UsagePage: usagePage,
                 Usage: usage,
                 InputReportByteLength: inputLen,
+                OutputReportByteLength: outputLen,
                 FeatureReportByteLength: featureLen,
                 ProductName: product,
                 ManufacturerName: manufacturer);
@@ -1541,6 +1868,10 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool HidD_GetFeature(IntPtr hidDeviceObject, byte[] reportBuffer, uint reportBufferLength);
 
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool HidD_FlushQueue(IntPtr hidDeviceObject);
+
     [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern IntPtr SetupDiGetClassDevsW(
         ref Guid classGuid,
@@ -1592,6 +1923,15 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WriteFile(
+        IntPtr hFile,
+        IntPtr lpBuffer,
+        uint nNumberOfBytesToWrite,
+        out uint lpNumberOfBytesWritten,
+        ref NativeOverlappedStruct lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetOverlappedResult(
         IntPtr hFile,
         ref NativeOverlappedStruct lpOverlapped,
@@ -1601,6 +1941,9 @@ public sealed class UsbHidWirelessBatteryProvider : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CancelIoEx(IntPtr hFile, IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint WaitForMultipleObjects(

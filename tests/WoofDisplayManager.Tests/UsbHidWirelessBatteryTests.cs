@@ -228,4 +228,246 @@ public sealed class UsbHidWirelessBatteryTests
         var renamed = WirelessDeviceCatalog.BuildCatalog(raw, cfg, now);
         Assert.Equal("Epomaker TH80 SE", renamed.Single(d => d.Kind == WirelessDeviceKind.Keyboard).DisplayName);
     }
+
+    [Fact]
+    public void GameSirSupportedVidPids_IncludeIdleDongleAndActiveModels()
+    {
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x2106)); // Idle Nova dongle
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x1098)); // Nova 2 Lite 2.4G
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x1040)); // Nova Lite 2.4G
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x100F)); // Nova USB cable
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x100B)); // Cyclone 2
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x10ED)); // Cyclone 3
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x1022)); // G7 Pro
+        Assert.True(UsbHidWirelessBatteryProvider.IsSupportedHidVidPid(0x3537, 0x103E)); // Sapjoy
+        Assert.False(GameSirHidBatteryProtocol.IsSupportedVidPid(0x3537, 0x9999));
+        Assert.False(GameSirHidBatteryProtocol.IsSupportedVidPid(0x045E, 0x028E));
+        Assert.Equal(WirelessDeviceKind.Controller, WirelessBatteryService.InferDeviceKind("GameSir Nova"));
+    }
+
+    [Fact]
+    public void GameSirProtocol_MatchesCollectionsAndBuildsReadOnlyQueries()
+    {
+        Assert.True(GameSirHidBatteryProtocol.MatchesCollection(GameSirProtocolKind.Nova, 0xFF7A, 0x0001, 65, 65));
+        Assert.False(GameSirHidBatteryProtocol.MatchesCollection(GameSirProtocolKind.Nova, 0x0001, 0x0005, 65, 65));
+        Assert.True(GameSirHidBatteryProtocol.MatchesCollection(GameSirProtocolKind.Cyclone2, 0xFFF0, 0x0040, 64, 64));
+        Assert.False(GameSirHidBatteryProtocol.MatchesCollection(GameSirProtocolKind.Cyclone2, 0xFFF0, 0x0001, 64, 64));
+        Assert.True(GameSirHidBatteryProtocol.MatchesCollection(GameSirProtocolKind.Sapjoy, 0xFFA0, 0x0001, 64, 64));
+
+        var novaQuery = GameSirHidBatteryProtocol.BuildQueryReport(GameSirProtocolKind.Nova, 65);
+        Assert.Equal(65, novaQuery.Length);
+        Assert.Equal(new byte[] { 0x00, 0x01, 0x01 }, novaQuery[..3]);
+
+        var cyc3Query = GameSirHidBatteryProtocol.BuildQueryReport(GameSirProtocolKind.Cyclone3, 65);
+        Assert.Equal(new byte[] { 0x00, 0x20, 0x00, 0x04, 0x24 }, cyc3Query[..5]);
+
+        var cyc2Query = GameSirHidBatteryProtocol.BuildQueryReport(GameSirProtocolKind.Cyclone2, 64);
+        Assert.Equal(new byte[] { 0x0F, 0x03 }, cyc2Query[..2]);
+
+        var g7Query = GameSirHidBatteryProtocol.BuildQueryReport(GameSirProtocolKind.G7Pro, 64);
+        Assert.Equal(new byte[] { 0x0F, 0xF2 }, g7Query[..2]);
+
+        var sapjoyQuery = GameSirHidBatteryProtocol.BuildQueryReport(GameSirProtocolKind.Sapjoy, 64);
+        Assert.Equal(new byte[] { 0x07, 0x03, 0x0A, 0x01 }, sapjoyQuery[..4]);
+    }
+
+    [Fact]
+    public void GameSirProtocol_TryParseReply_DecodesNovaAndRejectsUnsolicitedOrInvalidFrames()
+    {
+        // Win32 ReadFile prepends 0x00 Report ID for unnumbered 0xFF7A collection
+        var novaOnBattery = new byte[65];
+        novaOnBattery[0] = 0x00;
+        novaOnBattery[1] = 0x01; // frame[0]
+        novaOnBattery[19] = 74;  // frame[18] = 74%
+
+        var parsed = GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.Nova, novaOnBattery);
+        Assert.NotNull(parsed);
+        Assert.Equal(74, parsed.BatteryPercent);
+        Assert.False(parsed.IsCharging);
+
+        // 0xFF means charging with level withheld by firmware
+        var novaCharging = new byte[65];
+        novaCharging[0] = 0x00;
+        novaCharging[1] = 0x01;
+        novaCharging[19] = 0xFF;
+
+        var parsedCharging = GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.Nova, novaCharging);
+        Assert.NotNull(parsedCharging);
+        Assert.Null(parsedCharging.BatteryPercent);
+        Assert.True(parsedCharging.IsCharging);
+
+        // Unsolicited F4 00 frame is ignored
+        var unsolicited = new byte[65];
+        unsolicited[0] = 0x00;
+        unsolicited[1] = 0xF4;
+        unsolicited[2] = 0x00;
+        Assert.Null(GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.Nova, unsolicited));
+
+        // Out-of-range (>100 and != 0xFF) rejected
+        var invalid = new byte[65];
+        invalid[0] = 0x00;
+        invalid[1] = 0x01;
+        invalid[19] = 120;
+        Assert.Null(GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.Nova, invalid));
+
+        // NovaBit7 (Nova Vision / T3XS): bit 7 = charging, low 7 bits = percent
+        var bit7 = new byte[65];
+        bit7[0] = 0x00;
+        bit7[1] = 0x01;
+        bit7[19] = 0x80 | 65;
+        var parsedBit7 = GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.NovaBit7, bit7);
+        Assert.NotNull(parsedBit7);
+        Assert.Equal(65, parsedBit7.BatteryPercent);
+        Assert.True(parsedBit7.IsCharging);
+    }
+
+    [Fact]
+    public void GameSirProtocol_TryParseReply_DecodesCyclone2G7ProCyclone3AndSapjoy()
+    {
+        // Cyclone 2: numbered report ID 0x12, [35]=charging, [36]=percent
+        var cyc2 = new byte[64];
+        cyc2[0] = 0x12;
+        cyc2[35] = 1;
+        cyc2[36] = 88;
+        var parsedCyc2 = GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.Cyclone2, cyc2);
+        Assert.NotNull(parsedCyc2);
+        Assert.Equal(88, parsedCyc2.BatteryPercent);
+        Assert.True(parsedCyc2.IsCharging);
+
+        // G7 Pro unpaired all-zero payload after 0x12 must be rejected
+        var g7Unpaired = new byte[64];
+        g7Unpaired[0] = 0x12;
+        Assert.Null(GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.G7Pro, g7Unpaired));
+
+        // G7 Pro paired valid reply
+        var g7Paired = new byte[64];
+        g7Paired[0] = 0x12;
+        g7Paired[35] = 0x00;
+        g7Paired[36] = 63;
+        var parsedG7 = GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.G7Pro, g7Paired);
+        Assert.NotNull(parsedG7);
+        Assert.Equal(63, parsedG7.BatteryPercent);
+        Assert.False(parsedG7.IsCharging);
+
+        // Cyclone 3: unnumbered 0x00 + [20, 00, 23, ... [21]=55, [22]=1]
+        var cyc3 = new byte[65];
+        cyc3[0] = 0x00;
+        cyc3[1] = 0x20;
+        cyc3[2] = 0x00;
+        cyc3[3] = 0x23;
+        cyc3[22] = 55; // frame[21]
+        cyc3[23] = 1;  // frame[22]
+        var parsedCyc3 = GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.Cyclone3, cyc3);
+        Assert.NotNull(parsedCyc3);
+        Assert.Equal(55, parsedCyc3.BatteryPercent);
+        Assert.True(parsedCyc3.IsCharging);
+
+        // Sapjoy: numbered report ID 0x06, len=0x0E, cmd=[0x0A, 0x01], addr=[7..12], bat=[13]
+        var sapjoy = new byte[64];
+        sapjoy[0] = 0x06;
+        sapjoy[1] = 0x0E;
+        sapjoy[2] = 0x0A;
+        sapjoy[3] = 0x01;
+        sapjoy[7] = 0xAA;
+        sapjoy[8] = 0xBB;
+        sapjoy[9] = 0xCC;
+        sapjoy[10] = 0x11;
+        sapjoy[11] = 0x22;
+        sapjoy[12] = 0x33;
+        sapjoy[13] = 91;
+        var parsedSapjoy = GameSirHidBatteryProtocol.TryParseReply(GameSirProtocolKind.Sapjoy, sapjoy);
+        Assert.NotNull(parsedSapjoy);
+        Assert.Equal(91, parsedSapjoy.BatteryPercent);
+        Assert.False(parsedSapjoy.IsCharging);
+        Assert.Equal("sapjoy:AABBCC112233", parsedSapjoy.DeviceIdentity);
+    }
+
+    [Fact]
+    public void XInputDeduplication_SuppressesExactGameSirVidAndSingleSpoofedXbox360SlotOnly()
+    {
+        var claimedVids = new HashSet<ushort> { GameSirHidBatteryProtocol.VendorId };
+
+        // Exact VID match (0x3537) is suppressed and consumes the GameSir slot budget
+        int budget = 1;
+        Assert.True(WirelessBatteryService.ShouldSuppressXInputSlot(
+            isWiredXInput: true, hasVidPid: true, vid: 0x3537, pid: 0x1098, claimedVids, ref budget));
+        Assert.Equal(0, budget);
+
+        // Spoofed wired Xbox 360 (045E:028E) is suppressed once when a GameSir pad is connected via USB-HID
+        int spoofBudget = 1;
+        Assert.True(WirelessBatteryService.ShouldSuppressXInputSlot(
+            isWiredXInput: true, hasVidPid: true, vid: 0x045E, pid: 0x028E, claimedVids, ref spoofBudget));
+        Assert.Equal(0, spoofBudget);
+
+        // A second wired Xbox 360 controller is NOT suppressed once the 1-to-1 budget is spent
+        Assert.False(WirelessBatteryService.ShouldSuppressXInputSlot(
+            isWiredXInput: true, hasVidPid: true, vid: 0x045E, pid: 0x028E, claimedVids, ref spoofBudget));
+
+        // Official wireless Xbox pad (isWiredXInput == false) is NEVER suppressed by spoof budget
+        int wirelessBudget = 1;
+        Assert.False(WirelessBatteryService.ShouldSuppressXInputSlot(
+            isWiredXInput: false, hasVidPid: true, vid: 0x045E, pid: 0x028E, claimedVids, ref wirelessBudget));
+        Assert.Equal(1, wirelessBudget);
+
+        // When no GameSir pad is connected (idle dongle -> empty claimedVids, budget 0), wired Xbox 360 stays visible
+        int zeroBudget = 0;
+        Assert.False(WirelessBatteryService.ShouldSuppressXInputSlot(
+            isWiredXInput: true, hasVidPid: true, vid: 0x045E, pid: 0x028E, new HashSet<ushort>(), ref zeroBudget));
+    }
+
+    [Fact]
+    public void WirelessDeviceCatalog_KeepsStableIdAndAliasAcrossGameSirIdleDongleAndActivePad()
+    {
+        var cfg = new BatteryMonitorConfig { LowBatteryThresholdPercent = 20 };
+        var now = DateTime.UtcNow;
+
+        var idleObs = new List<WirelessDeviceRawObservation>
+        {
+            new(
+                RawDeviceId: "gamesir:3537:nova",
+                OriginalName: "GameSir Nova",
+                Kind: WirelessDeviceKind.Controller,
+                ConnectionType: WirelessConnectionType.UsbHid,
+                IsConnected: false,
+                BatteryPercent: null,
+                ChargingState: WirelessChargingState.Unknown,
+                Source: "USB-HID 2.4 GHz (GameSir)",
+                HardwareId: @"USB\VID_3537&PID_2106",
+                SerialOrMac: "gamesir:3537:nova",
+                Manufacturer: "GameSir",
+                Model: "GameSir Nova Dongle (2106)")
+        };
+
+        var idleCatalog = WirelessDeviceCatalog.BuildCatalog(idleObs, cfg, now);
+        var idlePad = Assert.Single(idleCatalog);
+        Assert.Equal("id:gamesir-3537-nova", idlePad.StableDeviceId);
+        Assert.False(idlePad.IsConnected);
+
+        WirelessDeviceCatalog.SetAlias(cfg, idlePad.StableDeviceId, "GameSir Nova 2 Lite");
+
+        var activeObs = new List<WirelessDeviceRawObservation>
+        {
+            new(
+                RawDeviceId: "gamesir:3537:nova",
+                OriginalName: "GameSir Nova",
+                Kind: WirelessDeviceKind.Controller,
+                ConnectionType: WirelessConnectionType.UsbHid,
+                IsConnected: true,
+                BatteryPercent: 82,
+                ChargingState: WirelessChargingState.Discharging,
+                Source: "USB-HID 2.4 GHz (GameSir)",
+                HardwareId: @"USB\VID_3537&PID_1098",
+                SerialOrMac: "gamesir:3537:nova",
+                Manufacturer: "GameSir",
+                Model: "GameSir Nova (1098)")
+        };
+
+        var activeCatalog = WirelessDeviceCatalog.BuildCatalog(activeObs, cfg, now);
+        var activePad = Assert.Single(activeCatalog);
+        Assert.Equal(idlePad.StableDeviceId, activePad.StableDeviceId);
+        Assert.Equal("GameSir Nova 2 Lite", activePad.DisplayName);
+        Assert.True(activePad.IsConnected);
+        Assert.Equal(82, activePad.BatteryPercent);
+        Assert.Equal(WirelessSupportLevel.Full, activePad.SupportLevel);
+    }
 }

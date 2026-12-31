@@ -8,6 +8,18 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.2.4] — 2026-12-31 *(Supporto Batteria Controller GameSir 2.4 GHz & Deduplicazione XInput)*
+
+### Nuovi Dispositivi Wireless Supportati (USB-HID Nativo)
+- **Controller GameSir 2.4 GHz / USB (`VID_3537`)**:
+  - Aggiunta lettura nativa **in sola lettura** della batteria reale e dello stato di ricarica per i controller GameSir (**Nova / Nova Lite / Nova 2 Lite**, **Nova Vision**, **T3XS**, **Cyclone 2**, **Cyclone 3 / N3S**, **G7 Pro / 8K**, **Nova Pro / Tarantula Pro**).
+  - Riconoscimento del ricevitore **GameSir 2.4 GHz (`3537:2106`)** anche quando il controller è spento/in standby, mantenendo lo stesso ID stabile e l'eventuale nome personalizzato tra stato spento, 2.4 GHz e cavo USB.
+- **Deduplicazione automatica `Xbox Controller #1`**:
+  - Quando il controller GameSir è collegato tramite dongle 2.4 GHz, la voce generica `Xbox Controller #1 (Batteria non disponibile)` viene automaticamente sostituita dalla card reale del controller GameSir con la percentuale batteria effettiva.
+  - Migliorata la diagnostica per i controller XInput cablati/emulati, mostrando modello e `VID:PID` reali nei dettagli tecnici.
+
+---
+
 ## [1.2.3] — 2026-12-27 *(Pulsante Refresh Rapido Dispositivi Wireless nella Home)*
 
 ### Miglioramenti UI

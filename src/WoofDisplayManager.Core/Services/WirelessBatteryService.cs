@@ -470,34 +470,27 @@ public sealed class WirelessBatteryService : IDisposable
             return Array.Empty<WirelessDeviceRawObservation>();
 
         var observations = new List<WirelessDeviceRawObservation>();
+        var claimedControllerVids = new HashSet<ushort>();
 
-        // 1. XInput controllers (Xbox / wireless XInput pads)
-        try
-        {
-            observations.AddRange(QueryXInputControllers());
-        }
-        catch { /* xinput1_4 unavailable */ }
-
-        // 2. Windows PnP DEVPKEY_Device_BatteryLevel + ContainerId + Manufacturer (Bluetooth / BLE / HID)
-        try
-        {
-            observations.AddRange(QuerySetupApiBatteryDevices());
-        }
-        catch { /* SetupAPI query failed */ }
-
-        // 3. WinRT BLE GATT Battery Service (0x180F / 0x2A19 + optional 0x2A1A Battery Power State)
-        try
-        {
-            var gatt = await QueryBleGattBatteryDevicesAsync(ct).ConfigureAwait(false);
-            observations.AddRange(gatt);
-        }
-        catch { /* BLE stack unavailable or no Bluetooth radio */ }
-
-        // 4. Native Win32 USB-HID 2.4 GHz receivers (Xenta / Attack Shark, Royuan / Rongyuan / Epomaker)
+        // 1. Native Win32 USB-HID 2.4 GHz receivers (Xenta / Attack Shark, Royuan / Epomaker, GameSir)
+        int claimedGameSirPads = 0;
         try
         {
             var hidObs = await _usbHidProvider.PollAsync(ct).ConfigureAwait(false);
             observations.AddRange(hidObs);
+
+            foreach (var obs in hidObs)
+            {
+                if (obs.Kind == WirelessDeviceKind.Controller
+                    && obs.IsConnected
+                    && !string.IsNullOrWhiteSpace(obs.HardwareId)
+                    && UsbHidWirelessBatteryProvider.TryParseVidPidFromHidPath(obs.HardwareId, out ushort hidVid, out _))
+                {
+                    claimedControllerVids.Add(hidVid);
+                    if (hidVid == GameSirHidBatteryProtocol.VendorId)
+                        claimedGameSirPads++;
+                }
+            }
         }
         catch (OperationCanceledException)
         {
@@ -505,7 +498,61 @@ public sealed class WirelessBatteryService : IDisposable
         }
         catch { /* USB-HID provider non-fatal */ }
 
+        // 2. XInput controllers (Xbox / wireless XInput pads; suppresses duplicate generic wired entries
+        //    when a vendor USB-HID controller like GameSir has already reported live battery telemetry)
+        try
+        {
+            observations.AddRange(QueryXInputControllers(claimedControllerVids, claimedGameSirPads));
+        }
+        catch { /* xinput1_4 unavailable */ }
+
+        // 3. Windows PnP DEVPKEY_Device_BatteryLevel + ContainerId + Manufacturer (Bluetooth / BLE / HID)
+        try
+        {
+            observations.AddRange(QuerySetupApiBatteryDevices());
+        }
+        catch { /* SetupAPI query failed */ }
+
+        // 4. WinRT BLE GATT Battery Service (0x180F / 0x2A19 + optional 0x2A1A Battery Power State)
+        try
+        {
+            var gatt = await QueryBleGattBatteryDevicesAsync(ct).ConfigureAwait(false);
+            observations.AddRange(gatt);
+        }
+        catch { /* BLE stack unavailable or no Bluetooth radio */ }
+
         return observations;
+    }
+
+    /// <summary>
+    /// Determines whether a wired XInput slot is a duplicate of a controller already reported
+    /// with live battery telemetry over vendor USB-HID (either exact VID match or a GameSir
+    /// dongle spoofing the standard wired Xbox 360 PID 045E:028E).
+    /// </summary>
+    public static bool ShouldSuppressXInputSlot(
+        bool isWiredXInput,
+        bool hasVidPid,
+        ushort vid,
+        ushort pid,
+        IReadOnlySet<ushort> claimedControllerVids,
+        ref int remainingSpoofedGameSirSlots)
+    {
+        if (hasVidPid && claimedControllerVids.Contains(vid))
+        {
+            if (vid == GameSirHidBatteryProtocol.VendorId && remainingSpoofedGameSirSlots > 0)
+                remainingSpoofedGameSirSlots--;
+            return true;
+        }
+
+        if (isWiredXInput
+            && remainingSpoofedGameSirSlots > 0
+            && (!hasVidPid || (vid == 0x045E && pid == 0x028E)))
+        {
+            remainingSpoofedGameSirSlots--;
+            return true;
+        }
+
+        return false;
     }
 
     public static WirelessDeviceKind InferDeviceKind(string? name)
@@ -516,7 +563,7 @@ public sealed class WirelessBatteryService : IDisposable
         string n = name.ToLowerInvariant();
         if (n.Contains("xbox") || n.Contains("controller") || n.Contains("gamepad")
             || n.Contains("dualsense") || n.Contains("dualshock") || n.Contains("joy-con")
-            || n.Contains("8bitdo") || n.Contains("pro controller"))
+            || n.Contains("8bitdo") || n.Contains("pro controller") || n.Contains("gamesir"))
         {
             return WirelessDeviceKind.Controller;
         }
@@ -598,15 +645,83 @@ public sealed class WirelessBatteryService : IDisposable
         public byte BatteryLevel;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputGamepad
+    {
+        public ushort Buttons;
+        public byte LeftTrigger;
+        public byte RightTrigger;
+        public short ThumbLX;
+        public short ThumbLY;
+        public short ThumbRX;
+        public short ThumbRY;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputVibration
+    {
+        public ushort LeftMotorSpeed;
+        public ushort RightMotorSpeed;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputCapabilitiesEx
+    {
+        public byte Type;
+        public byte SubType;
+        public ushort Flags;
+        public XInputGamepad Gamepad;
+        public XInputVibration Vibration;
+        public ushort VendorId;
+        public ushort ProductId;
+        public ushort Revision;
+        public ushort Unknown1;
+        public uint Unknown2;
+    }
+
     [DllImport("xinput1_4.dll", EntryPoint = "XInputGetBatteryInformation")]
     private static extern uint XInputGetBatteryInformation(
         uint dwUserIndex,
         byte devType,
         out XInputBatteryInformation pBatteryInformation);
 
-    private static IEnumerable<WirelessDeviceRawObservation> QueryXInputControllers()
+    [DllImport("xinput1_4.dll", EntryPoint = "#108")]
+    private static extern uint XInputGetCapabilitiesEx(
+        uint dwReserved,
+        uint dwUserIndex,
+        uint dwFlags,
+        out XInputCapabilitiesEx pCapabilities);
+
+    private static bool TryGetXInputVidPid(uint slot, out ushort vid, out ushort pid)
+    {
+        try
+        {
+            if (XInputGetCapabilitiesEx(1, slot, 0, out var caps) == ErrorSuccess
+                && caps.VendorId != 0
+                && caps.ProductId != 0)
+            {
+                vid = caps.VendorId;
+                pid = caps.ProductId;
+                return true;
+            }
+        }
+        catch
+        {
+            // Entry point #108 unavailable on stripped/older runtime
+        }
+
+        vid = 0;
+        pid = 0;
+        return false;
+    }
+
+    private static IEnumerable<WirelessDeviceRawObservation> QueryXInputControllers(
+        IReadOnlySet<ushort> claimedControllerVids,
+        int claimedGameSirPads)
     {
         var list = new List<WirelessDeviceRawObservation>();
+        int remainingSpoofedGameSir = claimedGameSirPads;
+
         for (uint slot = 0; slot < 4; slot++)
         {
             if (XInputGetBatteryInformation(slot, BatteryDevtypeGamepad, out var info) != ErrorSuccess)
@@ -615,9 +730,52 @@ public sealed class WirelessBatteryService : IDisposable
             if (info.BatteryType == BatteryTypeDisconnected)
                 continue;
 
-            if (info.BatteryType == BatteryTypeWired)
+            bool isWired = info.BatteryType == BatteryTypeWired;
+            bool hasVidPid = TryGetXInputVidPid(slot, out ushort vid, out ushort pid);
+
+            if (ShouldSuppressXInputSlot(
+                isWired,
+                hasVidPid,
+                vid,
+                pid,
+                claimedControllerVids,
+                ref remainingSpoofedGameSir))
             {
+                continue;
+            }
+
+            string? hardwareId = hasVidPid ? $@"USB\VID_{vid:X4}&PID_{pid:X4}" : null;
+
+            if (isWired)
+            {
+                if (hasVidPid && vid == GameSirHidBatteryProtocol.VendorId)
+                {
+                    var gsModel = GameSirHidBatteryProtocol.GetModel(pid);
+                    string gsName = gsModel?.DefaultName ?? "GameSir Controller";
+                    string gsSlot = gsModel?.StableSlotKey ?? $"xinput:{vid:x4}:{pid:x4}";
+
+                    list.Add(new WirelessDeviceRawObservation(
+                        RawDeviceId: gsSlot,
+                        OriginalName: gsName,
+                        Kind: WirelessDeviceKind.Controller,
+                        ConnectionType: WirelessConnectionType.XInput,
+                        IsConnected: true,
+                        BatteryPercent: null,
+                        ChargingState: WirelessChargingState.Unknown,
+                        Source: "XInput",
+                        HardwareId: hardwareId,
+                        SerialOrMac: gsSlot,
+                        Manufacturer: "GameSir",
+                        Model: $"{gsName} ({vid:X4}:{pid:X4})",
+                        DiagnosticNotes: $"Controller GameSir rilevato via XInput ({vid:X4}:{pid:X4}) — batteria non esposta su interfaccia HID/XInput"));
+                    continue;
+                }
+
                 // Wired XInput does not reliably expose whether a battery pack is charging or absent -> Unknown
+                string wiredDiag = hasVidPid
+                    ? $"XInput Wired ({vid:X4}:{pid:X4} — stato batteria/ricarica non esposto da XInput)"
+                    : "XInput Wired (stato ricarica non esposto da XInput)";
+
                 list.Add(new WirelessDeviceRawObservation(
                     RawDeviceId: $"xinput:pad:{slot}",
                     OriginalName: $"Xbox Controller #{slot + 1}",
@@ -627,8 +785,9 @@ public sealed class WirelessBatteryService : IDisposable
                     BatteryPercent: null,
                     ChargingState: WirelessChargingState.Unknown,
                     Source: "XInput",
-                    Manufacturer: "Microsoft",
-                    DiagnosticNotes: "XInput Wired (stato ricarica non esposto da XInput)"));
+                    HardwareId: hardwareId,
+                    Manufacturer: hasVidPid && vid != 0x045E ? null : "Microsoft",
+                    DiagnosticNotes: wiredDiag));
                 continue;
             }
 
@@ -650,6 +809,7 @@ public sealed class WirelessBatteryService : IDisposable
                 BatteryPercent: pct,
                 ChargingState: WirelessChargingState.Discharging,
                 Source: "XInput",
+                HardwareId: hardwareId,
                 Manufacturer: "Microsoft",
                 DiagnosticNotes: $"XInput Wireless (step level={info.BatteryLevel})"));
         }
