@@ -1385,12 +1385,8 @@ public sealed class WoofThemeIconPainter : IDisposable
                 break;
 
             case HudIconKind.Cpu:
-                // Golden Roman laurel medallion
-                _stroke.Color = gold;
-                _stroke.StrokeWidth = 1.6f;
-                canvas.DrawArc(new SKRect(-r, -r, r, r), 125f, 290f, false, _stroke);
-                _fill.Color = crimson;
-                canvas.DrawCircle(0, 0, r * 0.42f, _fill);
+                // Miniature Ancient Roman galea helmet with crimson crest
+                DrawRomanHelmetCore(canvas, r * 1.95f, tokens);
                 break;
 
             case HudIconKind.Ram:
@@ -1695,6 +1691,267 @@ public sealed class WoofThemeIconPainter : IDisposable
         _stroke.Color = stroke;
         _stroke.StrokeWidth = 1.2f;
         canvas.DrawPath(_path, _stroke);
+    }
+
+    // =========================================================================
+    // THEME SIGNATURE ILLUSTRATIONS: OUTLAWS BULLET HOLES & S.P.Q.R. ROMAN HELMET
+    // =========================================================================
+
+    /// <summary>
+    /// Draws a classic Outlaws (1997) revolver bullet hole with scorched gunpowder halo,
+    /// splintered radial wood/parchment cracks, dented rim bevel, and deep pitch-black core.
+    /// Zero per-frame allocations (reuses internal SKPaint/SKPath instances).
+    /// </summary>
+    public void DrawOutlawsBulletHole(SKCanvas canvas, float cx, float cy, float radius = 3.2f, int seed = 0)
+    {
+        float r = Math.Clamp(radius, 1.8f, 8.5f);
+        float baseAngle = (seed * 1.17f) % (MathF.PI * 2f);
+
+        _fill.IsAntialias = true;
+        _stroke.IsAntialias = true;
+        _stroke.StrokeCap = SKStrokeCap.Round;
+        _stroke.StrokeJoin = SKStrokeJoin.Round;
+
+        // 1. Subtle scorched gunpowder halo around impact
+        _fill.Color = new SKColor(0x2B, 0x14, 0x06, 78);
+        canvas.DrawCircle(cx, cy, r * 1.95f, _fill);
+
+        // 2. Jagged radial wood/parchment cracks & splintered chips
+        const int crackCount = 7;
+        for (int i = 0; i < crackCount; i++)
+        {
+            float jitter = MathF.Sin((seed + 1) * 3.1f + i * 2.3f) * 0.24f;
+            float angle = baseAngle + (i * MathF.PI * 2f / crackCount) + jitter;
+            float lenMul = 1.65f + ((i + seed) % 3) * 0.42f;
+            float x1 = cx + MathF.Cos(angle) * (r * 0.85f);
+            float y1 = cy + MathF.Sin(angle) * (r * 0.85f);
+            float midAngle = angle + ((i % 2 == 0) ? 0.14f : -0.14f);
+            float xm = cx + MathF.Cos(midAngle) * (r * (lenMul * 0.62f));
+            float ym = cy + MathF.Sin(midAngle) * (r * (lenMul * 0.62f));
+            float x2 = cx + MathF.Cos(angle) * (r * lenMul);
+            float y2 = cy + MathF.Sin(angle) * (r * lenMul);
+
+            // Light splinter edge highlight on lower-right side for crisp contrast on dark wood & parchment
+            if (MathF.Cos(angle) + MathF.Sin(angle) > 0f)
+            {
+                _stroke.Color = new SKColor(0xF0, 0xD4, 0x96, 150);
+                _stroke.StrokeWidth = Math.Max(0.8f, r * 0.24f);
+                canvas.DrawLine(x1 + 0.6f, y1 + 0.6f, xm + 0.6f, ym + 0.6f, _stroke);
+            }
+
+            _stroke.Color = new SKColor(0x22, 0x0F, 0x05, 225);
+            _stroke.StrokeWidth = Math.Max(0.85f, r * 0.28f);
+            _path.Reset();
+            _path.MoveTo(x1, y1);
+            _path.LineTo(xm, ym);
+            _path.LineTo(x2, y2);
+            canvas.DrawPath(_path, _stroke);
+        }
+
+        // 3. Torn rim crater (irregular 9-point polygon) with embossed brass/parchment lower-right catchlight
+        _path.Reset();
+        const int rimPts = 9;
+        for (int i = 0; i < rimPts; i++)
+        {
+            float a = baseAngle + i * (MathF.PI * 2f / rimPts);
+            float rr = r * (1.26f + 0.20f * MathF.Sin(i * 2.7f + seed * 1.9f));
+            float px = cx + MathF.Cos(a) * rr;
+            float py = cy + MathF.Sin(a) * rr;
+            if (i == 0) _path.MoveTo(px, py); else _path.LineTo(px, py);
+        }
+        _path.Close();
+
+        _fill.Color = new SKColor(0x5A, 0x30, 0x12, 230);
+        canvas.DrawPath(_path, _fill);
+
+        // Lower-right rim highlight for recessed 3D depth
+        _stroke.Color = new SKColor(0xF4, 0xDB, 0xA0, 175);
+        _stroke.StrokeWidth = Math.Max(0.85f, r * 0.26f);
+        canvas.DrawArc(new SKRect(cx - r * 1.12f, cy - r * 1.12f, cx + r * 1.12f, cy + r * 1.12f), 12f, 88f, false, _stroke);
+
+        // 4. Deep pitch-black bullet core (slightly organic oval)
+        _path.Reset();
+        const int corePts = 8;
+        for (int i = 0; i < corePts; i++)
+        {
+            float a = baseAngle + i * (MathF.PI * 2f / corePts);
+            float rx = r * (0.88f + 0.10f * MathF.Cos(i * 3.1f + seed));
+            float ry = r * (0.82f + 0.10f * MathF.Sin(i * 2.3f + seed));
+            float px = cx + MathF.Cos(a) * rx;
+            float py = cy + MathF.Sin(a) * ry;
+            if (i == 0) _path.MoveTo(px, py); else _path.LineTo(px, py);
+        }
+        _path.Close();
+
+        _fill.Color = new SKColor(0x10, 0x06, 0x02, 252);
+        canvas.DrawPath(_path, _fill);
+    }
+
+    /// <summary>
+    /// Draws an Ancient Roman legionary / centurion helmet (galea) in the Hercules / Greek-Roman
+    /// black-figure amphora graphic style (Olympic gold, imperial crimson-terracotta plumed crest,
+    /// obsidian ink contours, flared neck guard, brow visor, and cheek guard).
+    /// </summary>
+    public void DrawRomanHelmet(
+        SKCanvas canvas,
+        float cx,
+        float cy,
+        float size,
+        ThemeDesignTokens tokens,
+        bool flipHorizontal = false)
+    {
+        canvas.Save();
+        canvas.Translate(cx, cy);
+        if (flipHorizontal)
+            canvas.Scale(-1f, 1f);
+
+        DrawRomanHelmetCore(canvas, size, tokens);
+        canvas.Restore();
+    }
+
+    private void DrawRomanHelmetCore(SKCanvas canvas, float size, ThemeDesignTokens tokens)
+    {
+        // Normalize coordinates on a [-1..1] unit square scaled by s = size * 0.5
+        float s = Math.Max(6f, size * 0.5f);
+        var gold = tokens.PrimaryAccent;
+        var goldDark = new SKColor(0xB8, 0x82, 0x1E);
+        var ivoryShine = new SKColor(0xFF, 0xF3, 0xCC);
+        var crestRed = new SKColor(0xC8, 0x2E, 0x1E);
+        var crestHi = tokens.SecondaryAccent;
+        var ink = new SKColor(0x14, 0x0C, 0x08);
+        float outlineW = Math.Clamp(s * 0.095f, 1.0f, 2.3f);
+
+        _fill.IsAntialias = true;
+        _stroke.IsAntialias = true;
+        _stroke.StrokeCap = SKStrokeCap.Round;
+        _stroke.StrokeJoin = SKStrokeJoin.Round;
+
+        // 1. Plumed Roman Crest (Crista) — bold sweeping crescent plume arcing from brow to nape
+        _path.Reset();
+        _path.MoveTo(s * 0.50f, -s * 0.54f);
+        _path.CubicTo(s * 0.24f, -s * 1.04f, -s * 0.52f, -s * 1.02f, -s * 0.88f, -s * 0.34f);
+        _path.CubicTo(-s * 0.96f, -s * 0.14f, -s * 0.98f, s * 0.12f, -s * 0.84f, s * 0.30f);
+        _path.LineTo(-s * 0.58f, s * 0.10f);
+        _path.CubicTo(-s * 0.64f, -s * 0.18f, -s * 0.54f, -s * 0.50f, -s * 0.22f, -s * 0.60f);
+        _path.CubicTo(s * 0.06f, -s * 0.68f, s * 0.28f, -s * 0.58f, s * 0.40f, -s * 0.42f);
+        _path.Close();
+
+        _fill.Color = crestRed;
+        canvas.DrawPath(_path, _fill);
+
+        // Stylized Hercules feather highlights along upper edge of crest
+        if (s >= 10f)
+        {
+            _stroke.Color = crestHi.WithAlpha(210);
+            _stroke.StrokeWidth = Math.Max(1.0f, s * 0.07f);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (-142f + i * 24f) * MathF.PI / 180f;
+                float rIn = s * 0.62f;
+                float rOut = s * 0.90f;
+                canvas.DrawLine(
+                    -s * 0.12f + MathF.Cos(a) * rIn,
+                    -s * 0.08f + MathF.Sin(a) * rIn,
+                    -s * 0.12f + MathF.Cos(a) * rOut,
+                    -s * 0.08f + MathF.Sin(a) * rOut,
+                    _stroke);
+            }
+        }
+
+        _stroke.Color = ink;
+        _stroke.StrokeWidth = outlineW;
+        canvas.DrawPath(_path, _stroke);
+
+        // 2. Golden Crest Holder (pedestal bracket between plume and helmet dome)
+        _path.Reset();
+        _path.MoveTo(-s * 0.18f, -s * 0.60f);
+        _path.LineTo(s * 0.12f, -s * 0.58f);
+        _path.LineTo(s * 0.16f, -s * 0.40f);
+        _path.LineTo(-s * 0.24f, -s * 0.40f);
+        _path.Close();
+        _fill.Color = goldDark;
+        canvas.DrawPath(_path, _fill);
+        _stroke.Color = ink;
+        _stroke.StrokeWidth = outlineW * 0.85f;
+        canvas.DrawPath(_path, _stroke);
+
+        // 3. Obsidian Face Opening / Shadow Recess behind helmet (Hercules black-figure silhouette)
+        _path.Reset();
+        _path.MoveTo(s * 0.12f, -s * 0.08f);
+        _path.LineTo(s * 0.58f, -s * 0.06f);
+        _path.CubicTo(s * 0.60f, s * 0.24f, s * 0.52f, s * 0.54f, s * 0.34f, s * 0.72f);
+        _path.LineTo(s * 0.02f, s * 0.66f);
+        _path.Close();
+        _fill.Color = ink;
+        canvas.DrawPath(_path, _fill);
+
+        // 4. Main Helmet Dome (Galea) + Distinctive Flared Rear Neck Guard + Brow Visor
+        _path.Reset();
+        // Start at brow peak (front right)
+        _path.MoveTo(s * 0.74f, -s * 0.04f);
+        // Sweeping front brow ridge upward to rounded crown
+        _path.CubicTo(s * 0.66f, -s * 0.36f, s * 0.36f, -s * 0.52f, -s * 0.02f, -s * 0.50f);
+        // Back of skull curving down to flared Roman neck guard (neck apron)
+        _path.CubicTo(-s * 0.42f, -s * 0.48f, -s * 0.62f, -s * 0.16f, -s * 0.58f, s * 0.22f);
+        // Rear flared neck guard jutting out to back-left
+        _path.LineTo(-s * 0.86f, s * 0.42f);
+        _path.LineTo(-s * 0.76f, s * 0.56f);
+        _path.CubicTo(-s * 0.48f, s * 0.52f, -s * 0.28f, s * 0.48f, -s * 0.16f, s * 0.42f);
+        // Ear cutout & temple arch forward under brow
+        _path.LineTo(-s * 0.06f, s * 0.08f);
+        _path.CubicTo(s * 0.16f, s * 0.00f, s * 0.44f, s * 0.02f, s * 0.74f, -s * 0.04f);
+        _path.Close();
+
+        _fill.Color = gold;
+        canvas.DrawPath(_path, _fill);
+
+        // Warm darker gold shading along rear neck guard & lower rim
+        if (s >= 10f)
+        {
+            _stroke.Color = goldDark;
+            _stroke.StrokeWidth = Math.Max(1.1f, s * 0.10f);
+            canvas.DrawLine(-s * 0.56f, s * 0.24f, -s * 0.78f, s * 0.44f, _stroke);
+            canvas.DrawLine(s * 0.02f, -s * 0.04f, s * 0.68f, -s * 0.06f, _stroke);
+
+            // Glossy Hercules amphora ivory highlight arc on crown
+            _stroke.Color = ivoryShine.WithAlpha(220);
+            _stroke.StrokeWidth = Math.Max(1.0f, s * 0.085f);
+            canvas.DrawArc(new SKRect(-s * 0.42f, -s * 0.42f, s * 0.46f, s * 0.28f), 215f, 92f, false, _stroke);
+        }
+
+        _stroke.Color = ink;
+        _stroke.StrokeWidth = outlineW;
+        canvas.DrawPath(_path, _stroke);
+
+        // 5. Sculpted Roman Cheek Guard (Buccula) curving over the jaw
+        _path.Reset();
+        _path.MoveTo(-s * 0.12f, s * 0.06f);
+        _path.LineTo(s * 0.22f, s * 0.08f);
+        _path.CubicTo(s * 0.30f, s * 0.28f, s * 0.46f, s * 0.42f, s * 0.50f, s * 0.62f);
+        _path.CubicTo(s * 0.44f, s * 0.80f, s * 0.20f, s * 0.84f, s * 0.02f, s * 0.70f);
+        _path.CubicTo(-s * 0.14f, s * 0.56f, -s * 0.20f, s * 0.32f, -s * 0.12f, s * 0.06f);
+        _path.Close();
+
+        _fill.Color = gold;
+        canvas.DrawPath(_path, _fill);
+
+        _stroke.Color = ink;
+        _stroke.StrokeWidth = outlineW;
+        canvas.DrawPath(_path, _stroke);
+
+        // 6. Hercules-style golden boss studs / temple spiral rivet
+        if (s >= 10f)
+        {
+            _fill.Color = ivoryShine;
+            canvas.DrawCircle(s * 0.18f, s * 0.44f, Math.Max(1.1f, s * 0.075f), _fill);
+            _stroke.Color = ink;
+            _stroke.StrokeWidth = Math.Max(0.8f, s * 0.055f);
+            canvas.DrawCircle(s * 0.18f, s * 0.44f, Math.Max(1.1f, s * 0.075f), _stroke);
+
+            // Brow ridge accent stud
+            _fill.Color = crestRed;
+            canvas.DrawCircle(s * 0.42f, -s * 0.15f, Math.Max(1.0f, s * 0.065f), _fill);
+        }
     }
 
     public void Dispose()

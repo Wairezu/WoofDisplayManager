@@ -8,6 +8,16 @@ Tutte le modifiche rilevanti di **WoofDisplayHub** (precedentemente *WoofDisplay
 
 ---
 
+## [1.2.5] — 2026-12-31 *(Dettagli Grafici Temi LCD: Fori di Proiettile Outlaws su Western & Elmo Romano su S.P.Q.R.)*
+
+### Miglioramenti Grafici Temi LCD
+- **Tema `Western` (*stile Outlaws*)**:
+  - Aggiunti **fori di proiettile da revolver** con crepe radiali, alone da impatto e profondità 3D sulle card GPU/CPU (doppio colpo), sull'angolo della carta da poker FPS, sulla card RAM, sulle targhe di *Music* e *Ambient Weather* e sulle assi di legno dello sfondo.
+- **Tema `S.P.Q.R.` (*stile anfora / Hercules*)**:
+  - Aggiunto un **elmo dell'antica Roma (*galea*)** con cresta piumata rosso imperiale, calotta oro olimpico, paranuca svasato e contorni nero ossidiana come icona CPU, nell'angolo della card RAM (*Gaming Stats*), accanto all'orologio (*Ambient Weather*) e sull'angolo del footer di *Music* (mantenendo sempre intatta la copertina reale di Spotify/YouTube quando presente).
+
+---
+
 ## [1.2.4] — 2026-12-31 *(Supporto Batteria Controller GameSir 2.4 GHz & Deduplicazione XInput)*
 
 ### Nuovi Dispositivi Wireless Supportati (USB-HID Nativo)

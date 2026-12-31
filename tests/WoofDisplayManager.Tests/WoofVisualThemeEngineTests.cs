@@ -355,4 +355,139 @@ public sealed class WoofVisualThemeEngineTests
         Assert.NotNull(cfg);
         Assert.Equal(expected, cfg!.Display.ThemeStyle);
     }
+
+    [Fact]
+    public void WesternBulletHoles_And_SpqrRomanHelmet_RenderVisiblyAcrossAllModes()
+    {
+        using var painter = new WoofThemeIconPainter();
+
+        // 1. Standalone Outlaws bullet hole renders dark core + splinter contrast on parchment
+        using (var bmp = new SKBitmap(new SKImageInfo(48, 48, SKColorType.Bgra8888, SKAlphaType.Premul)))
+        using (var canvas = new SKCanvas(bmp))
+        {
+            canvas.Clear(new SKColor(0xF2, 0xE6, 0xCE)); // ivory parchment
+            painter.DrawOutlawsBulletHole(canvas, 24f, 24f, 4.5f, seed: 3);
+
+            int darkPixels = 0;
+            for (int y = 0; y < 48; y++)
+                for (int x = 0; x < 48; x++)
+                    if (bmp.GetPixel(x, y).Red < 80) darkPixels++;
+
+            Assert.True(darkPixels > 45, $"Expected visible bullet hole core & cracks, got {darkPixels} dark pixels.");
+            // Center pixel must be the pitch-black bullet core
+            Assert.True(bmp.GetPixel(24, 24).Red < 35);
+        }
+
+        // 2. Standalone Ancient Roman helmet renders gold dome + crimson crest pixels
+        using (var bmp = new SKBitmap(new SKImageInfo(64, 64, SKColorType.Bgra8888, SKAlphaType.Premul)))
+        using (var canvas = new SKCanvas(bmp))
+        {
+            var spqrTokens = WoofThemeRegistry.Resolve(LcdThemeStyle.AncientRome, "#F4F738");
+            canvas.Clear(SKColors.Transparent);
+            painter.DrawRomanHelmet(canvas, 32f, 32f, 48f, spqrTokens);
+
+            int goldPixels = 0;
+            int crimsonPixels = 0;
+            for (int y = 0; y < 64; y++)
+            {
+                for (int x = 0; x < 64; x++)
+                {
+                    var px = bmp.GetPixel(x, y);
+                    if (px.Alpha < 180) continue;
+                    if (px.Red > 190 && px.Green > 140 && px.Blue < 130) goldPixels++;
+                    if (px.Red > 165 && px.Green < 95 && px.Blue < 70) crimsonPixels++;
+                }
+            }
+
+            Assert.True(goldPixels > 180, $"Expected sculpted gold Roman helmet dome, got {goldPixels} gold pixels.");
+            Assert.True(crimsonPixels > 140, $"Expected plumed crimson Roman crest, got {crimsonPixels} crimson pixels.");
+        }
+
+        // 3. Full-frame rendering across Gaming Stats, Music, and Ambient Weather in landscape & portrait
+        var hw = new HardwareSnapshot(64f, 58f, 71f, 76f, 19.2f, 32f, 60f, "Ryzen 7 7800X3D", "RX 7800 XT", true, DateTime.UtcNow);
+        var fps = new FpsSnapshot(true, 144, "Game", "ETW", DateTime.UtcNow);
+        var media = new MediaSnapshot(
+            true, true, "The Good, The Bad & The Ugly", "Ennio Morricone", "Classic Western", null, "#FF2A85", "k1",
+            SourceAppName: "Spotify",
+            StartTime: TimeSpan.Zero,
+            EndTime: TimeSpan.FromSeconds(162),
+            Position: TimeSpan.FromSeconds(64),
+            TimelineUpdatedUtc: DateTimeOffset.UtcNow);
+        var weather = new WeatherSnapshot("Roma", 18.0, 1, "Sereno", true, true, DateTime.UtcNow, 52, 11);
+
+        string? exportDir = Environment.GetEnvironmentVariable("WOOF_THEME_PREVIEW_OUT");
+        DisplayMode[] modes = [DisplayMode.GamingResources, DisplayMode.MusicNowPlaying, DisplayMode.AmbientWeather];
+        LcdThemeStyle[] targetStyles = [LcdThemeStyle.Western, LcdThemeStyle.AncientRome];
+
+        using SKBitmap? sheet = !string.IsNullOrWhiteSpace(exportDir)
+            ? new SKBitmap(new SKImageInfo(320 * 3 + 32, 240 * 2 + 24, SKColorType.Bgra8888, SKAlphaType.Opaque))
+            : null;
+        using SKCanvas? sheetCanvas = sheet is not null ? new SKCanvas(sheet) : null;
+        sheetCanvas?.Clear(new SKColor(0x12, 0x0E, 0x1B));
+
+        for (int sIdx = 0; sIdx < targetStyles.Length; sIdx++)
+        {
+            var style = targetStyles[sIdx];
+            var cfg = new AppConfig();
+            cfg.Display.ThemeStyle = style;
+            cfg.Display.Rotation = 0;
+
+            using var renderer = new LcdFrameRenderer(
+                () => hw, () => fps, () => media, () => weather,
+                spectrumProvider: (dest, _, _) =>
+                {
+                    for (int i = 0; i < dest.Length; i++)
+                        dest[i] = 0.30f + 0.55f * MathF.Sin(i * 0.65f + 0.4f) * MathF.Sin(i * 0.65f + 0.4f);
+                });
+
+            for (int mIdx = 0; mIdx < modes.Length; mIdx++)
+            {
+                using var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque));
+                using var canvas = new SKCanvas(bmp);
+                renderer.RenderFrame(canvas, 320, 240, cfg, modes[mIdx], TimeSpan.FromSeconds(1.2));
+                sheetCanvas?.DrawBitmap(bmp, 8 + mIdx * 328, 8 + sIdx * 248);
+
+                // Also verify portrait 240x320 renders cleanly
+                using var portBmp = new SKBitmap(new SKImageInfo(240, 320, SKColorType.Bgra8888, SKAlphaType.Opaque));
+                using var portCanvas = new SKCanvas(portBmp);
+                renderer.RenderFrame(portCanvas, 240, 320, cfg, modes[mIdx], TimeSpan.FromSeconds(1.2));
+            }
+        }
+
+        // 4. Verify S.P.Q.R. Music mode always preserves Spotify / YouTube cover art when provided
+        byte[] blueCoverPng;
+        using (var coverBmp = new SKBitmap(new SKImageInfo(32, 32, SKColorType.Bgra8888, SKAlphaType.Opaque)))
+        using (var coverCanvas = new SKCanvas(coverBmp))
+        {
+            coverCanvas.Clear(new SKColor(0x10, 0x55, 0xE8));
+            using var img = SKImage.FromBitmap(coverBmp);
+            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+            blueCoverPng = data.ToArray();
+        }
+
+        var mediaWithArt = media with { ThumbnailBytes = blueCoverPng, TrackKey = "spotify-cover-1" };
+        var spqrCfg = new AppConfig();
+        spqrCfg.Display.ThemeStyle = LcdThemeStyle.AncientRome;
+        spqrCfg.Display.Rotation = 0;
+        using (var rendererWithArt = new LcdFrameRenderer(() => hw, () => fps, () => mediaWithArt, () => weather))
+        using (var bmp = new SKBitmap(new SKImageInfo(320, 240, SKColorType.Bgra8888, SKAlphaType.Opaque)))
+        using (var canvas = new SKCanvas(bmp))
+        {
+            rendererWithArt.RenderFrame(canvas, 320, 240, spqrCfg, DisplayMode.MusicNowPlaying, TimeSpan.FromSeconds(1.2));
+            // Center of artRect (x=68, y=84) must show the blue Spotify/YouTube cover art, not the fallback helmet
+            var centerPx = bmp.GetPixel(68, 84);
+            Assert.True(centerPx.Blue > 180 && centerPx.Red < 80,
+                $"Expected Spotify/YouTube cover art in S.P.Q.R. Music frame, got RGB({centerPx.Red},{centerPx.Green},{centerPx.Blue}).");
+        }
+
+        if (sheet is not null && !string.IsNullOrWhiteSpace(exportDir))
+        {
+            Directory.CreateDirectory(exportDir);
+            string outPath = Path.Combine(exportDir, "western_spqr_preview.png");
+            using var img = SKImage.FromBitmap(sheet);
+            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+            using var fs = File.Create(outPath);
+            data.SaveTo(fs);
+        }
+    }
 }

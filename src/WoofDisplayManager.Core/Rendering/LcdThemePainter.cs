@@ -547,6 +547,30 @@ internal sealed class LcdThemePainter : IDisposable
             float dy = ((i * 29f + 16f) % (h - 24f)) + 12f + MathF.Sin(sec * 1.9f + i) * 3.5f;
             canvas.DrawCircle(dx, dy, 1.4f + (i % 2) * 0.8f, _fill);
         }
+
+        // 5. Outlaws-style weathered bullet holes embedded in the saloon planks
+        DrawSaloonPlankBulletHole(canvas, w * 0.08f, h * 0.56f, 2.8f, 0.4f);
+        DrawSaloonPlankBulletHole(canvas, w * 0.92f, h * 0.49f, 2.6f, 2.1f);
+    }
+
+    private void DrawSaloonPlankBulletHole(SKCanvas canvas, float cx, float cy, float r, float angleOffset)
+    {
+        _stroke.Color = new SKColor(0x16, 0x0A, 0x04, 210);
+        _stroke.StrokeWidth = 1.0f;
+        for (int i = 0; i < 5; i++)
+        {
+            float a = angleOffset + i * (MathF.PI * 2f / 5f);
+            canvas.DrawLine(
+                cx + MathF.Cos(a) * r,
+                cy + MathF.Sin(a) * r,
+                cx + MathF.Cos(a) * (r * 2.1f),
+                cy + MathF.Sin(a) * (r * 2.1f),
+                _stroke);
+        }
+        _fill.Color = new SKColor(0x52, 0x2C, 0x10, 215);
+        canvas.DrawCircle(cx, cy, r * 1.3f, _fill);
+        _fill.Color = new SKColor(0x0E, 0x06, 0x02, 245);
+        canvas.DrawCircle(cx, cy, r * 0.88f, _fill);
     }
 
     private void DrawComicHalftoneMotif(SKCanvas canvas, int w, int h, LcdThemeDescriptor theme, TimeSpan elapsed)

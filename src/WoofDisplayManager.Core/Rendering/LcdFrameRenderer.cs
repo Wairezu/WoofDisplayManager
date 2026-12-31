@@ -382,6 +382,20 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             _textPaint,
             elapsed,
             allowDecorativeAnimation: _performanceModeTracker.AllowDecorativeThemeAnimations);
+
+        if (theme.Style == LcdThemeStyle.Western)
+        {
+            if (label.Equals("GPU", StringComparison.OrdinalIgnoreCase))
+            {
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, rect.Right - 14f, rect.Bottom - 13f, 3.0f, seed: 1);
+            }
+            else
+            {
+                // Classic Outlaws revolver double-tap on the CPU brass/parchment card
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, rect.Right - 13f, rect.Bottom - 14f, 3.1f, seed: 3);
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, rect.Right - 24f, rect.Bottom - 9.5f, 2.5f, seed: 7);
+            }
+        }
     }
 
     private void DrawHudFpsCard(
@@ -440,6 +454,9 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             _scratchPath.LineTo(hx + 3.6f, hy - 0.2f);
             _scratchPath.Close();
             canvas.DrawPath(_scratchPath, _fillPaint);
+
+            // Iconic Outlaws revolver bullet hole punched through the top-right corner of the poker card!
+            _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, frontCard.Right - 6.5f, frontCard.Top + 6.5f, 2.6f, seed: 11);
         }
         else if (isComic && active)
         {
@@ -544,6 +561,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
         {
             // Adorable mini Pompompurin doggy mascot in bottom-right of RAM card!
             _themeEngine.IconPainter.DrawPompompurinMascot(canvas, rect.Right - 22f, rect.Bottom - 19f, 22f, peeking: false);
+        }
+        else if (theme.Style == LcdThemeStyle.AncientRome)
+        {
+            // Hercules-style Ancient Roman legionary helmet (galea) in bottom-right of RAM card
+            _themeEngine.IconPainter.DrawRomanHelmet(canvas, rect.Right - 21f, rect.Bottom - 19f, 25f, _activeTokens);
+        }
+        else if (theme.Style == LcdThemeStyle.Western)
+        {
+            // Outlaws revolver bullet hole in open bottom-right corner (clean separation from GB readout)
+            _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, rect.Right - 15f, rect.Bottom - 16f, 2.9f, seed: 19);
         }
         else
         {
@@ -926,6 +953,16 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 canvas.DrawRoundRect(artRect, artRadius, artRadius, _fillPaint);
                 _themeEngine.IconPainter.DrawPompompurinMascot(canvas, artRect.MidX, artRect.MidY + 6f, Math.Min(artRect.Width, artRect.Height) * 0.80f, peeking: false, sec: sec);
             }
+            else if (isSpqr && _cachedCoverThumb is null)
+            {
+                // Hercules amphora obsidian medallion with Ancient Roman helmet when no cover art is present
+                _fillPaint.Color = new SKColor(0x16, 0x0E, 0x0A);
+                canvas.DrawRect(artRect, _fillPaint);
+                _strokePaint.Color = theme.PrimaryAccent.WithAlpha(165);
+                _strokePaint.StrokeWidth = 1.4f;
+                canvas.DrawCircle(artRect.MidX, artRect.MidY, Math.Min(artRect.Width, artRect.Height) * 0.44f, _strokePaint);
+                _themeEngine.IconPainter.DrawRomanHelmet(canvas, artRect.MidX + 2f, artRect.MidY + 2f, Math.Min(artRect.Width, artRect.Height) * 0.76f, _activeTokens);
+            }
             else
             {
                 DrawAlbumArtSquare(canvas, artRect, theme.PrimaryAccent, cornerRadius: artRadius, drawBorder: false, fallbackBg: artFallbackBg);
@@ -948,6 +985,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 // Western Outlaws parchment plaque or Comics vintage white/yellow panel behind Title/Artist/EQ
                 var trackCard = new SKRect(132f, 24f, w - 10f, 140f);
                 _themePainter.DrawThemedCard(canvas, trackCard, theme, cardAlpha);
+                if (isWestern)
+                {
+                    _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, trackCard.Right - 14f, trackCard.Top + 12f, 2.9f, seed: 23);
+                    _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, trackCard.Right - 27f, trackCard.Top + 14.5f, 2.3f, seed: 29);
+                }
                 textX = trackCard.Left + 10f;
                 textMaxW = trackCard.Width - 20f;
                 eqBottomY = trackCard.Bottom - 7f;
@@ -980,6 +1022,15 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 // Cute Pompompurin peeking on the top-right shoulder of the Music footer!
                 _themeEngine.IconPainter.DrawPompompurinMascot(canvas, footerCard.Right - 28f, footerCard.Top - 5f, 28f, peeking: true, sec: sec);
             }
+            else if (isSpqr)
+            {
+                // Ancient Roman helmet perched proudly on the top-right shoulder of the Music footer!
+                _themeEngine.IconPainter.DrawRomanHelmet(canvas, footerCard.Right - 24f, footerCard.Top - 5f, 29f, _activeTokens, flipHorizontal: true);
+            }
+            else if (isWestern)
+            {
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, footerCard.Right - 58f, footerCard.Top + 14f, 2.7f, seed: 31);
+            }
         }
         else
         {
@@ -993,6 +1044,12 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 _fillPaint.Color = new SKColor(0xFF, 0xF5, 0xC4);
                 canvas.DrawRoundRect(artRect, artRadius, artRadius, _fillPaint);
                 _themeEngine.IconPainter.DrawPompompurinMascot(canvas, artRect.MidX, artRect.MidY + 6f, Math.Min(artRect.Width, artRect.Height) * 0.78f, peeking: false, sec: sec);
+            }
+            else if (isSpqr && _cachedCoverThumb is null)
+            {
+                _fillPaint.Color = new SKColor(0x16, 0x0E, 0x0A);
+                canvas.DrawRect(artRect, _fillPaint);
+                _themeEngine.IconPainter.DrawRomanHelmet(canvas, artRect.MidX + 2f, artRect.MidY + 2f, Math.Min(artRect.Width, artRect.Height) * 0.76f, _activeTokens);
             }
             else
             {
@@ -1017,6 +1074,11 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             var footerCard = new SKRect(10f, h - 56f, w - 10f, h - 10f);
             _themePainter.DrawThemedCard(canvas, footerCard, theme, cardAlpha);
             DrawThemedMusicFooter(canvas, footerCard, media, theme);
+
+            if (isSpqr)
+                _themeEngine.IconPainter.DrawRomanHelmet(canvas, footerCard.Right - 22f, footerCard.Top - 2f, 26f, _activeTokens, flipHorizontal: true);
+            else if (isWestern)
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, footerCard.Right - 56f, footerCard.Top + 14f, 2.7f, seed: 31);
         }
 
         return needsAnimation;
@@ -1249,6 +1311,19 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 var topCard = new SKRect(8f, 8f, w - 8f, 126f);
                 _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
 
+                if (theme.Style == LcdThemeStyle.AncientRome)
+                {
+                    // Prominent Hercules-style Ancient Roman legionary helmet framing the clock on the left
+                    _themeEngine.IconPainter.DrawRomanHelmet(canvas, topCard.Left + 44f, topCard.MidY - 2f, 46f, _activeTokens);
+                }
+                else if (theme.Style == LcdThemeStyle.Western)
+                {
+                    // Iconic Outlaws revolver bullet holes across the upper brass/parchment clock plaque
+                    _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, topCard.Left + 24f, topCard.Top + 26f, 3.6f, seed: 37);
+                    _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, topCard.Left + 36f, topCard.Top + 39f, 2.8f, seed: 41);
+                    _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, topCard.Right - 24f, topCard.Top + 28f, 3.4f, seed: 43);
+                }
+
                 float clockY = topCard.Top + 72f;
                 if (theme.UseGlow)
                 {
@@ -1313,11 +1388,21 @@ public sealed class LcdFrameRenderer : IFrameRenderer
                 // Adorable Pompompurin doggy mascot peeking right over the top-right edge of the weather card!
                 _themeEngine.IconPainter.DrawPompompurinMascot(canvas, botCard.Right - 38f, botCard.Top - 7f, 40f, peeking: true, sec: (float)effectiveElapsed.TotalSeconds);
             }
+            else if (theme.Style == LcdThemeStyle.Western)
+            {
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, botCard.Right - 18f, botCard.Bottom - 15f, 3.0f, seed: 47);
+            }
         }
         else
         {
             var topCard = new SKRect(8f, 8f, w - 8f, 154f);
             _themePainter.DrawThemedCard(canvas, topCard, theme, cardAlpha);
+
+            if (theme.Style == LcdThemeStyle.Western)
+            {
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, topCard.Left + 20f, topCard.Top + 22f, 3.2f, seed: 37);
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, topCard.Right - 20f, topCard.Top + 24f, 2.9f, seed: 43);
+            }
 
             if (theme.UseGlow)
             {
@@ -1353,6 +1438,15 @@ public sealed class LcdFrameRenderer : IFrameRenderer
             {
                 _textPaint.Color = theme.TextMuted;
                 canvas.DrawText($"HUM {weather.HumidityPercent}%  •  {weather.WindSpeedKmh:0} km/h", botCard.Left + 16f, botCard.Bottom - 18f, SKTextAlign.Left, _fontSmall, _textPaint);
+            }
+
+            if (theme.Style == LcdThemeStyle.AncientRome)
+            {
+                _themeEngine.IconPainter.DrawRomanHelmet(canvas, botCard.Right - 28f, botCard.Top + 34f, 34f, _activeTokens, flipHorizontal: true);
+            }
+            else if (theme.Style == LcdThemeStyle.Western)
+            {
+                _themeEngine.IconPainter.DrawOutlawsBulletHole(canvas, botCard.Right - 18f, botCard.Bottom - 16f, 3.0f, seed: 47);
             }
         }
 
